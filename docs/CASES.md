@@ -11,3 +11,6 @@
 
 ## 诚实说明
 种子级：名人盘推理为结构化归纳，课堂案例推理为笔记原文摘录，结论取末句断语。局面特征为关键词提取，第三步局面检索时将向量化并人工精修。倪师原话（CC-BY-NC-SA）未入案例库，商用安全。
+
+## 局面检索（大脑第三步）
+`graph/case-retrieval.js`：`extractSituationFeatures(chart)` 提取格局、四化落宫与矛盾信号（禄忌同宫/吉煞同宫/化忌冲命/忌叠忌/空宫借星/主星落陷/格局带忌）及大限流年叠加；`retrieveSimilarCases(chart,{topK,question,judgmentType})` 以加权 IDF 特征重叠召回相似案例并给出匹配特征解释；`formatCasesForPrompt()` 生成类比引用块（只借推理方式、不套结论、标注 case id 与来源授权）。已接入 `agent/interpret.js` 模板报告与 LLM 输入，提示词见 `agent/prompt.md`「相似案例类比引用」。
