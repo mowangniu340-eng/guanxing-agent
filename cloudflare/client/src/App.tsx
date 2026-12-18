@@ -15,6 +15,13 @@ computeCompatibility, playAnswerSound, playCastSound, useSoundPref, type HemingF
 import {
 CalibrateFlow, SchoolsComparisonView, YingqiPanel, type SchoolsResult,
 } from "./phase4";
+import {
+DecisionPanel, FlyingStarsPanel, WarningPanel, ZeriPanel, type FlyEdge,
+} from "./phase5";
+import {
+AgeRecommendations, DuanyuPanel, JiTracePanel, MorningPanel, OneMatterCard,
+OneMatterPanel, RelationshipTimelinePanel, type OneMatterResult,
+} from "./phase6";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) {
@@ -29,6 +36,8 @@ interface Msg {
   reasoning?: Reasoning; error?: boolean; opening?: Chart;
   // 多流派对照直接在对话里出三派对照答案（reasoning 同步保留，供盘面标注/历史/长图）
   schools?: SchoolsResult;
+  // 一事一断直接在对话里出结构化结果卡（reasoning 同步保留三层回答/标注）
+  oneMatter?: OneMatterResult;
 }
 
 const EXAMPLE: Required<Birth> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
@@ -546,7 +555,9 @@ export function App() {
   const [partner, setPartner] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [hemingSide, setHemingSide] = useState<"a" | "b">("a");
   // 布局重构：底部功能抽屉页签（一次只展示一个模块，长内容内部滚动）
-  const [featureTab, setFeatureTab] = useState<"fortune" | "yingqi" | "kline" | "dual" | "heming" | "more">("fortune");
+  const [featureTab, setFeatureTab] = useState<"fortune" | "ji" | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning" | "yingqi" | "kline" | "dual" | "heming" | "reltime" | "more">("fortune");
+  // 五期：飞星模拟器当前推演宫位（点宫位翻牌/对话按钮都可带入）
+  const [flyPalace, setFlyPalace] = useState("命宫");
   const [drawerOpen, setDrawerOpen] = useState(true);
   const drawerRef = useRef<HTMLElement>(null);
   const [soundOn, setSoundOn] = useSoundPref();
@@ -608,7 +619,7 @@ export function App() {
   const startChart = (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => {
     setBirth(b); setChart(c); setPartner(p ?? null); setHemingSide("a");
     setFeatureTab(p ? "heming" : "fortune"); setDrawerOpen(true);
-    setSelectedPalace("命宫"); setChartOpen(true);
+    setSelectedPalace("命宫"); setChartOpen(true); setFlyPalace("命宫");
     if (soundRef.current) playCastSound();
     setFlippedPalace(null); setActivePattern(null);
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -731,9 +742,46 @@ export function App() {
       } finally { setPending(""); }
     })();
   };
+  // 六期一事一断：直接在 AI 对话里出结构化结果卡+三层回答，不跳面板
+  const askOneMatter = (matter: string, horizonYears = 3) => {
+    if (pending || partner) return;
+    const userText = `一事一断：${matter.trim()}`;
+    setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
+    setHoverAnn(null); setHoverLink(null); setSyncSection(null);
+    setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
+    setPending("「一事一断」");
+    retryRef.current = () => askOneMatter(matter, horizonYears);
+    void (async () => {
+      try {
+        const result = await api.oneMatter({
+          ...birth, matter: matter.trim(), horizonYears, history,
+        });
+        const msgId = nextId();
+        const ann = deriveAnnotations(chart, result.reasoning);
+        setAnnotations(ann);
+        setActiveSection(ann[0]?.section ?? null);
+        setActiveMsgId(msgId);
+        setPulseKey((k) => k + 1);
+        setMessages((prev) => [...prev, {
+          id: msgId, role: "agent", reasoning: result.reasoning, oneMatter: result,
+        }]);
+        if (soundRef.current) playAnswerSound();
+      } catch {
+        setMessages((prev) => [...prev, {
+          id: nextId(), role: "agent", error: true,
+          text: "一事一断推演失败了（可能是图谱首次加载较慢）。点下方重试，或换个说法。",
+        }]);
+      } finally { setPending(""); }
+    })();
+  };
   const askFree = (q: string) => {
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
+      // 六期关系时间线：输入提到直接打开对应面板
+      if (/关系时间线|哪年最甜|哪年最难|未来10年.*关系|关系.*未来/.test(q)) {
+        openFeature("reltime");
+        return;
+      }
       const focus: HemingFocus = /财|钱|创业|工作|事业|买房|管钱/.test(q) ? "wealth"
         : /沟通|吵架|说话|理解|冷战/.test(q) ? "communication"
         : /今年|明年|时机|结婚|婚|流年|运势/.test(q) ? "yearly"
@@ -747,6 +795,33 @@ export function App() {
       askSchools(q, q);
       return;
     }
+    // 五期推演决策工具：输入提到飞星/决策沙盘/择日/运势预警，直接打开对应面板
+    if (/飞星模拟|飞星/.test(q)) {
+      const palaceHit = chart.palaces.find((x) => q.includes(x.name));
+      if (palaceHit) setFlyPalace(palaceHit.name);
+      openFeature("flying");
+      return;
+    }
+    if (/决策沙盘|纠结/.test(q)) { openFeature("decision"); return; }
+    if (/择日|吉日|选日子|挑日子/.test(q)) { openFeature("zeri"); return; }
+    if (/运势预警|预警/.test(q)) { openFeature("warning"); return; }
+    // 六期看命人需求：化忌溯源/一事一断/断语鉴定/每日晨报
+    const oneMatterHit = q.match(/一事一断[:：]?\s*(.*)/);
+    if (oneMatterHit) {
+      const matter = (oneMatterHit[1] ?? "").trim();
+      if (matter) askOneMatter(matter);
+      else openFeature("onematter");
+      return;
+    }
+    if (/化忌溯源|为什么这么倒霉|最近.*倒霉|何时转运|什么时候转运/.test(q)) {
+      openFeature("ji");
+      return;
+    }
+    if (/断语鉴定|鉴定.*断语|别人说我|有人说我|算命的说/.test(q)) {
+      openFeature("duanyu");
+      return;
+    }
+    if (/每日晨报|晨报/.test(q)) { openFeature("morning"); return; }
     // 传用户本地日期：问「今天运势」时服务端按此推算流日，与每日运势卡同一口径
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -836,6 +911,29 @@ export function App() {
     setPulseKey((k) => k + 1);
     showChart();
   };
+  // 五期：飞星模拟器把选中宫的飞化箭头标注回主盘（自化为落宫自环标注条目）
+  const annotateFlies = (heading: string, flies: FlyEdge[]) => {
+    if (!flies.length) return;
+    const relations: ChartRelation[] = flies.map((f) => ({
+      from: f.fromPalace, to: f.toPalace,
+      kind: MUTAGEN_KIND[f.mutagen] ?? "trine",
+      label: `${f.fromPalace}宫干${f.stem}飞${f.star}化${f.mutagen}入${f.toPalace}（${f.kind}）`,
+    }));
+    const palaces = [...new Set(flies.flatMap((f) => [f.fromPalace, f.toPalace]))];
+    setAnnotations([{
+      section: 1, heading, palaces: palaces.slice(0, 6),
+      stars: flies.map((f) => f.star), relations,
+    }]);
+    setActiveSection(1);
+    setActiveMsgId(null);
+    setSelectedPalace(flies[0]!.fromPalace);
+    setPulseKey((k) => k + 1);
+    showChart();
+  };
+  const openFlying = (palaceName?: string) => {
+    if (palaceName) setFlyPalace(palaceName);
+    openFeature("flying");
+  };
   // 多流派对照·同题竞答：切派时盘面同步换该派标注视角；回「对照」恢复三派综合标注
   const applySchoolPerspective = (msgId: number, result: SchoolsResult, view: number | null) => {
     if (view === null) {
@@ -872,7 +970,7 @@ export function App() {
   // 合盘模式：左侧可在甲方/乙方盘之间切换；功能页签只保留双人模块
   const sideChart = partner && hemingSide === "b" ? partner.chart : chart;
   const sideLabel = hemingSide === "a" ? "甲方" : "乙方";
-  const effectiveTab = partner && featureTab !== "heming" && featureTab !== "more"
+  const effectiveTab = partner && featureTab !== "heming" && featureTab !== "reltime" && featureTab !== "more"
     ? "heming" : featureTab;
   const activePatternObj = chart.patterns.find((p) => p.name === activePattern);
   const patternConditions = activePatternObj ? derivePatternConditions(chart, activePatternObj) : [];
@@ -1117,10 +1215,19 @@ export function App() {
                       </button>
                     ))}
                   </p>
-                  <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
-                    className="mt-2 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
-                    {partner ? `结合双盘讲${sideLabel}这一宫` : "让 Agent 讲这一宫"}
-                  </button>
+                  <span className="mt-2 flex flex-wrap gap-1.5">
+                    <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
+                      className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                      {partner ? `结合双盘讲${sideLabel}这一宫` : "让 Agent 讲这一宫"}
+                    </button>
+                    {!partner && (
+                      <button type="button" onClick={() => openFlying(flipped.name)}
+                        aria-label={`飞星模拟${flipped.name}宫干飞化`}
+                        className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
+                        飞星模拟这一宫
+                      </button>
+                    )}
+                  </span>
                 </div>
               )}
 
@@ -1213,16 +1320,26 @@ export function App() {
                   ? "双人合盘 AI 分析已启用（内置大模型，无需配置）· 双盘 + 合盘图谱为推理依据"
                   : "AI 综合分析已启用（内置大模型，无需配置）· 知识图谱为推理依据"}
               </p>
+              {!partner && (
+                <AgeRecommendations birthDate={birth.date} pending={!!pending} onAsk={askFree} />
+              )}
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={partner ? "合盘功能选择" : "功能选择"}>
-                {partner ? HEMING_TOPICS.map((t, i) => (
-                  <button key={t.label} type="button" disabled={!!pending}
-                    onClick={() => analyzeHeming(t.focus, t.label, t.ask)}
-                    className={`rounded-full border bg-[var(--bg)] px-3 py-1.5 text-sm disabled:opacity-50 ${i === 0
-                      ? "border-[var(--gold)] font-bold text-[var(--gold)]"
-                      : "border-[var(--border)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
-                    {t.label}
+                {partner ? (<>
+                  {HEMING_TOPICS.map((t, i) => (
+                    <button key={t.label} type="button" disabled={!!pending}
+                      onClick={() => analyzeHeming(t.focus, t.label, t.ask)}
+                      className={`rounded-full border bg-[var(--bg)] px-3 py-1.5 text-sm disabled:opacity-50 ${i === 0
+                        ? "border-[var(--gold)] font-bold text-[var(--gold)]"
+                        : "border-[var(--border)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
+                      {t.label}
+                    </button>
+                  ))}
+                  <button type="button" disabled={!!pending} onClick={() => openFeature("reltime")}
+                    aria-label="关系时间线，未来10年关系逐年曲线，哪年最甜哪年最需要经营"
+                    className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                    关系时间线
                   </button>
-                )) : (<>
+                </>) : (<>
                 <button type="button" disabled={!!pending}
                   onClick={() => askFree("结合我的命盘，详细说说我今天的运势和注意事项")}
                   className="rounded-full border border-[var(--gold)] bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
@@ -1243,6 +1360,46 @@ export function App() {
                   className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
                   多流派对照
                 </button>
+                <button type="button" disabled={!!pending} onClick={() => openFlying()}
+                  aria-label="飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  飞星模拟器
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("decision")}
+                  aria-label="决策沙盘，输入纠结事项与选项做时机推演对比"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  决策沙盘
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("zeri")}
+                  aria-label="择日助手，按命盘逐日推算吉日排名"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  择日助手
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("warning")}
+                  aria-label="运势预警，未来12个月关键月份预警列表"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  运势预警
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("ji")}
+                  aria-label="化忌溯源倒计时，定位当前化忌冲照宫位、持续多久、何时转运"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  化忌溯源
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("onematter")}
+                  aria-label="一事一断，输入一件事在对话里看成败倾向、应期窗口与变数"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  一事一断
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("duanyu")}
+                  aria-label="断语鉴定，输入别人给的断语核查图谱依据与盘面是否真有此象"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  断语鉴定
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("morning")}
+                  aria-label="每日晨报，流日四化、今日宜慎与寄语，生成晨报卡保存"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  每日晨报
+                </button>
                 </>)}
               </div>
               <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
@@ -1260,9 +1417,13 @@ export function App() {
           className="mt-3 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex items-center gap-1 overflow-x-auto px-2 py-1.5" role="tablist" aria-label="功能页签">
             {(partner ? ([
-              ["heming", "合盘雷达与互照"], ["more", "合盘海报与更多"],
+              ["heming", "合盘雷达与互照"], ["reltime", "关系时间线"], ["more", "合盘海报与更多"],
             ] as const) : ([
-              ["fortune", "运势时间轴"], ["yingqi", "应期推演"],
+              ["fortune", "运势时间轴"], ["ji", "化忌溯源"],
+              ["onematter", "一事一断"], ["duanyu", "断语鉴定"],
+              ["morning", "每日晨报"], ["flying", "飞星模拟"],
+              ["decision", "决策沙盘"], ["zeri", "择日助手"],
+              ["warning", "运势预警"], ["yingqi", "应期推演"],
               ["kline", "人生K线"], ["dual", "双盘对照"],
               ["more", "海报与更多"],
             ] as const)).map(([tab, label]) => {
@@ -1285,7 +1446,7 @@ export function App() {
             </button>
           </div>
           {drawerOpen && (
-            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${effectiveTab === "yingqi" ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
+            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${["yingqi", "flying", "decision", "zeri", "warning", "ji", "duanyu", "morning", "reltime"].includes(effectiveTab) ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
               {effectiveTab === "fortune" && (
                 <div className="grid items-start gap-4 lg:grid-cols-2">
                   <TimelineCard chart={chart} timeline={timeline} error={timelineError}
@@ -1299,6 +1460,45 @@ export function App() {
               )}
               {effectiveTab === "yingqi" && !partner && (
                 <YingqiPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "flying" && !partner && (
+                <FlyingStarsPanel birth={birth} chart={chart}
+                  palace={flyPalace} onPalaceChange={setFlyPalace}
+                  pending={!!pending}
+                  onAnnotateFlies={annotateFlies} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "decision" && !partner && (
+                <DecisionPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "zeri" && !partner && (
+                <ZeriPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "warning" && !partner && (
+                <WarningPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "ji" && !partner && (
+                <JiTracePanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "onematter" && !partner && (
+                <OneMatterPanel pending={!!pending}
+                  onRun={(matter, horizonYears) => askOneMatter(matter, horizonYears)} />
+              )}
+              {effectiveTab === "duanyu" && !partner && (
+                <DuanyuPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "morning" && !partner && (
+                <MorningPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "reltime" && partner && (
+                <RelationshipTimelinePanel birthA={birth} birthB={partner.birth}
+                  pending={!!pending}
                   onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
               )}
               {effectiveTab === "kline" && (
@@ -2425,7 +2625,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
       <p className="mt-2.5 text-[13px] leading-5 text-[var(--dim)]">
         {isHeming
           ? "点下方合盘功能按钮，或直接问我们两个人的事；左侧可切换甲方/乙方盘，点任意宫位结合双盘讲解。合盘雷达、双盘互照连线与合盘海报在底部功能页签里。"
-          : "点下方功能按钮，或直接问我；点「多流派对照」直接在对话里看天纪、飞星、三合三派对照。点命盘任意宫位可翻牌看详解，点格局徽章看成立条件；应期推演、运势时间轴与人生K线在底部功能页签里。"}
+          : "点下方功能按钮，或直接问我；点「多流派对照」直接在对话里看三派对照。六期看命人工具已上线：化忌溯源看倒霉源头与转机、一事一断问一件事的成败倾向与应期、断语鉴定核查别人给的断语、每日晨报生成晨报卡；上方已按你的年龄段推荐解读重点。点命盘任意宫位可翻牌看详解。"}
       </p>
       {onAsk && (
         <div className="mt-3">
@@ -2488,11 +2688,18 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
             )}
           </>
         ) : msg.reasoning ? (
+          <>
+          {msg.oneMatter && (
+            <div className="mb-3">
+              <OneMatterCard result={msg.oneMatter} onAnnotate={onAnnotatePalaces} />
+            </div>
+          )}
           <ReasoningAnswer reasoning={msg.reasoning} pending={pending} onFollowUp={onFollowUp}
             activeSection={activeSection} onSectionSelect={onSectionSelect}
             onSectionHover={onSectionHover} syncSection={syncSection} msgId={msg.id}
             chart={chart} question={question} partner={partner} partnerChart={partnerChart}
             onShowChart={onShowChart} />
+          </>
         ) : (
           <>
             <p className="whitespace-pre-line text-sm leading-6">{msg.text}</p>
