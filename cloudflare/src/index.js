@@ -28,10 +28,16 @@ async function getEvidence(env, priorityEntities, chart, question) {
 async function aiAnswer(env, promptArgs, template) {
   if (!env.AI) return null;
   const model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-  const r = await env.AI.run(model, {
-    messages: [{ role: 'user', content: buildPrompt(promptArgs) }], max_tokens: 1600 });
-  const parsed = parseAiResponse(r);
-  if (!parsed) return null;
+  let parsed = null, lastErr = null;
+  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+    try {
+      const r = await env.AI.run(model, {
+        messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
+        max_tokens: 2048, temperature: 0.3 });
+      parsed = parseAiResponse(r);
+    } catch (e) { lastErr = e; }
+  }
+  if (!parsed) { if (lastErr) throw lastErr; return null; }
   return { mode: 'ai', model, conclusion: String(parsed.conclusion),
     plain: String(parsed.plain || template.plain),
     // AI 缺 tag/palaces/arrows 时用模板同位要点回填，保证前端盘面标注完整
