@@ -1,0 +1,837 @@
+{
+ "name": "观星阁案例库",
+ "version": "0.1.0",
+ "count": 50,
+ "note": "局面-推理-结论三元组；课堂笔记 CC-BY-4.0 须署名倪海厦《天纪》课堂笔记（Renhuai123/ziwei-doushu）；名人盘 MIT",
+ "cases": [
+  {
+   "id": "case-001",
+   "title": "马云命盘",
+   "situation": {
+    "features": [
+     "官禄"
+    ],
+    "description": "阿里巴巴创始人。命盘显示极强的破格重建之力，官禄宫星曜与互联网商业帝国高度对应"
+   },
+   "reasoning": "先看格局定调（官禄），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "阿里巴巴创始人。命盘显示极强的破格重建之力，官禄宫星曜与互联网商业帝国高度对应",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:马云"
+  },
+  {
+   "id": "case-002",
+   "title": "李嘉诚命盘",
+   "situation": {
+    "features": [
+     "禄存",
+     "财帛"
+    ],
+    "description": "香港超级富豪，长和系创始人。财帛宫四化是研究东方首富命盘的绝佳案例，禄存守财，越积越厚"
+   },
+   "reasoning": "先看格局定调（禄存、财帛），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "香港超级富豪，长和系创始人。财帛宫四化是研究东方首富命盘的绝佳案例，禄存守财，越积越厚",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:李嘉诚"
+  },
+  {
+   "id": "case-003",
+   "title": "任正非命盘",
+   "situation": {
+    "features": [
+     "七杀",
+     "格局"
+    ],
+    "description": "华为创始人。七杀入命格局，一生逆风而行，越打压越强大，倪师七杀理论的活教材"
+   },
+   "reasoning": "先看格局定调（七杀、格局），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "华为创始人。七杀入命格局，一生逆风而行，越打压越强大，倪师七杀理论的活教材",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:任正非"
+  },
+  {
+   "id": "case-004",
+   "title": "张爱玲命盘",
+   "situation": {
+    "features": [],
+    "description": "中国现代文学巨匠。命盘孤独星曜组合与其传奇感情经历、文学成就形成神奇对照"
+   },
+   "reasoning": "先看格局定调（主星组合），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "中国现代文学巨匠。命盘孤独星曜组合与其传奇感情经历、文学成就形成神奇对照",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:张爱玲"
+  },
+  {
+   "id": "case-005",
+   "title": "周杰伦命盘",
+   "situation": {
+    "features": [
+     "贪狼"
+    ],
+    "description": "华语流行音乐天王。文曲星与贪狼的组合，天生才艺之命，命盘解释了他为何能横跨音乐各风格"
+   },
+   "reasoning": "先看格局定调（贪狼），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "华语流行音乐天王。文曲星与贪狼的组合，天生才艺之命，命盘解释了他为何能横跨音乐各风格",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:周杰伦"
+  },
+  {
+   "id": "case-006",
+   "title": "王菲命盘",
+   "situation": {
+    "features": [
+     "夫妻",
+     "格局"
+    ],
+    "description": "华语乐坛最具传奇色彩的女歌手。夫妻宫星曜与其两段传奇婚姻高度对应，感情格局极具研究价值"
+   },
+   "reasoning": "先看格局定调（夫妻、格局），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "华语乐坛最具传奇色彩的女歌手。夫妻宫星曜与其两段传奇婚姻高度对应，感情格局极具研究价值",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:王菲"
+  },
+  {
+   "id": "case-007",
+   "title": "林志玲命盘",
+   "situation": {
+    "features": [
+     "太阴"
+    ],
+    "description": "台湾名模、演员。太阴守命的女性美貌典范，命盘完美印证倪师\"太阴入命女孩最漂亮\"的论断"
+   },
+   "reasoning": "先看格局定调（太阴），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "台湾名模、演员。太阴守命的女性美貌典范，命盘完美印证倪师\"太阴入命女孩最漂亮\"的论断",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:林志玲"
+  },
+  {
+   "id": "case-008",
+   "title": "乔布斯命盘",
+   "situation": {
+    "features": [
+     "破军",
+     "格局"
+    ],
+    "description": "苹果公司联合创始人。破军入命格局，被亲生父母遗弃又创建苹果帝国，破而后立的命盘典范"
+   },
+   "reasoning": "先看格局定调（破军、格局），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "苹果公司联合创始人。破军入命格局，被亲生父母遗弃又创建苹果帝国，破而后立的命盘典范",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:乔布斯"
+  },
+  {
+   "id": "case-009",
+   "title": "马斯克命盘",
+   "situation": {
+    "features": [
+     "格局"
+    ],
+    "description": "特斯拉、SpaceX创始人。杀破狼格局的极致体现，命盘中驿马星旺盛，一生在改变人类未来边界"
+   },
+   "reasoning": "先看格局定调（格局），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "特斯拉、SpaceX创始人。杀破狼格局的极致体现，命盘中驿马星旺盛，一生在改变人类未来边界",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:马斯克"
+  },
+  {
+   "id": "case-010",
+   "title": "姚明命盘",
+   "situation": {
+    "features": [
+     "天梁",
+     "官禄"
+    ],
+    "description": "NBA传奇中锋，中国篮球代言人。天梁守命，高大威严，官禄宫星象与其职业成就高度吻合"
+   },
+   "reasoning": "先看格局定调（天梁、官禄），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "NBA传奇中锋，中国篮球代言人。天梁守命，高大威严，官禄宫星象与其职业成就高度吻合",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:姚明"
+  },
+  {
+   "id": "case-011",
+   "title": "李娜命盘",
+   "situation": {
+    "features": [
+     "七杀",
+     "大限",
+     "流年"
+    ],
+    "description": "中国网球大满贯得主。七杀化气，命中注定与人竞争，大限流年与法网夺冠时间点精准对应"
+   },
+   "reasoning": "先看格局定调（七杀、大限、流年），再以已知人生轨迹校准取象：盘面信号与实际成就/经历对照，验证星曜落宫的取象方向。",
+   "conclusion": "中国网球大满贯得主。七杀化气，命中注定与人竞争，大限流年与法网夺冠时间点精准对应",
+   "judgment_type": "盘外信息校准",
+   "source": "https://github.com/Renhuai123/ziwei-doushu lib/ziwei/famous.ts",
+   "license": "MIT",
+   "graph_node": "famous:李娜"
+  },
+  {
+   "id": "case-012",
+   "title": "P19 块17 说法56 实盘讲解",
+   "situation": {
+    "features": [
+     "太阳",
+     "武曲",
+     "天府",
+     "贪狼",
+     "化忌"
+    ],
+    "description": "第670至671句，老师先指壬寅格的贪狼，再指癸丑格的太阳。到第672句，他俯身转指黑板右侧的壬子格，说「你看那阳星都是 这两个 两个」。这句里的「这两个」指画面右下「壬子·子女」卡蓝框内的武曲和天府。「忌」标在「武曲」下，老师接着说「那你阳星一票 里面有个化忌」，随后说「通通没有了」。"
+   },
+   "reasoning": "第670至671句，老师先指壬寅格的贪狼，再指癸丑格的太阳。到第672句，他俯身转指黑板右侧的壬子格，说「你看那阳星都是 这两个 两个」。这句里的「这两个」指画面右下「壬子·子女」卡蓝框内的武曲和天府。「忌」标在「武曲」下，老师接着说「那你阳星一票 里面有个化忌」，随后说「通通没有了」。",
+   "conclusion": "「忌」标在「武曲」下，老师接着说「那你阳星一票 里面有个化忌」，随后说「通通没有了」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P19 块17 说法56 26:44（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P19-17-56"
+  },
+  {
+   "id": "case-013",
+   "title": "P17 块9 说法21 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "倪师说「那 我们来看流年」。他先报「民国80年(1991)的时候」，再报太太的岁数，「虚岁的什么 37岁」。\n倪师指着圈内的数，字幕先写「啊不是 37 对」。他拿起手里的纸，下一句是「民国八十年(1991) 是 36 37」。接下来以「37岁 她那年呢 阳宅部分」转讲她那年的住处。"
+   },
+   "reasoning": "倪师说「那 我们来看流年」。他先报「民国80年(1991)的时候」，再报太太的岁数，「虚岁的什么 37岁」。\n倪师指着圈内的数，字幕先写「啊不是 37 对」。他拿起手里的纸，下一句是「民国八十年(1991) 是 36 37」。接下来以「37岁 她那年呢 阳宅部分」转讲她那年的住处。",
+   "conclusion": "接下来以「37岁 她那年呢 阳宅部分」转讲她那年的住处。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P17 块9 说法21 11:58（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P17-9-21"
+  },
+  {
+   "id": "case-014",
+   "title": "P23 块25 说法24 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "老师由「这种田宅宫化忌」「一般来说」起讲，称「我们相书上面 看的时候都是这样写」，所引断语为「主 破祖业」。老师在黑板左侧书写「破祖業」时，又重复了一遍「破祖业」（第975句），共说两遍；第976句无对应的再次口述。随后解释为「就是会把父母亲的财产 耗出去」「会耗掉父母亲的财产」。"
+   },
+   "reasoning": "老师由「这种田宅宫化忌」「一般来说」起讲，称「我们相书上面 看的时候都是这样写」，所引断语为「主 破祖业」。老师在黑板左侧书写「破祖業」时，又重复了一遍「破祖业」（第975句），共说两遍；第976句无对应的再次口述。随后解释为「就是会把父母亲的财产 耗出去」「会耗掉父母亲的财产」。",
+   "conclusion": "随后解释为「就是会把父母亲的财产 耗出去」「会耗掉父母亲的财产」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P23 块25 说法24 32:50（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P23-25-24"
+  },
+  {
+   "id": "case-015",
+   "title": "P19 块5 说法7 实盘讲解",
+   "situation": {
+    "features": [
+     "夫妻"
+    ],
+    "description": "倪师一边画她的眼形，一边让学员留意线条往哪里走，说「这样这样 眼尾是这样下来的」，然后问「懂不懂我意思」。\n他强调两边都有这个形状，「两个眼睛 眼尾是这样下来的」，又说「眼尾是这样走的」。接着另讲黑点，「然后 还有很多黑点 在奸门」。他随即指明面上的宫位，「奸门 就是夫妻宫」。"
+   },
+   "reasoning": "倪师一边画她的眼形，一边让学员留意线条往哪里走，说「这样这样 眼尾是这样下来的」，然后问「懂不懂我意思」。\n他强调两边都有这个形状，「两个眼睛 眼尾是这样下来的」，又说「眼尾是这样走的」。接着另讲黑点，「然后 还有很多黑点 在奸门」。他随即指明面上的宫位，「奸门 就是夫妻宫」。",
+   "conclusion": "他随即指明面上的宫位，「奸门 就是夫妻宫」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P19 块5 说法7 07:29（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P19-5-7"
+  },
+  {
+   "id": "case-016",
+   "title": "P19 块32 说法18 实盘讲解",
+   "situation": {
+    "features": [],
+    "description": "倪师转回命盘，以「那一般来说」起头，先提「如果以35岁的灾」，随后说全要比较的两个岁数，「35岁和41岁 比起来的时候」。\n比较这两年，他先断「41岁是最凶」。对三十五岁，他保留了是否应事这一层，「35岁 可能还不见得发生」。说回四十一岁，仍是「但是41岁上 会最凶」。"
+   },
+   "reasoning": "倪师转回命盘，以「那一般来说」起头，先提「如果以35岁的灾」，随后说全要比较的两个岁数，「35岁和41岁 比起来的时候」。\n比较这两年，他先断「41岁是最凶」。对三十五岁，他保留了是否应事这一层，「35岁 可能还不见得发生」。说回四十一岁，仍是「但是41岁上 会最凶」。",
+   "conclusion": "说回四十一岁，仍是「但是41岁上 会最凶」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P19 块32 说法18 51:12（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P19-32-18"
+  },
+  {
+   "id": "case-017",
+   "title": "P05 块10 说法24 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "第386句只起话头：「所以你如果有化忌跟你自己本身」。老师随即明确「我们算命不是要去检讨别人啊」「要检讨自己」，又说「我们如果帮自己看病要检讨自己」。\n谈到「帮别人看病的时候」，老师说「要知道别人问题在哪里」「把它去掉」；落实到想不开这一点，就是「那要告诉他想得开」。"
+   },
+   "reasoning": "第386句只起话头：「所以你如果有化忌跟你自己本身」。老师随即明确「我们算命不是要去检讨别人啊」「要检讨自己」，又说「我们如果帮自己看病要检讨自己」。\n谈到「帮别人看病的时候」，老师说「要知道别人问题在哪里」「把它去掉」；落实到想不开这一点，就是「那要告诉他想得开」。",
+   "conclusion": "\n谈到「帮别人看病的时候」，老师说「要知道别人问题在哪里」「把它去掉」；落实到想不开这一点，就是「那要告诉他想得开」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P05 块10 说法24 16:01（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P05-10-24"
+  },
+  {
+   "id": "case-018",
+   "title": "P09 块11 说法27 实盘讲解",
+   "situation": {
+    "features": [
+     "破军",
+     "化科",
+     "财帛"
+    ],
+    "description": "讲过发展的去处，倪师再问职业内容，「那我们来看看 她到底做什么东西啊」。他看向财帛宫，先报「那一看 财帛第一个是破军星 看到没有」。\n第二颗按白字幕是「破军星 第二个是天钺星 有没有」。下一句再点一次天钺，随后说出第三颗及其四化，「天钺 第三个是文曲星化科 有没有」。"
+   },
+   "reasoning": "讲过发展的去处，倪师再问职业内容，「那我们来看看 她到底做什么东西啊」。他看向财帛宫，先报「那一看 财帛第一个是破军星 看到没有」。\n第二颗按白字幕是「破军星 第二个是天钺星 有没有」。下一句再点一次天钺，随后说出第三颗及其四化，「天钺 第三个是文曲星化科 有没有」。",
+   "conclusion": "下一句再点一次天钺，随后说出第三颗及其四化，「天钺 第三个是文曲星化科 有没有」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P09 块11 说法27 14:50（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P09-11-27"
+  },
+  {
+   "id": "case-019",
+   "title": "P07 块27 说法1 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "倪师先指盘左的一格，说「那你如果37在这边的时候 37岁在这边」。数下一岁之前，37岁已经在手指的这一格。\n他接着数「那38 39 40 41岁 就在这边的」，伸手指向盘的右上方，说「今年的流年就在这边 懂不懂」。数到这里，他说「很快的 可以算一下」。"
+   },
+   "reasoning": "倪师先指盘左的一格，说「那你如果37在这边的时候 37岁在这边」。数下一岁之前，37岁已经在手指的这一格。\n他接着数「那38 39 40 41岁 就在这边的」，伸手指向盘的右上方，说「今年的流年就在这边 懂不懂」。数到这里，他说「很快的 可以算一下」。",
+   "conclusion": "数到这里，他说「很快的 可以算一下」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P07 块27 说法1 41:38（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P07-27-1"
+  },
+  {
+   "id": "case-020",
+   "title": "P48 块3 说法23 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "倪师转讲「女孩子的命 逢到的话」，随即把时间限定为「你那一年流年 你的流年正好是这个」，才问「女命呢 须要防什么」。\n先说「须防啊 你在助夫啊 有力」。太太怎样出力，他用「你想尽办法 帮助先生」解释。说到婚事的结果，则是「结果呢 婚事反凶」。"
+   },
+   "reasoning": "倪师转讲「女孩子的命 逢到的话」，随即把时间限定为「你那一年流年 你的流年正好是这个」，才问「女命呢 须要防什么」。\n先说「须防啊 你在助夫啊 有力」。太太怎样出力，他用「你想尽办法 帮助先生」解释。说到婚事的结果，则是「结果呢 婚事反凶」。",
+   "conclusion": "说到婚事的结果，则是「结果呢 婚事反凶」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P48 块3 说法23 05:20（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P48-3-23"
+  },
+  {
+   "id": "case-021",
+   "title": "P13 块32 说法53 实盘讲解",
+   "situation": {
+    "features": [
+     "命宫"
+    ],
+    "description": "老师以「那依此类推呢」起话，设「比如说这个人呢」「如果命是这样子」，再指着命盘说「奇怪他的命宫在这里」。\n老师先说「他的命不在这里」，再模拟刚开始替人算命者的说法：「你刚开始跟他算命」「你跟他说哎呀先生你好可怜哦」「你命差一格就好了」。"
+   },
+   "reasoning": "老师以「那依此类推呢」起话，设「比如说这个人呢」「如果命是这样子」，再指着命盘说「奇怪他的命宫在这里」。\n老师先说「他的命不在这里」，再模拟刚开始替人算命者的说法：「你刚开始跟他算命」「你跟他说哎呀先生你好可怜哦」「你命差一格就好了」。",
+   "conclusion": "\n老师先说「他的命不在这里」，再模拟刚开始替人算命者的说法：「你刚开始跟他算命」「你跟他说哎呀先生你好可怜哦」「你命差一格就好了」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P13 块32 说法53 45:19（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P13-32-53"
+  },
+  {
+   "id": "case-022",
+   "title": "P19 块9 说法13 实盘讲解",
+   "situation": {
+    "features": [
+     "贪狼",
+     "大限"
+    ],
+    "description": "倪师转回婚期，口中先报「那第二次大限42 42-51的时候」，随后把要解的题目说清楚，「为什么进入这个44岁 会再婚」。\n他先说这十年遇到什么星，「因为42-51进来 是贪狼星进来」。接着自问自答，「贪狼星是什么呀 桃花星」。"
+   },
+   "reasoning": "倪师转回婚期，口中先报「那第二次大限42 42-51的时候」，随后把要解的题目说清楚，「为什么进入这个44岁 会再婚」。\n他先说这十年遇到什么星，「因为42-51进来 是贪狼星进来」。接着自问自答，「贪狼星是什么呀 桃花星」。",
+   "conclusion": "接着自问自答，「贪狼星是什么呀 桃花星」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P19 块9 说法13 13:10（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P19-9-13"
+  },
+  {
+   "id": "case-023",
+   "title": "P23 块20 说法21 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "镜头切到另一张命盘的全景。倪师招呼学员「诸位看 这个命」，接着报生年。第777帧字幕写「民国55年(1966)」，公历年份列在括号内。\n他把推算年份和当年岁数一起报出，「81年算 刚好流年27岁」，随后单独再说一次「27岁」。"
+   },
+   "reasoning": "镜头切到另一张命盘的全景。倪师招呼学员「诸位看 这个命」，接着报生年。第777帧字幕写「民国55年(1966)」，公历年份列在括号内。\n他把推算年份和当年岁数一起报出，「81年算 刚好流年27岁」，随后单独再说一次「27岁」。",
+   "conclusion": "\n他把推算年份和当年岁数一起报出，「81年算 刚好流年27岁」，随后单独再说一次「27岁」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P23 块20 说法21 26:07（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P23-20-21"
+  },
+  {
+   "id": "case-024",
+   "title": "P11 块32 说法20 实盘讲解",
+   "situation": {
+    "features": [
+     "紫微",
+     "天府",
+     "命宫",
+     "官禄"
+    ],
+    "description": "倪师把粉笔点到左下格，先说「那如果这个不是 命宫」，接着换一道题，「如果这个人的官禄宫 在这里怎么办」。\n倪师当场答「哇 那大好 这两个是官星嘛 是不是」。给出好评的理由，是紫微、天府这两颗官星落在所问的官禄宫。"
+   },
+   "reasoning": "倪师把粉笔点到左下格，先说「那如果这个不是 命宫」，接着换一道题，「如果这个人的官禄宫 在这里怎么办」。\n倪师当场答「哇 那大好 这两个是官星嘛 是不是」。给出好评的理由，是紫微、天府这两颗官星落在所问的官禄宫。",
+   "conclusion": "给出好评的理由，是紫微、天府这两颗官星落在所问的官禄宫。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P11 块32 说法20 46:06（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P11-32-20"
+  },
+  {
+   "id": "case-025",
+   "title": "P27 块17 说法1 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "承接上块化忌很晚的话题，老师先说「这搞不好代表死别」，再讲「哎 就在人家 下一个」，转数「37 36 35 是不是刚好34-43」，由下一限回头找三十五岁的位置。死别在这里只是可能说法，尚未成为本例结果。"
+   },
+   "reasoning": "承接上块化忌很晚的话题，老师先说「这搞不好代表死别」，再讲「哎 就在人家 下一个」，转数「37 36 35 是不是刚好34-43」，由下一限回头找三十五岁的位置。死别在这里只是可能说法，尚未成为本例结果。",
+   "conclusion": "死别在这里只是可能说法，尚未成为本例结果。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P27 块17 说法1 20:53（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P27-17-1"
+  },
+  {
+   "id": "case-026",
+   "title": "P25 块21 说法35 实盘讲解",
+   "situation": {
+    "features": [
+     "太阴",
+     "化忌"
+    ],
+    "description": "倪师点出「太阴星 在午时出」，又把午时见太阴说成「出月亮 中午出月亮」。\n说月亮的亮度时，字幕保留了起头的「太」，整句是「反正太 月亮不亮了」。他又举「或者是 化忌的」，对这两种情形说「都是婆媳不和」。"
+   },
+   "reasoning": "倪师点出「太阴星 在午时出」，又把午时见太阴说成「出月亮 中午出月亮」。\n说月亮的亮度时，字幕保留了起头的「太」，整句是「反正太 月亮不亮了」。他又举「或者是 化忌的」，对这两种情形说「都是婆媳不和」。",
+   "conclusion": "他又举「或者是 化忌的」，对这两种情形说「都是婆媳不和」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P25 块21 说法35 28:51（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P25-21-35"
+  },
+  {
+   "id": "case-027",
+   "title": "P27 块30 说法20 实盘讲解",
+   "situation": {
+    "features": [
+     "太阳",
+     "巨门",
+     "夫妻"
+    ],
+    "description": "倪师先设「那你如果 不会批」，才换成向老师发问的口气，「你看 老师 她夫妻宫很好啊」。\n沿着刚才那种批法，他列「巨门 天马 太阳旺啊」，接着说「这个旺夫的命 太好了」。这段代说最后收在「给她 对不对」。"
+   },
+   "reasoning": "倪师先设「那你如果 不会批」，才换成向老师发问的口气，「你看 老师 她夫妻宫很好啊」。\n沿着刚才那种批法，他列「巨门 天马 太阳旺啊」，接着说「这个旺夫的命 太好了」。这段代说最后收在「给她 对不对」。",
+   "conclusion": "这段代说最后收在「给她 对不对」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P27 块30 说法20 37:07（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P27-30-20"
+  },
+  {
+   "id": "case-028",
+   "title": "P07 块14 说法13 实盘讲解",
+   "situation": {
+    "features": [
+     "化科",
+     "流年"
+    ],
+    "description": "倪师以「所以流年如果」另起一个假设，接着说「你的流年 刚好那一个」，把所问的时间放到流年。\n他先说「今年逢到 化科」，再用「或者是逢了文昌星」给出另一种情形。两句共接一个断语，「这就是 金榜题名」。"
+   },
+   "reasoning": "倪师以「所以流年如果」另起一个假设，接着说「你的流年 刚好那一个」，把所问的时间放到流年。\n他先说「今年逢到 化科」，再用「或者是逢了文昌星」给出另一种情形。两句共接一个断语，「这就是 金榜题名」。",
+   "conclusion": "两句共接一个断语，「这就是 金榜题名」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P07 块14 说法13 21:03（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P07-14-13"
+  },
+  {
+   "id": "case-029",
+   "title": "P09 块27 说法29 实盘讲解",
+   "situation": {
+    "features": [
+     "太阳",
+     "化忌"
+    ],
+    "description": "倪师用时间来答刚才的问题，「原来在这个时候 会有灾」。他指回黑板右栏，说「第一个 十年我们就看到了」。\n这一次倪师的原句是「34-43中间 太阳星会化忌」，接着说「这十年中的 会发生这个事情」。"
+   },
+   "reasoning": "倪师用时间来答刚才的问题，「原来在这个时候 会有灾」。他指回黑板右栏，说「第一个 十年我们就看到了」。\n这一次倪师的原句是「34-43中间 太阳星会化忌」，接着说「这十年中的 会发生这个事情」。",
+   "conclusion": "\n这一次倪师的原句是「34-43中间 太阳星会化忌」，接着说「这十年中的 会发生这个事情」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P09 块27 说法29 36:49（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P09-27-29"
+  },
+  {
+   "id": "case-030",
+   "title": "P11 块39 说法1 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "老师先举12至21岁的例子，反问12岁能不能当将军，由此讲到「所以我们要逢到 好的流年」。他说「才有用嘛」，随即用「以此类推」承接这个关于流年的判断，又问「你懂不懂我意思」。这里没有另举年龄段。"
+   },
+   "reasoning": "老师先举12至21岁的例子，反问12岁能不能当将军，由此讲到「所以我们要逢到 好的流年」。他说「才有用嘛」，随即用「以此类推」承接这个关于流年的判断，又问「你懂不懂我意思」。这里没有另举年龄段。",
+   "conclusion": "这里没有另举年龄段。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P11 块39 说法1 55:44（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P11-39-1"
+  },
+  {
+   "id": "case-031",
+   "title": "P48 块3 说法18 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "接着念「为一方之主」，再把条件收窄到「所以 如果做老师的」，以及「遇 遇到这种流年卦的话」。\n老师明确举例「会去当校长」，并补一句「这种一方之主 很大」；没有进一步交代学校层级或「很大」的量度。"
+   },
+   "reasoning": "接着念「为一方之主」，再把条件收窄到「所以 如果做老师的」，以及「遇 遇到这种流年卦的话」。\n老师明确举例「会去当校长」，并补一句「这种一方之主 很大」；没有进一步交代学校层级或「很大」的量度。",
+   "conclusion": "\n老师明确举例「会去当校长」，并补一句「这种一方之主 很大」；没有进一步交代学校层级或「很大」的量度。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P48 块3 说法18 05:06（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P48-3-18"
+  },
+  {
+   "id": "case-032",
+   "title": "P13 块29 说法45 实盘讲解",
+   "situation": {
+    "features": [
+     "命宫"
+    ],
+    "description": "老师先说「这个命宫在这里」，接着起了个没说完的话头「我们就叫做 不要你」。下一句是「不管你 有没有星」。直到老师说「我们就叫做 明珠出海格」，才报出格名，随后又重复了一遍「明珠出海格」。"
+   },
+   "reasoning": "老师先说「这个命宫在这里」，接着起了个没说完的话头「我们就叫做 不要你」。下一句是「不管你 有没有星」。直到老师说「我们就叫做 明珠出海格」，才报出格名，随后又重复了一遍「明珠出海格」。",
+   "conclusion": "直到老师说「我们就叫做 明珠出海格」，才报出格名，随后又重复了一遍「明珠出海格」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P13 块29 说法45 40:20（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P13-29-45"
+  },
+  {
+   "id": "case-033",
+   "title": "P17 块18 说法1 实盘讲解",
+   "situation": {
+    "features": [
+     "太阴",
+     "化忌"
+    ],
+    "description": "画面先作「38岁的时候 太阴化忌在朋友宫」，接「化忌 不会成」；随后说「38 39岁进入 事业宫 也不会成」，并强调「一定要进入 有人的宫」。句683的岁数与宫名照字幕并列，不自行改句。"
+   },
+   "reasoning": "画面先作「38岁的时候 太阴化忌在朋友宫」，接「化忌 不会成」；随后说「38 39岁进入 事业宫 也不会成」，并强调「一定要进入 有人的宫」。句683的岁数与宫名照字幕并列，不自行改句。",
+   "conclusion": "句683的岁数与宫名照字幕并列，不自行改句。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P17 块18 说法1 25:02（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P17-18-1"
+  },
+  {
+   "id": "case-034",
+   "title": "P29 块21 说法7 实盘讲解",
+   "situation": {
+    "features": [
+     "夫妻",
+     "流年"
+    ],
+    "description": "老师指出「红鸾星在这里夫妻宫」，说「诸位看她的流年怎么走的」，接着依次说「6到15在这边」「16到25在这边」「26-35在这边」「36到45在这边」，并问「是不是流年是不是这样子走」。"
+   },
+   "reasoning": "老师指出「红鸾星在这里夫妻宫」，说「诸位看她的流年怎么走的」，接着依次说「6到15在这边」「16到25在这边」「26-35在这边」「36到45在这边」，并问「是不是流年是不是这样子走」。",
+   "conclusion": "老师指出「红鸾星在这里夫妻宫」，说「诸位看她的流年怎么走的」，接着依次说「6到15在这边」「16到25在这边」「26-35在这边」「36到45在这边」，并问「是不是流年是不是这样子走」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P29 块21 说法7 30:05（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P29-21-7"
+  },
+  {
+   "id": "case-035",
+   "title": "P07 块17 说法15 实盘讲解",
+   "situation": {
+    "features": [
+     "夫妻",
+     "流年"
+    ],
+    "description": "老师说「我们临床上看的时候会教诸位」；先讲「有时候会到夫妻宫」，再说「刚好他流年 流年 要看流年」，随后举「流年走到这个父母宫也会结婚」。句666的主语及会到方式未说完整，照原话保留。"
+   },
+   "reasoning": "老师说「我们临床上看的时候会教诸位」；先讲「有时候会到夫妻宫」，再说「刚好他流年 流年 要看流年」，随后举「流年走到这个父母宫也会结婚」。句666的主语及会到方式未说完整，照原话保留。",
+   "conclusion": "句666的主语及会到方式未说完整，照原话保留。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P07 块17 说法15 26:00（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P07-17-15"
+  },
+  {
+   "id": "case-036",
+   "title": "P23 块1 说法10 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌",
+     "命宫"
+    ],
+    "description": "倪师说「首先呢 我们复习下前面我们介绍的」，请学员回忆前课，转身指向盘的左上格。\n第一句看化忌从哪里来，「化忌 在对冲命的时候」。紧接的一句看命宫本身，「而命宫 也没有吉星的时候」。"
+   },
+   "reasoning": "倪师说「首先呢 我们复习下前面我们介绍的」，请学员回忆前课，转身指向盘的左上格。\n第一句看化忌从哪里来，「化忌 在对冲命的时候」。紧接的一句看命宫本身，「而命宫 也没有吉星的时候」。",
+   "conclusion": "紧接的一句看命宫本身，「而命宫 也没有吉星的时候」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P23 块1 说法10 00:22（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P23-1-10"
+  },
+  {
+   "id": "case-037",
+   "title": "P23 块24 说法20 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "他把岁数落在两段交界处，「过了32 33那个化忌」，随即接「不可能有红鸾星」。\n倪师把理由落在整个十年，「你十年化忌嘛 对不对」。他对这段婚缘的原话是「化忌就 红鸾星就没有了」。"
+   },
+   "reasoning": "他把岁数落在两段交界处，「过了32 33那个化忌」，随即接「不可能有红鸾星」。\n倪师把理由落在整个十年，「你十年化忌嘛 对不对」。他对这段婚缘的原话是「化忌就 红鸾星就没有了」。",
+   "conclusion": "他对这段婚缘的原话是「化忌就 红鸾星就没有了」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P23 块24 说法20 31:18（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P23-24-20"
+  },
+  {
+   "id": "case-038",
+   "title": "P09 块2 说法17 实盘讲解",
+   "situation": {
+    "features": [
+     "紫微",
+     "命宫",
+     "福德"
+    ],
+    "description": "老师要求暂时不要看下面的命宫、父母宫，连「福德宫什么 通通不要看」；只要「你光看星 紫微 这样子转一圈」，再假设「那如果紫微星 在子宫」。重点是先抽离人事宫名称，单看紫微星式。"
+   },
+   "reasoning": "老师要求暂时不要看下面的命宫、父母宫，连「福德宫什么 通通不要看」；只要「你光看星 紫微 这样子转一圈」，再假设「那如果紫微星 在子宫」。重点是先抽离人事宫名称，单看紫微星式。",
+   "conclusion": "重点是先抽离人事宫名称，单看紫微星式。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P09 块2 说法17 01:51（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P09-2-17"
+  },
+  {
+   "id": "case-039",
+   "title": "P17 块5 说法24 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌",
+     "庙"
+    ],
+    "description": "回到这张盘，他说「那是入庙化忌的 就不会」，承接上句所讲的早走。他对这对母女的判断是「而是妈妈跟她 感情特别好」，以及「而妈妈会为她 担心烦恼」。操心的是妈妈，牵挂的是女儿。"
+   },
+   "reasoning": "回到这张盘，他说「那是入庙化忌的 就不会」，承接上句所讲的早走。他对这对母女的判断是「而是妈妈跟她 感情特别好」，以及「而妈妈会为她 担心烦恼」。操心的是妈妈，牵挂的是女儿。",
+   "conclusion": "操心的是妈妈，牵挂的是女儿。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P17 块5 说法24 06:23（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P17-5-24"
+  },
+  {
+   "id": "case-040",
+   "title": "P09 块29 说法21 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "倪师以「举例」起头，给定「今年34岁」，再设「她来找你算命」。\n倪师先给落宫，「今年的流年 正好坐在事业宫」，随即用来解释她今天为什么来，「她就是今天来问你 想问事业的」。"
+   },
+   "reasoning": "倪师以「举例」起头，给定「今年34岁」，再设「她来找你算命」。\n倪师先给落宫，「今年的流年 正好坐在事业宫」，随即用来解释她今天为什么来，「她就是今天来问你 想问事业的」。",
+   "conclusion": "\n倪师先给落宫，「今年的流年 正好坐在事业宫」，随即用来解释她今天为什么来，「她就是今天来问你 想问事业的」。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P09 块29 说法21 40:22（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P09-29-21"
+  },
+  {
+   "id": "case-041",
+   "title": "P15 块14 说法23 实盘讲解",
+   "situation": {
+    "features": [
+     "大限"
+    ],
+    "description": "老师说「可是我们在批的时候」，再设「如果我们今天没有这个大限」，接着称「我们批的时候是按照这个批」，末问「懂不懂我意思」；“这个”的具体指代及完整条件关系，本块没有再解释。"
+   },
+   "reasoning": "老师说「可是我们在批的时候」，再设「如果我们今天没有这个大限」，接着称「我们批的时候是按照这个批」，末问「懂不懂我意思」；“这个”的具体指代及完整条件关系，本块没有再解释。",
+   "conclusion": "老师说「可是我们在批的时候」，再设「如果我们今天没有这个大限」，接着称「我们批的时候是按照这个批」，末问「懂不懂我意思」；“这个”的具体指代及完整条件关系，本块没有再解释。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P15 块14 说法23 21:42（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P15-14-23"
+  },
+  {
+   "id": "case-042",
+   "title": "P25 块14 说法13 实盘讲解",
+   "situation": {
+    "features": [
+     "太阳",
+     "太阴",
+     "化忌"
+    ],
+    "description": "老师由「然后太阴星」接说「跟太阳太阴 化忌的意思 就是说」，解释为「还还会有婆媳不和的现象」，并概括「只要化忌 都会有这种现象」。这里没有明确说太阳、太阴两颗星都同时化忌。"
+   },
+   "reasoning": "老师由「然后太阴星」接说「跟太阳太阴 化忌的意思 就是说」，解释为「还还会有婆媳不和的现象」，并概括「只要化忌 都会有这种现象」。这里没有明确说太阳、太阴两颗星都同时化忌。",
+   "conclusion": "这里没有明确说太阳、太阴两颗星都同时化忌。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P25 块14 说法13 17:43（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P25-14-13"
+  },
+  {
+   "id": "case-043",
+   "title": "P07 块30 说法1 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "承接上块化忌所在，老师改说「就是灾星在这边」；应期原话为「结果就发在夏 在立秋交秋之前 有没有」，接着断「就会出事」。「发在夏」与「立秋交秋之前」两层字面均保留，不改写。"
+   },
+   "reasoning": "承接上块化忌所在，老师改说「就是灾星在这边」；应期原话为「结果就发在夏 在立秋交秋之前 有没有」，接着断「就会出事」。「发在夏」与「立秋交秋之前」两层字面均保留，不改写。",
+   "conclusion": "「发在夏」与「立秋交秋之前」两层字面均保留，不改写。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P07 块30 说法1 46:27（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P07-30-1"
+  },
+  {
+   "id": "case-044",
+   "title": "P17 块19 说法37 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "第749句字幕写到「然后 今年已经 把这两个化忌」，接着是「明年后年的灾通通去掉」「廉破的灾都去掉」。其中「今年已经」四字，录音听写作「继续一直」，老师原话是哪一种存疑。"
+   },
+   "reasoning": "第749句字幕写到「然后 今年已经 把这两个化忌」，接着是「明年后年的灾通通去掉」「廉破的灾都去掉」。其中「今年已经」四字，录音听写作「继续一直」，老师原话是哪一种存疑。",
+   "conclusion": "其中「今年已经」四字，录音听写作「继续一直」，老师原话是哪一种存疑。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P17 块19 说法37 27:35（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P17-19-37"
+  },
+  {
+   "id": "case-045",
+   "title": "P11 块31 说法14 实盘讲解",
+   "situation": {
+    "features": [
+     "命宫",
+     "夫妻",
+     "疾厄"
+    ],
+    "description": "老师给出反查错误的方法：「你一画出来一看命宫出来 会到夫妻宫」，就是「你就画错了」；若「画了 会到疾厄宫」，则「什么都画错了 懂吧」。两句都是以命宫为观察起点的检错例。"
+   },
+   "reasoning": "老师给出反查错误的方法：「你一画出来一看命宫出来 会到夫妻宫」，就是「你就画错了」；若「画了 会到疾厄宫」，则「什么都画错了 懂吧」。两句都是以命宫为观察起点的检错例。",
+   "conclusion": "两句都是以命宫为观察起点的检错例。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P11 块31 说法14 44:25（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P11-31-14"
+  },
+  {
+   "id": "case-046",
+   "title": "P13 块5 说法18 实盘讲解",
+   "situation": {
+    "features": [
+     "命宫"
+    ],
+    "description": "老师先限定「那如果是命宫在这里」，便说「那主他一辈子孤单」。再问「那他如果他在父母宫呢」，回答是「主的单一父母单一单一」；其中「单一」的具体所指，本块没有进一步定义。"
+   },
+   "reasoning": "老师先限定「那如果是命宫在这里」，便说「那主他一辈子孤单」。再问「那他如果他在父母宫呢」，回答是「主的单一父母单一单一」；其中「单一」的具体所指，本块没有进一步定义。",
+   "conclusion": "再问「那他如果他在父母宫呢」，回答是「主的单一父母单一单一」；其中「单一」的具体所指，本块没有进一步定义。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P13 块5 说法18 06:19（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P13-5-18"
+  },
+  {
+   "id": "case-047",
+   "title": "P13 块33 说法42 实盘讲解",
+   "situation": {
+    "features": [
+     "命宫"
+    ],
+    "description": "倪师把刚才随行业和作息变化的批法称为「这都是灵机 我们在批的」。他说「所以我是要跟你讲格」，又指着黑板提醒「不一定他的命宫 就在这里」，接着说「随便在哪里 都可以」。"
+   },
+   "reasoning": "倪师把刚才随行业和作息变化的批法称为「这都是灵机 我们在批的」。他说「所以我是要跟你讲格」，又指着黑板提醒「不一定他的命宫 就在这里」，接着说「随便在哪里 都可以」。",
+   "conclusion": "他说「所以我是要跟你讲格」，又指着黑板提醒「不一定他的命宫 就在这里」，接着说「随便在哪里 都可以」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P13 块33 说法42 46:35（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P13-33-42"
+  },
+  {
+   "id": "case-048",
+   "title": "P11 块10 说法47 实盘讲解",
+   "situation": {
+    "features": [
+     "化忌"
+    ],
+    "description": "后一段有两项同时出现，画面字幕写「33-42 又日月反背 又化忌」。倪师接着反问「是不是完了 差不多这个人」，又换成第一人称形容这种心情，「人生乏味 我可以走了」。"
+   },
+   "reasoning": "后一段有两项同时出现，画面字幕写「33-42 又日月反背 又化忌」。倪师接着反问「是不是完了 差不多这个人」，又换成第一人称形容这种心情，「人生乏味 我可以走了」。",
+   "conclusion": "倪师接着反问「是不是完了 差不多这个人」，又换成第一人称形容这种心情，「人生乏味 我可以走了」。",
+   "judgment_type": "权重裁决",
+   "source": "倪海厦《天纪》课堂笔记 P11 块10 说法47 15:03（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P11-10-47"
+  },
+  {
+   "id": "case-049",
+   "title": "P15 块1 说法48 实盘讲解",
+   "situation": {
+    "features": [
+     "夫妻"
+    ],
+    "description": "说到「她这里是夫妻宫」，老师接着说「结果你只批她十年」。随后有两句，第一句是「你不晓得……就是日丽中天」，中间几个字听不清。第二句是「你也不晓得这十年叫日丽中天」。"
+   },
+   "reasoning": "说到「她这里是夫妻宫」，老师接着说「结果你只批她十年」。随后有两句，第一句是「你不晓得……就是日丽中天」，中间几个字听不清。第二句是「你也不晓得这十年叫日丽中天」。",
+   "conclusion": "第二句是「你也不晓得这十年叫日丽中天」。",
+   "judgment_type": "取象联想",
+   "source": "倪海厦《天纪》课堂笔记 P15 块1 说法48 01:40（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P15-1-48"
+  },
+  {
+   "id": "case-050",
+   "title": "P15 块4 说法31 实盘讲解",
+   "situation": {
+    "features": [
+     "流年"
+    ],
+    "description": "老师以「什么叫对宫也凶」自问，再设「你的流年刚好走到这里面」；此时「就对面是一颗孤孤的地劫来会」，所以「就代表那一年是凶」。画面所圈的是未宫，对面为地劫所在的丑宫。"
+   },
+   "reasoning": "老师以「什么叫对宫也凶」自问，再设「你的流年刚好走到这里面」；此时「就对面是一颗孤孤的地劫来会」，所以「就代表那一年是凶」。画面所圈的是未宫，对面为地劫所在的丑宫。",
+   "conclusion": "画面所圈的是未宫，对面为地劫所在的丑宫。",
+   "judgment_type": "应期收束",
+   "source": "倪海厦《天纪》课堂笔记 P15 块4 说法31 05:43（https://github.com/Renhuai123/ziwei-doushu research/nishi-video-reading-final）",
+   "license": "CC-BY-4.0",
+   "graph_node": "class_note:P15-4-31"
+  }
+ ]
+}
