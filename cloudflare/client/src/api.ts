@@ -28,4 +28,13 @@ export const api = {
   analyzeYingqi: (args: any) => call("analyzeYingqi", args),
   compareSchools: (args: any) => call("compareSchools", args),
   dailyFortune: (args: any) => call("dailyFortune", args),
+  flyingStars: (args: any) => call("flyingStars", args),
+  decisionSandbox: (args: any) => call("decisionSandbox", args),
+  chooseDay: (args: any) => call("chooseDay", args),
+  fortuneWarnings: (args: any) => call("fortuneWarnings", args),
+  jiTrace: (args: any) => call("jiTrace", args),
+  oneMatter: (args: any) => call("oneMatter", args),
+  verifyDuanyu: (args: any) => call("verifyDuanyu", args),
+  relationshipTimeline: (args: any) => call("relationshipTimeline", args),
+  morningReport: (args: any) => call("morningReport", args),
 };
