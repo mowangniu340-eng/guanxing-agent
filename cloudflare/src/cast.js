@@ -128,7 +128,7 @@ function castChart(input) {
   const dateStr = `${chartDate.getFullYear()}-${chartDate.getMonth()+1}-${chartDate.getDate()}`;
   const a = astro.bySolar(dateStr, hIdx, gender === 'male' ? '男' : '女', fixLeap, 'zh-CN');
   const palaces = a.palaces.map(p => ({
-    name: p.name.endsWith('宫') ? p.name : p.name + '宫', stemBranch: p.heavenlyStem + p.earthlyBranch,
+    name: p.name.endsWith('宫') ? p.name : p.name + '宫', stemBranch: p.heavenlyStem + p.earthlyBranch, branch: p.earthlyBranch,
     isBodyPalace: !!p.isBodyPalace, isOriginalPalace: !!p.isOriginalPalace,
     majorStars: p.majorStars.map(s => ({ name:s.name, brightness:s.brightness||null, mutagen:s.mutagen||null })),
     minorStars: p.minorStars.map(s => ({ name:s.name, brightness:s.brightness||null, mutagen:s.mutagen||null })),

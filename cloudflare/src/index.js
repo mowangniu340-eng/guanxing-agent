@@ -9,6 +9,8 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
 import { PAGE_HTML } from './page.js';
+import { handleActions } from './actions.js';
+import { ASSETS } from './assets.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -123,10 +125,15 @@ export default {
         const fn = url.pathname.endsWith('explain') ? explainGraph : searchGraph;
         return json({ ok: true, ...(await fn(env.DB, q, limit)) });
       }
+      if (url.pathname === '/api/actions' && req.method === 'POST') {
+        return await handleActions(req, env);
+      }
       if (url.pathname === '/api/analyze' && req.method === 'POST') {
         return await handleAnalyze(req, env);
       }
       if (url.pathname.startsWith('/api/')) return json({ ok: false, error: 'not found' }, 404);
+      const asset = ASSETS[url.pathname];
+      if (asset) return new Response(asset[1], { headers: { 'content-type': asset[0], 'cache-control': 'no-cache' } });
       if (env.ASSETS) return env.ASSETS.fetch(req);
       return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     } catch (e) {

@@ -11,8 +11,19 @@
     "build-seed": "node scripts/build-d1-seed.mjs",
     "seed:local": "node scripts/seed.mjs --local",
     "seed:remote": "node scripts/seed.mjs --remote",
-    "test": "node scripts/smoke.mjs"
+    "test": "node scripts/smoke.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "build": "node scripts/build-client.mjs && wrangler deploy --dry-run --outdir dist"
   },
-  "dependencies": { "iztro": "^2.7.1" },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "dependencies": {
+    "iztro": "^2.7.1",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.13",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.1.13",
+    "wrangler": "^4.0.0"
+  }
 }

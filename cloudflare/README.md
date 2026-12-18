@@ -80,3 +80,9 @@ npm run dry-run                             # 打包验证
 - D1 Free：5GB 存储、每日读 500 万行/写 10 万行量级；导入是一次性的。
 - Workers AI Free：每日有免费神经元额度，超量后 AI 调用失败会自动回退模板回答，不影响排盘与检索。
 - 数据更新：图谱重建后重跑 `build-seed` + `seed:remote`（脚本先 DROP 再建表，全量替换）。
+
+## 前端：与 Muse Space 版同一套代码
+
+`client/src/` 是 Muse Space 版观星阁的同一套 React 前端（App.tsx/fortune.tsx/phase3.tsx/theme.css 原样移植，未改视觉/布局/交互/文案），只替换接口层：`client/src/api.ts` 把 Space RPC 改为 `fetch POST /api/actions`，Worker `src/actions.js` 提供与 Space actions 同结构的 castChart/analyzeTopic/explainPalace/analyzeHeming/askAgent/fortuneTimeline/dailyFortune，复用 D1 紫微星图与 Workers AI。
+
+构建：`npm run build:client`（esbuild 打包 JS + Tailwind CLI 生成 CSS，产物内嵌 `src/assets.js` 由 Worker 托管）；`npm run build` 另做 wrangler dry-run 打包到 `dist/`。

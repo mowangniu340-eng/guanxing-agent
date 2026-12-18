@@ -1,0 +1,28 @@
+// CF 接口层：与 Muse Space 版同一套前端，只把 RPC 换成 fetch /api/actions。
+// 返回结构与 Space actions 一致（见 src/actions.js 适配层）。
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type ApiResponse<_T, _K extends string> = any;
+export type ApiRequest<_T, _K extends string> = any;
+
+async function call(action: string, args: unknown): Promise<any> {
+  const r = await fetch("/api/actions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action, args }),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data || data.ok === false) {
+    throw new Error(data?.error || `请求失败 ${r.status}`);
+  }
+  return data;
+}
+
+export const api = {
+  castChart: (args: any) => call("castChart", args),
+  analyzeTopic: (args: any) => call("analyzeTopic", args),
+  explainPalace: (args: any) => call("explainPalace", args),
+  analyzeHeming: (args: any) => call("analyzeHeming", args),
+  askAgent: (args: any) => call("askAgent", args),
+  fortuneTimeline: (args: any) => call("fortuneTimeline", args),
+  dailyFortune: (args: any) => call("dailyFortune", args),
+};
