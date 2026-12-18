@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { cpSync, mkdirSync } from 'node:fs';
 mkdirSync('public', { recursive: true });
-execSync('npx esbuild client/src/main.tsx --bundle --minify --format=esm --jsx=automatic --external:./theme.css --outfile=public/app.js', { stdio: 'inherit' });
+execSync('npx esbuild client/src/main.tsx --bundle --minify --format=esm --jsx=automatic --loader:.css=empty --outfile=public/app.js', { stdio: 'inherit' });
 execSync('npx @tailwindcss/cli -i client/src/theme.css -o public/app.css --minify', { stdio: 'inherit' });
 cpSync('client/index.html', 'public/index.html');
 console.log('client built -> public/');
