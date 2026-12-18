@@ -2,6 +2,7 @@
 // 铁律：结论必须带命盘依据与图谱引用；图上没有就承认依据不足。
 const { castChart } = require('../engine/cast');
 const Q = require('../graph/query');
+const CR = require('../graph/case-retrieval');
 const THEME_PALACES = { '本命总览':['命宫','福德宫','迁移宫'], '事业财运':['官禄宫','财帛宫','田宅宫'],
   '感情婚姻':['夫妻宫','福德宫'], '健康':['疾厄宫'], '大限流年':['命宫','官禄宫','财帛宫'] };
 const DISCLAIMER = '本报告为传统文化学习与娱乐参考，不构成医疗、投资、婚嫁等重大决策依据。';
@@ -36,6 +37,9 @@ function templateReport(chart){
   L.push(`\n## 图谱断语依据（落宫 ${(sub.placements||[]).length} 条 + 断语 ${sub.duanyu.length} 条，查图后端 ${sub.backend||Q.backend()}）`);
   (sub.placements||[]).forEach(d=>L.push(`- ${d.text}（来源：${d.source}，${d.license}）`));
   sub.duanyu.forEach(d=>L.push(`- ${d.text}（来源：${d.source}，${d.license}）`));
+  const retrieval = CR.retrieveSimilarCases(chart, { topK: 3 });
+  L.push(`\n## 相似案例类比（局面检索，案例库 ${retrieval.total} 例）`);
+  L.push(CR.formatCasesForPrompt(retrieval, { maxChars: 200 }));
   L.push(`\n> ${DISCLAIMER} 出生信息仅在内存处理，未落库。`);
   return L.join('\n');
 }
@@ -49,7 +53,7 @@ async function llmReport(chart){
   const res=await fetch(base+'/chat/completions',{method:'POST',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
     body:JSON.stringify({model,messages:[{role:'system',content:prompt},
-      {role:'user',content:'命盘JSON:\n'+JSON.stringify(chart)+'\n图谱子图:\n'+JSON.stringify(sub)}]})});
+      {role:'user',content:'命盘JSON:\n'+JSON.stringify(chart)+'\n图谱子图:\n'+JSON.stringify(sub)+'\n'+CR.formatCasesForPrompt(CR.retrieveSimilarCases(chart,{topK:5}))}]})});
   if(!res.ok) throw new Error('LLM API '+res.status);
   const j=await res.json(); return j.choices[0].message.content;
 }
@@ -58,4 +62,4 @@ async function interpret(input){
   const llm=await llmReport(chart).catch(e=>null);
   return { chart, report: llm || templateReport(chart), mode: llm?'llm':'template' };
 }
-module.exports={interpret,templateReport,DISCLAIMER};
+module.exports={interpret,templateReport,DISCLAIMER,retrieveSimilarCases:CR.retrieveSimilarCases};
