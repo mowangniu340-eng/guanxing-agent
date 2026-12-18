@@ -37,4 +37,10 @@ export const api = {
   verifyDuanyu: (args: any) => call("verifyDuanyu", args),
   relationshipTimeline: (args: any) => call("relationshipTimeline", args),
   morningReport: (args: any) => call("morningReport", args),
+  consultMasters: (args: any) => call("consultMasters", args),
+  patternAtlas: (args: any) => call("patternAtlas", args),
+  sihuaChain: (args: any) => call("sihuaChain", args),
+  yingqiMonthly: (args: any) => call("yingqiMonthly", args),
+  decadeHandover: (args: any) => call("decadeHandover", args),
+  timeLayers: (args: any) => call("timeLayers", args),
 };
