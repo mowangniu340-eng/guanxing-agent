@@ -5,6 +5,7 @@ const { castChart, PATTERN_RULES } = require('../engine/cast');
 const Q = require('../graph/query');
 const { buildDb, openDb } = require('../graph/db');
 const { templateReport } = require('../agent/interpret');
+const CR = require('../graph/case-retrieval');
 const { callTool, TOOLS } = require('../mcp-server/server');
 let pass = 0; const t = (name, fn) => { fn(); pass++; console.log('ok -', name); };
 
@@ -104,5 +105,20 @@ t('FTS 全文检索与商用过滤', () => { const d = openDb(); assert(d);
   assert(s.ancient.total > 10 && s.class_notes.total > 1000,
     `ancient ${s.ancient.total} notes ${s.class_notes.total}`);
   d.close(); });
+
+
+// 大脑第三步：局面检索
+t('局面特征提取含矛盾信号', () => { const sit = CR.extractSituationFeatures(c1);
+  assert(sit.contradictions.some(c => c.type === '禄忌同宫'), JSON.stringify(sit.contradictions));
+  assert(sit.features.some(f => f.key === 'pattern:机月同梁'));
+  assert(sit.features.some(f => f.key === 'sihua-palace:化忌@命宫')); });
+t('相似案例召回可溯源', () => { const r = CR.retrieveSimilarCases(c1, { topK: 5, question: '今年换工作财运怎么样' });
+  assert.strictEqual(r.total, 50); assert(r.cases.length >= 3);
+  assert(r.cases.every(c => c.id && c.source && c.license && c.matchedFeatures.length));
+  assert(r.cases[0].score >= r.cases[r.cases.length - 1].score);
+  const txt = CR.formatCasesForPrompt(r);
+  assert(txt.includes('只借推理方式') && txt.includes(r.cases[0].id)); });
+t('模板报告含案例类比', () => { const r = templateReport(c1);
+  assert(r.includes('相似案例类比') && r.includes('case-')); });
 
 console.log(`\n全部 ${pass} 项测试通过`);
