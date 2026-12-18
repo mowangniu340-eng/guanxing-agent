@@ -1,0 +1,28 @@
+# 观星阁 Guanxing — Cloudflare Workers 部署配置
+name = "guanxing"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+routes = [{ pattern = "guanxing.damengmeng.us.ci", custom_domain = true }]
+
+# 静态前端（public/index.html）；/api/* 先进 Worker
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Workers AI（AI 分析；未绑定/失败时自动模板回退）
+[ai]
+binding = "AI"
+
+[vars]
+# 可换模型，如 "@cf/qwen/qwen2.5-coder-32b-instruct"（以账号可用模型为准）
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+# 紫微星图图谱库（D1）。创建后把 database_id 填回：
+#   npx wrangler d1 create ziwei-xingtu
+[[d1_databases]]
+binding = "DB"
+database_name = "ziwei-xingtu"
+database_id = "1abcee12-b76d-4c28-be6b-421a533df2be"
+

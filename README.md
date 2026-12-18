@@ -32,6 +32,10 @@
   每日运势卡与命盘海报。Space 版运行在托管环境并使用运行时内置大模型；
   本仓库是其开源内核（排盘引擎 + 图谱 + MCP + 解读编排），自托管时
   按下文部署说明接入自己的模型服务。
+- **Cloudflare 版（`cloudflare/`）**：与 Space 版功能对齐的单 Worker 部署，
+  D1 存「紫微星图」图谱、Workers AI 分析，线上
+  https://guanxing.mowangniu340.workers.dev 与
+  https://guanxing.damengmeng.us.ci 。
 - **自包含排盘页**（`web/index.html`）：内嵌 iztro 的静态交互排盘页，
   出生信息仅浏览器本地计算，可直接静态托管。
 
