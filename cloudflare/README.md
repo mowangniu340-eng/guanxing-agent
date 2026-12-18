@@ -13,7 +13,7 @@
 
 | 层 | 实现 |
 |---|---|
-| 前端 | `public/index.html`，Workers Static Assets 托管 |
+| 前端 | `client/` Space 同一套 React 前端，构建产物 `public/`（Static Assets + 内嵌 assets.js） |
 | 排盘 | `src/cast.js`（由 `../engine/cast.js` 移植 ESM，iztro 打包进 Worker） |
 | 图谱 | **D1**（SQLite + FTS5 trigram 全文索引），28,758 节点 / 35,242 边 |
 | AI 分析 | Workers AI binding（`AI_MODEL` 可配），失败自动模板回退，依据仍来自图谱 |
@@ -26,27 +26,36 @@
 
 倪师原话节点（CC BY-NC-SA）已随数据导入但查询层默认隔离，永不返回。
 
-## 部署步骤（连接 CF 账号后）
+## 部署（wrangler，一条命令）
+
+`wrangler.toml` 已配好：Worker `guanxing`、D1 binding `DB`
+（database `ziwei-xingtu`，database_id 已填）、Workers AI binding `AI`、
+变量 `AI_MODEL`、Static Assets 目录 `public/`、自定义域名 route
+`guanxing.damengmeng.us.ci`。图谱数据已导入线上 D1，日常更新前端/API
+**不要**重跑 seed（D1 Free 每日写入 10 万行，全量导入约 9.3 万行起）。
+
+```bash
+cd cloudflare
+npm install
+npx wrangler login   # 首次部署时登录 Cloudflare 账号
+npm run deploy       # = 构建 client 前端 + wrangler deploy
+```
+
+部署后地址：https://guanxing.mowangniu340.workers.dev 与
+https://guanxing.damengmeng.us.ci（route 已在 wrangler.toml，deploy 时
+CF 自动维护 DNS 记录与证书）。
+
+### 首次部署到新账号（D1 尚不存在时）
 
 ```bash
 cd cloudflare
 npm install
 npx wrangler login
-
-# 1) 创建 D1，把返回的 database_id 填进 wrangler.toml
-npx wrangler d1 create ziwei-xingtu
-
-# 2) 生成并导入图谱数据（全量 3 个 SQL 分片，约 14MB）
-npm run build-seed
-npm run seed:remote
-
-# 3) 部署 Worker（先得到 *.workers.dev 地址）
+npx wrangler d1 create ziwei-xingtu   # 把返回的 database_id 填进 wrangler.toml
+npm run build-seed                     # 生成图谱 SQL 分片（约 14MB）
+npm run seed:remote                    # 导入 D1（一次性）
 npm run deploy
 ```
-
-绑自定义域名（待确认子域，域名 damengmeng.us.ci 已在 CF Free plan）：
-取消 `wrangler.toml` 里 `routes` 注释（默认 `guanxing.damengmeng.us.ci`），
-再 `npm run deploy`，CF 会自动建 DNS 记录与证书。
 
 ## 本地验证（已实测）
 

@@ -8,7 +8,6 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   hemingFacts, hemingEntities, templateTimeAnswer, templateGenericAnswer, templateHemingAnswer,
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
-import { PAGE_HTML } from './page.js';
 import { handleActions } from './actions.js';
 import { ASSETS } from './assets.js';
 
@@ -135,7 +134,7 @@ export default {
       const asset = ASSETS[url.pathname];
       if (asset) return new Response(asset[1], { headers: { 'content-type': asset[0], 'cache-control': 'no-cache' } });
       if (env.ASSETS) return env.ASSETS.fetch(req);
-      return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response('not found', { status: 404 });
     } catch (e) {
       return json({ ok: false, error: String(e.message || e) }, 400);
     }
