@@ -436,7 +436,18 @@ export function parseAiResponse(r) {
   const resp = r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? '';
   let parsed = null;
   if (resp && typeof resp === 'object') parsed = resp;
-  else { const m = String(resp).match(/\{[\s\S]*\}/); if (!m) return null; parsed = JSON.parse(m[0]); }
-  if (!parsed.conclusion || !Array.isArray(parsed.keyPoints) || !parsed.keyPoints.length) return null;
+  else {
+    const text = String(resp).replace(/```(?:json)?/g, '');
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { parsed = JSON.parse(m[0]); }
+    catch {
+      // 模型偶发尾逗号/截断：修复后重试解析，仍失败返回 null 触发上层重试
+      try { parsed = JSON.parse(m[0].replace(/,\s*([}\]])/g, '$1')); }
+      catch { return null; }
+    }
+  }
+  if (!parsed?.conclusion) return null;
+  if (!Array.isArray(parsed.keyPoints) || !parsed.keyPoints.length) parsed.keyPoints = [];
   return parsed;
 }
