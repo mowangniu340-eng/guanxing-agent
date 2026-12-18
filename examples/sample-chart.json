@@ -1,0 +1,625 @@
+{
+ "input": {
+  "date": "1985-07-04",
+  "time": "20:10",
+  "gender": "male",
+  "city": "上海",
+  "longitude": 121.47
+ },
+ "trueSolar": {
+  "correctedTime": "1985-07-04T20:11:51.641Z",
+  "offsetMinutes": 1.9,
+  "hourName": "戌时",
+  "hourIndex": 10,
+  "chartDate": "1985-7-4"
+ },
+ "solarDate": "1985-7-4",
+ "lunarDate": "一九八五年五月十七",
+ "chineseDate": "乙丑 壬午 甲辰 甲戌",
+ "zodiac": "牛",
+ "sign": "巨蟹座",
+ "fiveElementsClass": "水二局",
+ "soulPalaceBranch": "申",
+ "bodyPalaceBranch": "辰",
+ "soulStar": "廉贞",
+ "bodyStar": "天相",
+ "palaces": [
+  {
+   "name": "迁移宫",
+   "stemBranch": "戊寅",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [],
+   "minorStars": [
+    {
+     "name": "文曲",
+     "brightness": "平",
+     "mutagen": null
+    },
+    {
+     "name": "陀罗",
+     "brightness": "陷",
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "红鸾",
+    "八座",
+    "天空",
+    "孤辰"
+   ],
+   "decadal": {
+    "range": [
+     62,
+     71
+    ],
+    "stemBranch": "戊寅"
+   },
+   "ages": [
+    8,
+    20,
+    32,
+    44,
+    56,
+    68,
+    80,
+    92,
+    104,
+    116
+   ]
+  },
+  {
+   "name": "疾厄宫",
+   "stemBranch": "己卯",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [],
+   "minorStars": [
+    {
+     "name": "禄存",
+     "brightness": null,
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "恩光",
+    "天使"
+   ],
+   "decadal": {
+    "range": [
+     52,
+     61
+    ],
+    "stemBranch": "己卯"
+   },
+   "ages": [
+    9,
+    21,
+    33,
+    45,
+    57,
+    69,
+    81,
+    93,
+    105,
+    117
+   ]
+  },
+  {
+   "name": "财帛宫",
+   "stemBranch": "庚辰",
+   "isBodyPalace": true,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "天同",
+     "brightness": "平",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "擎羊",
+     "brightness": "庙",
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "台辅",
+    "天官"
+   ],
+   "decadal": {
+    "range": [
+     42,
+     51
+    ],
+    "stemBranch": "庚辰"
+   },
+   "ages": [
+    10,
+    22,
+    34,
+    46,
+    58,
+    70,
+    82,
+    94,
+    106,
+    118
+   ]
+  },
+  {
+   "name": "子女宫",
+   "stemBranch": "辛巳",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "武曲",
+     "brightness": "平",
+     "mutagen": null
+    },
+    {
+     "name": "破军",
+     "brightness": "平",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [],
+   "adjectiveStars": [
+    "天姚",
+    "天贵",
+    "龙池",
+    "天寿",
+    "天巫",
+    "天哭"
+   ],
+   "decadal": {
+    "range": [
+     32,
+     41
+    ],
+    "stemBranch": "辛巳"
+   },
+   "ages": [
+    11,
+    23,
+    35,
+    47,
+    59,
+    71,
+    83,
+    95,
+    107,
+    119
+   ]
+  },
+  {
+   "name": "夫妻宫",
+   "stemBranch": "壬午",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "太阳",
+     "brightness": "旺",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "右弼",
+     "brightness": null,
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "咸池",
+    "天厨",
+    "月德",
+    "截路",
+    "阴煞"
+   ],
+   "decadal": {
+    "range": [
+     22,
+     31
+    ],
+    "stemBranch": "壬午"
+   },
+   "ages": [
+    12,
+    24,
+    36,
+    48,
+    60,
+    72,
+    84,
+    96,
+    108,
+    120
+   ]
+  },
+  {
+   "name": "兄弟宫",
+   "stemBranch": "癸未",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "天府",
+     "brightness": "庙",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [],
+   "adjectiveStars": [
+    "天月",
+    "空亡",
+    "天虚"
+   ],
+   "decadal": {
+    "range": [
+     12,
+     21
+    ],
+    "stemBranch": "癸未"
+   },
+   "ages": [
+    1,
+    13,
+    25,
+    37,
+    49,
+    61,
+    73,
+    85,
+    97,
+    109
+   ]
+  },
+  {
+   "name": "命宫",
+   "stemBranch": "甲申",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "天机",
+     "brightness": "得",
+     "mutagen": "禄"
+    },
+    {
+     "name": "太阴",
+     "brightness": "利",
+     "mutagen": "忌"
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "左辅",
+     "brightness": null,
+     "mutagen": null
+    },
+    {
+     "name": "天钺",
+     "brightness": null,
+     "mutagen": null
+    },
+    {
+     "name": "铃星",
+     "brightness": "陷",
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "天喜",
+    "天福"
+   ],
+   "decadal": {
+    "range": [
+     2,
+     11
+    ],
+    "stemBranch": "甲申"
+   },
+   "ages": [
+    2,
+    14,
+    26,
+    38,
+    50,
+    62,
+    74,
+    86,
+    98,
+    110
+   ]
+  },
+  {
+   "name": "父母宫",
+   "stemBranch": "乙酉",
+   "isBodyPalace": false,
+   "isOriginalPalace": true,
+   "majorStars": [
+    {
+     "name": "紫微",
+     "brightness": "旺",
+     "mutagen": "科"
+    },
+    {
+     "name": "贪狼",
+     "brightness": "利",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "地劫",
+     "brightness": null,
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "凤阁",
+    "天才",
+    "蜚廉",
+    "年解"
+   ],
+   "decadal": {
+    "range": [
+     112,
+     121
+    ],
+    "stemBranch": "乙酉"
+   },
+   "ages": [
+    3,
+    15,
+    27,
+    39,
+    51,
+    63,
+    75,
+    87,
+    99,
+    111
+   ]
+  },
+  {
+   "name": "福德宫",
+   "stemBranch": "丙戌",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "巨门",
+     "brightness": "陷",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [],
+   "adjectiveStars": [
+    "天德",
+    "寡宿"
+   ],
+   "decadal": {
+    "range": [
+     102,
+     111
+    ],
+    "stemBranch": "丙戌"
+   },
+   "ages": [
+    4,
+    16,
+    28,
+    40,
+    52,
+    64,
+    76,
+    88,
+    100,
+    112
+   ]
+  },
+  {
+   "name": "田宅宫",
+   "stemBranch": "丁亥",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "天相",
+     "brightness": "得",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "天马",
+     "brightness": null,
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "旬空"
+   ],
+   "decadal": {
+    "range": [
+     92,
+     101
+    ],
+    "stemBranch": "丁亥"
+   },
+   "ages": [
+    5,
+    17,
+    29,
+    41,
+    53,
+    65,
+    77,
+    89,
+    101,
+    113
+   ]
+  },
+  {
+   "name": "官禄宫",
+   "stemBranch": "戊子",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "天梁",
+     "brightness": "庙",
+     "mutagen": "权"
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "文昌",
+     "brightness": "得",
+     "mutagen": null
+    },
+    {
+     "name": "天魁",
+     "brightness": null,
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "解神",
+    "三台",
+    "封诰"
+   ],
+   "decadal": {
+    "range": [
+     82,
+     91
+    ],
+    "stemBranch": "戊子"
+   },
+   "ages": [
+    6,
+    18,
+    30,
+    42,
+    54,
+    66,
+    78,
+    90,
+    102,
+    114
+   ]
+  },
+  {
+   "name": "仆役宫",
+   "stemBranch": "己丑",
+   "isBodyPalace": false,
+   "isOriginalPalace": false,
+   "majorStars": [
+    {
+     "name": "廉贞",
+     "brightness": "利",
+     "mutagen": null
+    },
+    {
+     "name": "七杀",
+     "brightness": "庙",
+     "mutagen": null
+    }
+   ],
+   "minorStars": [
+    {
+     "name": "地空",
+     "brightness": null,
+     "mutagen": null
+    },
+    {
+     "name": "火星",
+     "brightness": "得",
+     "mutagen": null
+    }
+   ],
+   "adjectiveStars": [
+    "华盖",
+    "破碎",
+    "天刑",
+    "天伤"
+   ],
+   "decadal": {
+    "range": [
+     72,
+     81
+    ],
+    "stemBranch": "己丑"
+   },
+   "ages": [
+    7,
+    19,
+    31,
+    43,
+    55,
+    67,
+    79,
+    91,
+    103,
+    115
+   ]
+  }
+ ],
+ "sihua": [
+  {
+   "star": "天机",
+   "mutagen": "化禄",
+   "palace": "命宫"
+  },
+  {
+   "star": "太阴",
+   "mutagen": "化忌",
+   "palace": "命宫"
+  },
+  {
+   "star": "紫微",
+   "mutagen": "化科",
+   "palace": "父母宫"
+  },
+  {
+   "star": "天梁",
+   "mutagen": "化权",
+   "palace": "官禄宫"
+  }
+ ],
+ "patterns": [
+  {
+   "name": "机月同梁",
+   "desc": "机月同梁会照命宫三方，宜文职策划",
+   "note": "可执行简化判定（通识整理），完整格局库待古籍摄入扩充"
+  }
+ ],
+ "horoscope": {
+  "atDate": "2026-12-18",
+  "decadal": {
+   "index": 2,
+   "stemBranch": "庚辰",
+   "mutagen": [
+    "太阳",
+    "武曲",
+    "太阴",
+    "天同"
+   ]
+  },
+  "yearly": {
+   "stemBranch": "丙午",
+   "mutagen": [
+    "天同",
+    "天机",
+    "文昌",
+    "廉贞"
+   ]
+  }
+ },
+ "engine": "iztro (MIT) + true-solar correction; 参考 Renhuai123/ziwei-doushu (MIT)"
+}

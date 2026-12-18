@@ -1,0 +1,25 @@
+{
+  "name": "guanxing-agent",
+  "version": "1.1.0",
+  "description": "观星阁 Guanxing — 紫微斗数 AI 命理 Agent：确定性排盘 + 紫微星图知识图谱 + MCP 工具 + 解读报告",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "tests"
+  },
+  "scripts": {
+    "build-graph": "node graph/ingest-upstream.js",
+    "build-db": "node graph/build-db.js",
+    "test": "node tests/run-tests.js",
+    "example": "node examples/run-example.js",
+    "mcp": "node mcp-server/server.js",
+    "ingest": "node graph/ingest-upstream.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "iztro": "^2.7.1"
+  }
+}
