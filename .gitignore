@@ -28,3 +28,6 @@ temp/
 .vscode/
 *.swp
 *~
+
+# Prediction ledger local data (no birth info, but personal)
+agent/ledger.json
