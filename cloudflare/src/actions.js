@@ -24,10 +24,16 @@ async function getEvidence(env, priority, chart, question) {
 async function aiAnswer(env, promptArgs, template) {
   if (!env.AI) return null;
   const model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-  const r = await env.AI.run(model, {
-    messages: [{ role: 'user', content: buildPrompt(promptArgs) }], max_tokens: 1600 });
-  const parsed = parseAiResponse(r);
-  if (!parsed) return null;
+  let parsed = null, lastErr = null;
+  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+    try {
+      const r = await env.AI.run(model, {
+        messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
+        max_tokens: 2048, temperature: 0.3 });
+      parsed = parseAiResponse(r);
+    } catch (e) { lastErr = e; }
+  }
+  if (!parsed) { if (lastErr) throw lastErr; return null; }
   return { mode: 'ai', conclusion: String(parsed.conclusion),
     plain: String(parsed.plain || template.plain),
     keyPoints: normalizeKeyPoints(parsed.keyPoints, template.keyPoints) };
