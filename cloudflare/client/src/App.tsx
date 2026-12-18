@@ -22,6 +22,11 @@ import {
 AgeRecommendations, DuanyuPanel, JiTracePanel, MorningPanel, OneMatterCard,
 OneMatterPanel, RelationshipTimelinePanel, type OneMatterResult,
 } from "./phase6";
+import {
+ConsultView, DecadeHandoverPanel, PatternAtlasPanel, SchoolSwitch, SihuaChainPanel,
+TimeLayerSelector, YingqiMonthlyPanel, type ConsultResult, type LayerSelection,
+type SchoolLens, type TimeLayersResult,
+} from "./phase7";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) {
@@ -38,6 +43,8 @@ interface Msg {
   schools?: SchoolsResult;
   // 一事一断直接在对话里出结构化结果卡（reasoning 同步保留三层回答/标注）
   oneMatter?: OneMatterResult;
+  // 命理师会诊直接在对话里出三轮发言+共识（reasoning 同步保留标注/历史/长图）
+  consult?: ConsultResult;
 }
 
 const EXAMPLE: Required<Birth> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
@@ -555,7 +562,25 @@ export function App() {
   const [partner, setPartner] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [hemingSide, setHemingSide] = useState<"a" | "b">("a");
   // 布局重构：底部功能抽屉页签（一次只展示一个模块，长内容内部滚动）
-  const [featureTab, setFeatureTab] = useState<"fortune" | "ji" | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning" | "yingqi" | "kline" | "dual" | "heming" | "reltime" | "more">("fortune");
+  const [featureTab, setFeatureTab] = useState<"fortune" | "atlas" | "chain" | "monthly" | "handover" | "ji" | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning" | "yingqi" | "kline" | "dual" | "heming" | "reltime" | "more">("fortune");
+  // 七期：四化因果链当前追踪星曜（点宫位翻牌/对话按钮都可带入，默认化忌星在服务端兜底）
+  const [chainStar, setChainStar] = useState("");
+  // 基础能力：流派切换 + 时间层选择器（大限/流年/流月/流日/流时）
+  const [school, setSchool] = useState<SchoolLens>("sanhe");
+  const [layerSel, setLayerSel] = useState<LayerSelection>(() => {
+    const now = new Date();
+    let lunarMonth = 1, lunarDay = 1;
+    try {
+      const parts = new Intl.DateTimeFormat("zh-CN-u-ca-chinese",
+        { month: "numeric", day: "numeric" }).formatToParts(now);
+      lunarMonth = Number(parts.find((x) => x.type === "month")?.value) || 1;
+      lunarDay = Number(parts.find((x) => x.type === "day")?.value) || 1;
+    } catch { /* 兜底正月初一 */ }
+    return { layer: "yearly", year: now.getFullYear(), lunarMonth, lunarDay,
+      hourIndex: Math.floor(((now.getHours() + 1) % 24) / 2) };
+  });
+  const [layerResult, setLayerResult] = useState<TimeLayersResult | null>(null);
+  const [layerLoading, setLayerLoading] = useState(false);
   // 五期：飞星模拟器当前推演宫位（点宫位翻牌/对话按钮都可带入）
   const [flyPalace, setFlyPalace] = useState("命宫");
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -598,6 +623,18 @@ export function App() {
       .catch(() => { if (alive) setTimelineError(true); });
     return () => { alive = false; };
   }, [birth, timelineKey, partner]);
+
+  // 排盘后默认拉当前时间层（今年流年）叠加盘面（点选只叠加，不跑 AI 解读）
+  useEffect(() => {
+    if (!birth || partner) return;
+    let alive = true;
+    setLayerResult(null);
+    api.timeLayers({ ...birth, school, ...layerSel, interpret: false, history: [] })
+      .then((r) => { if (alive) setLayerResult(r); })
+      .catch(() => { /* 叠加失败保留流年叠加 */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [birth, partner]);
 
   // 格局徽章：成立条件逐项点亮（每 650ms 一项，动画关闭时直接全亮）
   useEffect(() => {
@@ -774,6 +811,43 @@ export function App() {
       } finally { setPending(""); }
     })();
   };
+  // 七期命理师会诊：直接在 AI 对话里出三轮发言（立论→质证→表态）+共识结论，
+  // 每条发言引用图谱原文；追问即新一轮会诊（带对话历史）。
+  const askConsult = (question?: string, askText?: string) => {
+    if (pending || partner) return;
+    const userText = askText ?? (question ? `命理师会诊：${question}` : "命理师会诊");
+    setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
+    setHoverAnn(null); setHoverLink(null); setSyncSection(null);
+    setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
+    setPending("「命理师会诊」");
+    retryRef.current = () => askConsult(question, askText);
+    void (async () => {
+      try {
+        const result = await api.consultMasters({
+          ...birth, question: question?.trim() || undefined, history,
+        });
+        const msgId = nextId();
+        const ann = deriveAnnotations(chart, result.reasoning);
+        setAnnotations(ann);
+        setActiveSection(ann[0]?.section ?? null);
+        setActiveMsgId(msgId);
+        setPulseKey((k) => k + 1);
+        setMessages((prev) => [...prev, {
+          id: msgId, role: "agent", reasoning: result.reasoning, consult: result,
+        }]);
+        if (soundRef.current) playAnswerSound();
+      } catch {
+        setMessages((prev) => [...prev, {
+          id: nextId(), role: "agent", error: true,
+          text: "命理师会诊失败了（可能是图谱首次加载较慢）。点下方重试，或换个议题。",
+        }]);
+      } finally { setPending(""); }
+    })();
+  };
+  const openChain = (star?: string) => {
+    if (star) setChainStar(star);
+    openFeature("chain");
+  };
   const askFree = (q: string) => {
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
@@ -795,6 +869,20 @@ export function App() {
       askSchools(q, q);
       return;
     }
+    // 七期专业天花板：会诊进对话，图鉴/因果链/应期到月/大限交接开对应面板
+    if (/会诊|三位老师|命理师|围桌/.test(q)) {
+      askConsult(q, q);
+      return;
+    }
+    if (/格局图鉴|活体图鉴|图鉴/.test(q)) { openFeature("atlas"); return; }
+    if (/因果链|谁生它|它冲谁/.test(q)) {
+      const starHit = chart.palaces.flatMap((x) => [...x.majorStars, ...x.minorStars])
+        .find((x) => q.includes(x.name));
+      openChain(starHit?.name);
+      return;
+    }
+    if (/应期到月|精确到月|哪个月.*应|应期.*月/.test(q)) { openFeature("monthly"); return; }
+    if (/大限交接|换大限|交接年/.test(q)) { openFeature("handover"); return; }
     // 五期推演决策工具：输入提到飞星/决策沙盘/择日/运势预警，直接打开对应面板
     if (/飞星模拟|飞星/.test(q)) {
       const palaceHit = chart.palaces.find((x) => q.includes(x.name));
@@ -826,8 +914,11 @@ export function App() {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const layerCtx = layerResult
+      ? `【当前选中${layerResult.label}层：${layerResult.dateLabel}，${layerResult.school === "feixing" ? "飞星" : layerResult.school === "sihua" ? "四化" : "三合"}视角，请结合该层运限】`
+      : "";
     void runTurn(q, "追问",
-      async () => (await api.askAgent({ question: q, ...birth, today, history })).reasoning);
+      async () => (await api.askAgent({ question: layerCtx + q, ...birth, today, history })).reasoning);
   };
   // 点关键点 → 盘面只标注该点涉及的宫位/因果（不抢滚动，用户想看再点「看盘面」）
   const selectSection = (msgId: number, reasoning: Reasoning, sectionIdx: number) => {
@@ -893,8 +984,30 @@ export function App() {
       { id: msgId, role: "agent", reasoning }]);
     if (soundRef.current) playAnswerSound();
   };
+  // 基础能力：时间层点选 → 拉五层数据叠加盘面；解读时推入对话（三层回答）
+  const fetchLayer = async (sel: LayerSelection, sch: SchoolLens, interpret: boolean) => {
+    setLayerLoading(true);
+    try {
+      const r = await api.timeLayers({ ...birth, school: sch, ...sel, interpret, history });
+      setLayerResult(r);
+      if (interpret) {
+        const schoolLabel = sch === "feixing" ? "飞星" : sch === "sihua" ? "四化" : "三合";
+        pushReasoning(`以${schoolLabel}视角解读${r.label}层（${r.dateLabel}）`, r.reasoning);
+      }
+    } catch { /* 叠加失败保留旧层，不打断对话 */ }
+    finally { setLayerLoading(false); }
+  };
+  const selectLayer = (sel: LayerSelection) => {
+    setLayerSel(sel);
+    if (sel.layer === "yearly" || sel.layer === "decadal") setSelectedYear(sel.year);
+    void fetchLayer(sel, school, false);
+  };
+  const changeSchool = (sch: SchoolLens) => {
+    setSchool(sch);
+    void fetchLayer(layerSel, sch, false);
+  };
   // 四期：点应期年份卡/流派栏，直接在盘面标注对应宫位（含四化因果箭头）
-  const annotatePalaces = (heading: string, palaces: string[]) => {
+  const annotatePalaces = (heading: string, palaces: string[], silent = false) => {
     const valid = [...new Set(palaces)].filter((p) => chart.palaces.some((x) => x.name === p));
     if (!valid.length) return;
     const relations: ChartRelation[] = chart.sihua
@@ -909,7 +1022,9 @@ export function App() {
     setActiveMsgId(null);
     setSelectedPalace(valid[0]!);
     setPulseKey((k) => k + 1);
-    showChart();
+    // silent：逐项点亮/单步追踪时只更新标注不抢滚动，用户想看再点「在主盘看」
+    if (silent) setChartOpen(true);
+    else showChart();
   };
   // 五期：飞星模拟器把选中宫的飞化箭头标注回主盘（自化为落宫自环标注条目）
   const annotateFlies = (heading: string, flies: FlyEdge[]) => {
@@ -958,7 +1073,16 @@ export function App() {
   const yearEntry = timeline?.years.find((y) => y.year === selectedYear) ?? null;
   const selectedDecade = timeline?.decades.find(
     (d) => selectedYear >= d.startYear && selectedYear <= d.endYear) ?? null;
-  const yearOverlay = overlayOn && yearEntry ? {
+  const layerOverlayData = layerResult?.layers[layerResult.layer] ?? null;
+  const yearOverlay: YearOverlay | null = overlayOn && layerResult && layerOverlayData ? {
+    year: layerSel.year,
+    badges: layerOverlayData.mutagen,
+    yearlyMingPalace: layerOverlayData.palace,
+    decadePalace: layerResult.layer === "decadal" ? null : selectedDecade?.palace ?? null,
+    label: layerResult.label, short: layerResult.short,
+    rearranged: Object.fromEntries(
+      layerOverlayData.rearranged.map((r) => [r.natalPalace, r.layerPalace])),
+  } : overlayOn && yearEntry ? {
     year: selectedYear,
     badges: locateMutagen(chart, yearEntry.mutagen),
     yearlyMingPalace: chart.palaces.find(
@@ -1038,7 +1162,9 @@ export function App() {
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="text-[12px] font-bold text-[var(--gold)]">
                   {partner ? "双人命盘" : "十二宫命盘"}{!partner && yearOverlay && (
-                    <span className="ml-1.5 font-normal text-[var(--dim)]">· 已叠加 {selectedYear} 流年</span>
+                    <span className="ml-1.5 font-normal text-[var(--dim)]">
+                      · 已叠加 {yearOverlay.label ? `${layerResult?.dateLabel ?? ""} ${yearOverlay.label}` : `${selectedYear} 流年`}
+                    </span>
                   )}
                 </span>
                 {partner ? (
@@ -1065,6 +1191,15 @@ export function App() {
                 </button>
                 )}
               </div>
+              {!partner && (
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <SchoolSwitch school={school} onChange={changeSchool} />
+                  <span className="text-[11px] text-[var(--dim)]">
+                    {school === "feixing" ? "飞星：重宫干飞化落点"
+                      : school === "sihua" ? "四化：重禄权科忌因果链" : "三合：重三方四正会照"}
+                  </span>
+                </div>
+              )}
               {!partner && heatOn && <div className="mb-1.5"><HeatLegend /></div>}
               <div className="relative">
                 <ChartGrid chart={sideChart} selected={selectedPalace} onSelect={flipPalace}
@@ -1083,6 +1218,16 @@ export function App() {
                   </button>
                 )}
               </div>
+
+              {/* 基础能力：时间层选择器（大限/流年/流月/流日/流时） */}
+              {!partner && timeline && (
+                <TimeLayerSelector
+                  decades={timeline.decades} years={timeline.years}
+                  birthYear={timeline.birthYear} currentYear={timeline.currentYear}
+                  sel={layerSel} result={layerResult} loading={layerLoading}
+                  onSelect={selectLayer}
+                  onInterpret={() => void fetchLayer(layerSel, school, true)} />
+              )}
 
               {/* 合盘：双方互照要点（替代单人格格局徽章） */}
               {partner && (
@@ -1227,6 +1372,13 @@ export function App() {
                         飞星模拟这一宫
                       </button>
                     )}
+                    {!partner && [...flipped.majorStars, ...flipped.minorStars].map((s) => (
+                      <button key={s.name} type="button" onClick={() => openChain(s.name)}
+                        aria-label={`追踪${s.name}四化因果链：谁生它、它冲谁、应期年份`}
+                        className="rounded-full border border-[var(--border)] px-2.5 py-1.5 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                        追踪{s.name}因果链
+                      </button>
+                    ))}
                   </span>
                 </div>
               )}
@@ -1285,6 +1437,7 @@ export function App() {
                   onFollowUp={askFree} onShowChart={showChart}
                   onAnnotatePalaces={annotatePalaces}
                   onSchoolsPreset={(q) => askSchools(q)}
+                  onConsultPreset={(q) => askConsult(q)}
                   onSchoolsView={m.schools
                     ? (view) => applySchoolPerspective(m.id, m.schools as SchoolsResult, view)
                     : undefined}
@@ -1302,7 +1455,9 @@ export function App() {
                 <div className="flex items-start gap-2.5" aria-live="polite">
                   <AgentAvatar />
                   <div className="rounded-2xl rounded-tl-md bg-[var(--surface-2)] px-3.5 py-2.5 text-sm text-[var(--dim)]">
-                    {pending} · {(pending.includes("多流派")
+                    {pending} · {(pending.includes("会诊")
+                      ? ["正在请三位命理师入座查图谱", "三位正在立论并互相质证", "AI 正在汇总会诊共识"]
+                      : pending.includes("多流派")
                       ? ["正在查三派各自的图谱依据", "正在对照天纪、飞星、三合三种视角", "AI 正在汇总三派异同成文"]
                       : partner
                         ? ["正在查合盘图谱依据", "正在看夫妻宫互照与四化互入", "AI 正在综合双盘推理成文"]
@@ -1360,6 +1515,11 @@ export function App() {
                   className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
                   多流派对照
                 </button>
+                <button type="button" disabled={!!pending} onClick={() => askConsult()}
+                  aria-label="命理师会诊，天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文"
+                  className="rounded-full border border-[var(--gold)] bg-[var(--gold)] px-3 py-1.5 text-sm font-bold text-[#131a2c] disabled:opacity-50">
+                  命理师会诊
+                </button>
                 <button type="button" disabled={!!pending} onClick={() => openFlying()}
                   aria-label="飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络"
                   className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
@@ -1400,6 +1560,26 @@ export function App() {
                   className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
                   每日晨报
                 </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("atlas")}
+                  aria-label="格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  格局图鉴
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openChain()}
+                  aria-label="四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  四化因果链
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("monthly")}
+                  aria-label="应期精确到月，大事逐月流月应象与未来12个月关键窗口"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  应期到月
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => openFeature("handover")}
+                  aria-label="大限交接推演，换大限前后三年转折带与新旧大限对照"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  大限交接
+                </button>
                 </>)}
               </div>
               <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
@@ -1419,7 +1599,9 @@ export function App() {
             {(partner ? ([
               ["heming", "合盘雷达与互照"], ["reltime", "关系时间线"], ["more", "合盘海报与更多"],
             ] as const) : ([
-              ["fortune", "运势时间轴"], ["ji", "化忌溯源"],
+              ["fortune", "运势时间轴"], ["atlas", "格局图鉴"],
+              ["chain", "因果链"], ["monthly", "应期到月"],
+              ["handover", "大限交接"], ["ji", "化忌溯源"],
               ["onematter", "一事一断"], ["duanyu", "断语鉴定"],
               ["morning", "每日晨报"], ["flying", "飞星模拟"],
               ["decision", "决策沙盘"], ["zeri", "择日助手"],
@@ -1446,7 +1628,7 @@ export function App() {
             </button>
           </div>
           {drawerOpen && (
-            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${["yingqi", "flying", "decision", "zeri", "warning", "ji", "duanyu", "morning", "reltime"].includes(effectiveTab) ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
+            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${["yingqi", "flying", "decision", "zeri", "warning", "ji", "duanyu", "morning", "reltime", "atlas", "chain", "monthly", "handover"].includes(effectiveTab) ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
               {effectiveTab === "fortune" && (
                 <div className="grid items-start gap-4 lg:grid-cols-2">
                   <TimelineCard chart={chart} timeline={timeline} error={timelineError}
@@ -1494,6 +1676,23 @@ export function App() {
               )}
               {effectiveTab === "morning" && !partner && (
                 <MorningPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "atlas" && !partner && (
+                <PatternAtlasPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "chain" && !partner && (
+                <SihuaChainPanel birth={birth} star={chainStar} onStarChange={setChainStar}
+                  pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "monthly" && !partner && (
+                <YingqiMonthlyPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
+              )}
+              {effectiveTab === "handover" && !partner && (
+                <DecadeHandoverPanel birth={birth} pending={!!pending}
                   onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
               )}
               {effectiveTab === "reltime" && partner && (
@@ -2258,6 +2457,9 @@ export interface YearOverlay {
   badges: { star: string; mutagen: string; palace: string }[];
   yearlyMingPalace: string | null;
   decadePalace: string | null;
+  label?: string; // 时间层名（大限/流年/流月/流日/流时），缺省流年
+  short?: string; // 徽标前缀（限/年/月/日/时）
+  rearranged?: Record<string, string>; // 本命宫 -> 该层重排宫名
 }
 
 function ChartGrid({ chart, selected, onSelect, annotations, activeSection, pulseKey,
@@ -2381,6 +2583,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
         const yearBadges = yearOverlay?.badges.filter((b) => b.palace === p.name) ?? [];
         const isYearlyMing = yearOverlay?.yearlyMingPalace === p.name;
         const isDecadePalace = yearOverlay?.decadePalace === p.name;
+        const layerPalaceName = yearOverlay?.rearranged?.[p.name];
         const starCls = (_name: string) =>
           entering ? "star-drop" : "";
         const starStyle = (name: string) =>
@@ -2442,11 +2645,16 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
             {p.decadal && (
               <span className="mt-0.5 block text-[9px] text-[var(--dim)]">大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
             )}
-            {yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace) && (
+            {yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace || layerPalaceName) && (
               <span className="mt-1 flex flex-wrap gap-0.5">
+                {layerPalaceName && (
+                  <span className="rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--gold)]">
+                    {yearOverlay.label ?? "流年"}·{layerPalaceName.replace("宫", "")}
+                  </span>
+                )}
                 {isYearlyMing && (
                   <span className="rounded border border-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--gold)]">
-                    流年命
+                    {yearOverlay.label ?? "流年"}命
                   </span>
                 )}
                 {isDecadePalace && (
@@ -2457,7 +2665,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
                 {yearBadges.map((b) => (
                   <span key={`${b.star}${b.mutagen}`}
                     className={`rounded px-1 text-[9px] font-bold leading-3.5 ${MUTAGEN_STYLE[b.mutagen] ?? ""}`}>
-                    年{b.mutagen}·{b.star}
+                    {yearOverlay.short ?? "年"}{b.mutagen}·{b.star}
                   </span>
                 ))}
               </span>
@@ -2625,7 +2833,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
       <p className="mt-2.5 text-[13px] leading-5 text-[var(--dim)]">
         {isHeming
           ? "点下方合盘功能按钮，或直接问我们两个人的事；左侧可切换甲方/乙方盘，点任意宫位结合双盘讲解。合盘雷达、双盘互照连线与合盘海报在底部功能页签里。"
-          : "点下方功能按钮，或直接问我；点「多流派对照」直接在对话里看三派对照。六期看命人工具已上线：化忌溯源看倒霉源头与转机、一事一断问一件事的成败倾向与应期、断语鉴定核查别人给的断语、每日晨报生成晨报卡；上方已按你的年龄段推荐解读重点。点命盘任意宫位可翻牌看详解。"}
+          : "点下方功能按钮，或直接问我；点「命理师会诊」请天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文。七期专业工具已上线：格局活体图鉴逐项点亮成格条件、四化因果链单步追踪任意星曜、应期精确到月、大限交接推演；上方已按你的年龄段推荐解读重点。点命盘任意宫位可翻牌看详解。"}
       </p>
       {onAsk && (
         <div className="mt-3">
@@ -2646,7 +2854,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
 
 function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
   onSectionHover, syncSection, chart, question, partner, partnerChart,
-  onAnnotatePalaces, onSchoolsPreset, onSchoolsView }: {
+  onAnnotatePalaces, onSchoolsPreset, onSchoolsView, onConsultPreset }: {
   msg: Msg; pending?: boolean; onFollowUp?: (q: string) => void; onRetry?: () => void;
   activeSection?: number | null; onSectionSelect?: (sectionIdx: number) => void;
   onShowChart?: () => void;
@@ -2656,6 +2864,7 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
   onAnnotatePalaces?: (heading: string, palaces: string[]) => void;
   onSchoolsPreset?: (question: string) => void;
   onSchoolsView?: (view: number | null) => void;
+  onConsultPreset?: (question: string) => void;
 }) {
   if (msg.role === "user") {
     return (
@@ -2684,6 +2893,18 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
             {chart && msg.reasoning && (
               <div className="mt-3">
                 <LongImageButton question={question ?? "多流派对照"} reasoning={msg.reasoning} chart={chart} />
+              </div>
+            )}
+          </>
+        ) : msg.consult ? (
+          <>
+            <ConsultView result={msg.consult} pending={pending}
+              onAnnotate={onAnnotatePalaces ?? (() => {})}
+              onFollowUp={onFollowUp}
+              onPreset={onConsultPreset} />
+            {chart && msg.reasoning && (
+              <div className="mt-3">
+                <LongImageButton question={question ?? "命理师会诊"} reasoning={msg.reasoning} chart={chart} />
               </div>
             )}
           </>
