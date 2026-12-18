@@ -22686,9 +22686,13 @@ async function evidenceFor(db, entities, question = "") {
   ).bind(...labels, type, lim).all()).results : [], "mountedOf");
   const mounted = [...await mountedOf("ancient_text", 12), ...await mountedOf("class_note", 16)];
   let extra = [];
-  if (question) {
-    const s = await searchGraph(db, question, 10);
-    extra = s.results.filter((r) => !core.some((c) => c.id === r.id));
+  if (question && String(question).trim().length <= 24) {
+    try {
+      const s = await searchGraph(db, question, 10);
+      extra = s.results.filter((r) => !core.some((c) => c.id === r.id));
+    } catch {
+      extra = [];
+    }
   }
   const pick = /* @__PURE__ */ __name((rows, n) => rows.slice(0, n).map((r) => ({
     label: r.label,
