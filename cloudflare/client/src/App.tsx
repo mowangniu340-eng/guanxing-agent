@@ -12,6 +12,9 @@ import {
 DailyCard, HemingCard, HemingPosterCard, LongImageButton, PosterCard, SoundToggle,
 computeCompatibility, playAnswerSound, playCastSound, useSoundPref, type HemingFocus,
 } from "./phase3";
+import {
+CalibrateFlow, SchoolsComparisonView, YingqiPanel, type SchoolsResult,
+} from "./phase4";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) {
@@ -24,6 +27,8 @@ interface Birth { date: string; time: string; gender: "male" | "female"; city?: 
 interface Msg {
   id: number; role: "user" | "agent"; text?: string;
   reasoning?: Reasoning; error?: boolean; opening?: Chart;
+  // 多流派对照直接在对话里出三派对照答案（reasoning 同步保留，供盘面标注/历史/长图）
+  schools?: SchoolsResult;
 }
 
 const EXAMPLE: Required<Birth> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
@@ -99,6 +104,104 @@ const MUTAGEN_EFFECT: Record<string, (theme: string) => string> = {
 const RELATION_COLOR: Record<RelationKind, string> = {
   lu: "#d9b45c", ke: "#57b58a", quan: "#6b93d6", ji: "#e0685c", trine: "#c9a86a",
 };
+
+/** 十天干四化表（禄权科忌序，通识；与服务端飞星派飞化口径一致） */
+const STEM_SIHUA: Record<string, string[]> = {
+  "甲": ["廉贞", "破军", "武曲", "太阳"], "乙": ["天机", "天梁", "紫微", "太阴"],
+  "丙": ["天同", "天机", "文昌", "廉贞"], "丁": ["太阴", "天同", "天机", "巨门"],
+  "戊": ["贪狼", "太阴", "右弼", "天机"], "己": ["武曲", "贪狼", "天梁", "文曲"],
+  "庚": ["太阳", "武曲", "太阴", "天同"], "辛": ["巨门", "太阳", "文曲", "文昌"],
+  "壬": ["天梁", "紫微", "左辅", "武曲"], "癸": ["破军", "巨门", "太阴", "贪狼"],
+};
+const MUTAGEN_SEQ = ["禄", "权", "科", "忌"] as const;
+
+function starPalaceOf(chart: Chart, star: string): string | null {
+  return chart.palaces.find((p) =>
+    [...p.majorStars, ...p.minorStars].some((s) => s.name === star))?.name ?? null;
+}
+
+/** 多流派对照·盘面视角换算：切到某派时，盘面标注换成该派的看盘方式——
+    天纪=生年四化因果（落宫→对宫照冲箭头）、飞星=宫干飞化（命/官/财/夫妻飞禄忌箭头）、
+    三合=三方四正光网（命宫会照）。全部由命盘事实确定性算出，不虚构飞化。 */
+function schoolsPerspectiveAnnotation(
+  chart: Chart, schoolIdx: number, schoolName: string, schoolPalaces: string[],
+): ChartAnnotation {
+  const section = schoolIdx + 1;
+  if (schoolIdx === 1) {
+    // 飞星派：四宫宫干飞化，只画飞禄/飞忌（重点线，与服务端飞星口径一致）
+    const relations: ChartRelation[] = [];
+    const palaces: string[] = [];
+    for (const from of ["命宫", "官禄宫", "财帛宫", "夫妻宫"]) {
+      const palace = chart.palaces.find((p) => p.name === from);
+      if (!palace) continue;
+      const stem = palace.stemBranch.slice(0, 1);
+      const stars = STEM_SIHUA[stem] ?? [];
+      stars.forEach((star, i) => {
+        const mut = MUTAGEN_SEQ[i]!;
+        if (mut !== "禄" && mut !== "忌") return;
+        const to = starPalaceOf(chart, star);
+        if (!to) return;
+        relations.push({
+          from, to, kind: MUTAGEN_KIND[mut] ?? "lu",
+          label: `${from}宫干${stem}飞${star}化${mut}入${to}`,
+        });
+        if (!palaces.includes(to)) palaces.push(to);
+        if (!palaces.includes(from)) palaces.push(from);
+      });
+    }
+    return {
+      section, heading: `${schoolName}视角 · 宫干飞化`,
+      palaces: palaces.slice(0, 6),
+      stars: relations.map((r) => r.label.split("飞")[1]?.slice(0, 2) ?? "").filter(Boolean),
+      relations: relations.slice(0, 6),
+    };
+  }
+  if (schoolIdx === 2) {
+    // 三合派：命宫三方四正光网
+    const focus = "命宫";
+    const trines = trinePalaces(chart, focus);
+    return {
+      section, heading: `${schoolName}视角 · 三方四正`,
+      palaces: [focus, ...trines],
+      stars: (chart.palaces.find((p) => p.name === focus)?.majorStars ?? []).map((s) => s.name),
+      relations: trines.map((other) => ({
+        from: focus, to: other, kind: "trine" as RelationKind,
+        label: `命宫三方四正会照${other}`,
+      })),
+    };
+  }
+  // 天纪体系：生年四化因果——落宫与对宫的照/冲因果箭头
+  const relations: ChartRelation[] = [];
+  const palaces: string[] = [];
+  for (const s of chart.sihua) {
+    const mut = s.mutagen.replace(/^化/, "");
+    const opposite = trinePalaces(chart, s.palace)[0];
+    const theme = PALACE_THEME[s.palace] ?? s.palace;
+    if (opposite) {
+      relations.push({
+        from: s.palace, to: opposite, kind: MUTAGEN_KIND[mut] ?? "lu",
+        label: mut === "忌"
+          ? `${s.star}化忌在${s.palace}，冲${opposite} → ${(PALACE_THEME[opposite] ?? opposite)}易有阻力`
+          : `${s.star}化${mut}入${s.palace}，照${opposite} → ${MUTAGEN_EFFECT[mut]?.(PALACE_THEME[opposite] ?? opposite) ?? ""}`,
+      });
+      if (!palaces.includes(s.palace)) palaces.push(s.palace);
+      if (!palaces.includes(opposite)) palaces.push(opposite);
+    } else {
+      relations.push({
+        from: s.palace, to: s.palace, kind: MUTAGEN_KIND[mut] ?? "lu",
+        label: `${s.star}化${mut}入${s.palace} → ${MUTAGEN_EFFECT[mut]?.(theme) ?? theme}`,
+      });
+      if (!palaces.includes(s.palace)) palaces.push(s.palace);
+    }
+  }
+  const merged = [...new Set([...palaces, ...schoolPalaces])];
+  return {
+    section, heading: `${schoolName}视角 · 四化因果`,
+    palaces: merged.slice(0, 6),
+    stars: chart.sihua.map((s) => s.star),
+    relations: relations.slice(0, 4),
+  };
+}
 
 function trinePalaces(chart: Chart, palaceName: string): string[] {
   const focus = chart.palaces.find((p) => p.name === palaceName);
@@ -443,7 +546,7 @@ export function App() {
   const [partner, setPartner] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [hemingSide, setHemingSide] = useState<"a" | "b">("a");
   // 布局重构：底部功能抽屉页签（一次只展示一个模块，长内容内部滚动）
-  const [featureTab, setFeatureTab] = useState<"fortune" | "kline" | "dual" | "heming" | "more">("fortune");
+  const [featureTab, setFeatureTab] = useState<"fortune" | "yingqi" | "kline" | "dual" | "heming" | "more">("fortune");
   const [drawerOpen, setDrawerOpen] = useState(true);
   const drawerRef = useRef<HTMLElement>(null);
   const [soundOn, setSoundOn] = useSoundPref();
@@ -595,6 +698,39 @@ export function App() {
         a: birth, b: partner.birth, focus, question, history,
       })).reasoning);
   };
+  // 多流派对照：直接在 AI 对话里出三派对照答案（天纪/飞星/三合+异同对照），
+  // 不再打开底部抽屉面板。点功能按钮即出命盘总览对照；带问题则就该问题对照。
+  const askSchools = (question?: string, askText?: string) => {
+    if (pending || partner) return;
+    const userText = askText ?? (question ? `多流派对照：${question}` : "多流派对照");
+    setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
+    setHoverAnn(null); setHoverLink(null); setSyncSection(null);
+    setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
+    setPending("「多流派对照」");
+    retryRef.current = () => askSchools(question, askText);
+    void (async () => {
+      try {
+        const result = await api.compareSchools({
+          ...birth, question: question?.trim() || undefined, history,
+        });
+        const msgId = nextId();
+        const ann = deriveAnnotations(chart, result.reasoning);
+        setAnnotations(ann);
+        setActiveSection(ann[0]?.section ?? null);
+        setActiveMsgId(msgId);
+        setPulseKey((k) => k + 1);
+        setMessages((prev) => [...prev, {
+          id: msgId, role: "agent", reasoning: result.reasoning, schools: result,
+        }]);
+        if (soundRef.current) playAnswerSound();
+      } catch {
+        setMessages((prev) => [...prev, {
+          id: nextId(), role: "agent", error: true,
+          text: "多流派对照失败了（可能是图谱首次加载较慢）。点下方重试，或换个问法。",
+        }]);
+      } finally { setPending(""); }
+    })();
+  };
   const askFree = (q: string) => {
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
@@ -604,6 +740,11 @@ export function App() {
         : /感情|喜欢|爱|契合|合不合|长久|分手/.test(q) ? "love"
         : "overview";
       analyzeHeming(focus, "合盘追问", q);
+      return;
+    }
+    // 输入里提到多流派/三派对照，直接在对话里出三派对照答案
+    if (/多流派|流派对照|三派对照|天纪.*飞星|飞星.*三合/.test(q)) {
+      askSchools(q, q);
       return;
     }
     // 传用户本地日期：问「今天运势」时服务端按此推算流日，与每日运势卡同一口径
@@ -657,6 +798,63 @@ export function App() {
   const openTab = (tab: typeof featureTab) => {
     if (drawerOpen && featureTab === tab) { setDrawerOpen(false); return; }
     setFeatureTab(tab); setDrawerOpen(true);
+  };
+  const openFeature = (tab: typeof featureTab) => {
+    setFeatureTab(tab); setDrawerOpen(true);
+    requestAnimationFrame(() =>
+      drawerRef.current?.scrollIntoView({ behavior: animOn ? "smooth" : "auto", block: "nearest" }));
+  };
+  // 四期：应期/流派结果推入对话（复用三层回答+盘面因果标注）
+  const pushReasoning = (askText: string, reasoning: Reasoning) => {
+    if (pending) return;
+    const msgId = nextId();
+    const ann = deriveAnnotations(chart, reasoning);
+    setAnnotations(ann);
+    setActiveSection(ann[0]?.section ?? null);
+    setActiveMsgId(msgId);
+    setPulseKey((k) => k + 1);
+    setMessages((prev) => [...prev,
+      { id: nextId(), role: "user", text: askText },
+      { id: msgId, role: "agent", reasoning }]);
+    if (soundRef.current) playAnswerSound();
+  };
+  // 四期：点应期年份卡/流派栏，直接在盘面标注对应宫位（含四化因果箭头）
+  const annotatePalaces = (heading: string, palaces: string[]) => {
+    const valid = [...new Set(palaces)].filter((p) => chart.palaces.some((x) => x.name === p));
+    if (!valid.length) return;
+    const relations: ChartRelation[] = chart.sihua
+      .filter((s) => valid.includes(s.palace))
+      .map((s) => ({
+        from: "命宫", to: s.palace,
+        kind: MUTAGEN_KIND[s.mutagen.slice(-1)] ?? "trine",
+        label: `${s.star}${s.mutagen}入${s.palace}→${MUTAGEN_EFFECT[s.mutagen.slice(-1)]?.(PALACE_THEME[s.palace] ?? s.palace) ?? ""}`,
+      }));
+    setAnnotations([{ section: 1, heading, palaces: valid, stars: [], relations }]);
+    setActiveSection(1);
+    setActiveMsgId(null);
+    setSelectedPalace(valid[0]!);
+    setPulseKey((k) => k + 1);
+    showChart();
+  };
+  // 多流派对照·同题竞答：切派时盘面同步换该派标注视角；回「对照」恢复三派综合标注
+  const applySchoolPerspective = (msgId: number, result: SchoolsResult, view: number | null) => {
+    if (view === null) {
+      const ann = deriveAnnotations(chart, result.reasoning);
+      setAnnotations(ann);
+      setActiveSection(ann[0]?.section ?? null);
+      setActiveMsgId(msgId);
+      setPulseKey((k) => k + 1);
+      return;
+    }
+    const school = result.schools[view];
+    if (!school) return;
+    const ann = schoolsPerspectiveAnnotation(chart, view, school.name, school.palaces);
+    setAnnotations([ann]);
+    setActiveSection(view + 1);
+    setActiveMsgId(msgId);
+    if (ann.palaces[0]) setSelectedPalace(ann.palaces[0]);
+    setPulseKey((k) => k + 1);
+    setChartOpen(true);
   };
   const palaceScores = scorePalaces(chart);
   const yearEntry = timeline?.years.find((y) => y.year === selectedYear) ?? null;
@@ -978,6 +1176,11 @@ export function App() {
                   chart={chart} partner={!!partner} partnerChart={partner?.chart}
                   question={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text ?? ""}
                   onFollowUp={askFree} onShowChart={showChart}
+                  onAnnotatePalaces={annotatePalaces}
+                  onSchoolsPreset={(q) => askSchools(q)}
+                  onSchoolsView={m.schools
+                    ? (view) => applySchoolPerspective(m.id, m.schools as SchoolsResult, view)
+                    : undefined}
                   activeSection={activeMsgId === m.id ? activeSection : null}
                   syncSection={syncSection?.msgId === m.id ? syncSection.section : null}
                   onSectionSelect={m.reasoning
@@ -992,9 +1195,11 @@ export function App() {
                 <div className="flex items-start gap-2.5" aria-live="polite">
                   <AgentAvatar />
                   <div className="rounded-2xl rounded-tl-md bg-[var(--surface-2)] px-3.5 py-2.5 text-sm text-[var(--dim)]">
-                    {pending} · {(partner
-                      ? ["正在查合盘图谱依据", "正在看夫妻宫互照与四化互入", "AI 正在综合双盘推理成文"]
-                      : ["正在查图谱依据", "正在看三方四正与四化落点", "AI 正在综合推理成文"])[phase]}
+                    {pending} · {(pending.includes("多流派")
+                      ? ["正在查三派各自的图谱依据", "正在对照天纪、飞星、三合三种视角", "AI 正在汇总三派异同成文"]
+                      : partner
+                        ? ["正在查合盘图谱依据", "正在看夫妻宫互照与四化互入", "AI 正在综合双盘推理成文"]
+                        : ["正在查图谱依据", "正在看三方四正与四化落点", "AI 正在综合推理成文"])[phase]}
                     <span className="typing-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
                   </div>
                 </div>
@@ -1029,6 +1234,15 @@ export function App() {
                     {t.label}
                   </button>
                 ))}
+                <button type="button" disabled={!!pending} onClick={() => openFeature("yingqi")}
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  应期推演
+                </button>
+                <button type="button" disabled={!!pending} onClick={() => askSchools()}
+                  aria-label="多流派对照，直接在对话里看天纪、飞星、三合三派对照答案"
+                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                  多流派对照
+                </button>
                 </>)}
               </div>
               <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
@@ -1048,7 +1262,8 @@ export function App() {
             {(partner ? ([
               ["heming", "合盘雷达与互照"], ["more", "合盘海报与更多"],
             ] as const) : ([
-              ["fortune", "运势时间轴"], ["kline", "人生K线"], ["dual", "双盘对照"],
+              ["fortune", "运势时间轴"], ["yingqi", "应期推演"],
+              ["kline", "人生K线"], ["dual", "双盘对照"],
               ["more", "海报与更多"],
             ] as const)).map(([tab, label]) => {
               const active = drawerOpen && effectiveTab === tab;
@@ -1070,7 +1285,7 @@ export function App() {
             </button>
           </div>
           {drawerOpen && (
-            <div className="chart-scroll border-t border-[var(--border)] px-3 py-3 lg:max-h-[40dvh] lg:overflow-y-auto">
+            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${effectiveTab === "yingqi" ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
               {effectiveTab === "fortune" && (
                 <div className="grid items-start gap-4 lg:grid-cols-2">
                   <TimelineCard chart={chart} timeline={timeline} error={timelineError}
@@ -1081,6 +1296,10 @@ export function App() {
                     palaceScores={palaceScores} />
                   <DailyCard birth={birth} onAsk={askFree} />
                 </div>
+              )}
+              {effectiveTab === "yingqi" && !partner && (
+                <YingqiPanel birth={birth} pending={!!pending}
+                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
               )}
               {effectiveTab === "kline" && (
                 <div className="mx-auto max-w-3xl">
@@ -1579,7 +1798,10 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
   const [first, setFirst] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [date, setDate] = useState("");
   const [dateIssueText, setDateIssueText] = useState("请先选择出生日期（公历）。");
-  const [timeMode, setTimeMode] = useState<"exact" | "shichen">("exact");
+  const [timeMode, setTimeMode] = useState<"exact" | "shichen" | "calibrate">("exact");
+  const [calStart, setCalStart] = useState(8); // 申时
+  const [calEnd, setCalEnd] = useState(11); // 亥时
+  const [showCalibrate, setShowCalibrate] = useState(false);
   const [time, setTime] = useState("");
   const [timeIssueText, setTimeIssueText] = useState("请填写出生时间；不确定就切到「只知时辰」。");
   const [shichen, setShichen] = useState("午时");
@@ -1623,6 +1845,16 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
     e.preventDefault();
     if (!date) { setError(dateIssueText); return; }
     if (!gender) { setError("请选择性别，排盘大限顺逆以此为准。"); return; }
+    if (timeMode === "calibrate") {
+      const count = ((calEnd - calStart + 12) % 12) + 1;
+      if (count < 2 || count > 6) {
+        setError("定盘时段请选 2–6 个相邻时辰（范围越窄，校正越准）。");
+        return;
+      }
+      setError("");
+      setShowCalibrate(true);
+      return;
+    }
     const t = timeMode === "exact" ? time : SHICHEN.find((s) => s.name === shichen)?.time ?? "11:30";
     if (!t) { setError(timeIssueText); return; }
     void cast({ date, time: t, gender, city: city || undefined });
@@ -1673,7 +1905,14 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
           </ol>
         </div>
 
-        <form key={`${mode}-${first ? "b" : "a"}`} onSubmit={submit} className="mt-5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+        {showCalibrate && date && gender && (
+          <CalibrateFlow date={date} gender={gender} city={city || undefined}
+            startHourIndex={calStart} endHourIndex={calEnd}
+            onCast={(b, c) => onCast(b, c)}
+            onBack={() => setShowCalibrate(false)} />
+        )}
+        <form key={`${mode}-${first ? "b" : "a"}`} onSubmit={submit}
+          className={`mt-5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 ${showCalibrate ? "hidden" : ""}`}>
           {mode === "dual" && (
             <p className="mb-3 flex items-center justify-between text-sm">
               <span className="font-bold text-[var(--gold)]">
@@ -1693,10 +1932,12 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
             if (d) setError("");
           }} />
 
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-sm font-bold">出生时间</span>
-            <div className="flex rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="时间输入方式">
-              {([["exact", "精确时间"], ["shichen", "只知时辰"]] as const).map(([mode, label]) => (
+          <div className="mt-4 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="shrink-0 text-sm font-bold">出生时间</span>
+            <div className="flex flex-wrap rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="时间输入方式">
+              {([["exact", "精确时间"], ["shichen", "只知时辰"],
+                ...(mode === "single" ? [["calibrate", "时辰不确定？定盘校正"]] as const : []),
+              ] as const).map(([mode, label]) => (
                 <button key={mode} type="button" aria-pressed={timeMode === mode} onClick={() => setTimeMode(mode)}
                   className={`rounded-full px-2.5 py-1 ${timeMode === mode ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "text-[var(--dim)]"}`}>
                   {label}
@@ -1709,6 +1950,37 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
               setTime(t); setTimeIssueText(issue);
               if (t) setError("");
             }} />
+          ) : timeMode === "calibrate" ? (
+            <div className="mt-1">
+              <p className="text-[13px] leading-5 text-[var(--dim)]">
+                只记得大概时段？选一个范围（2–6 个相邻时辰），Agent 会逐轮提问关键事件与性格特征，
+                给候选时辰打分收敛，再一键用最可能时辰排盘。
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="cal-start" className="text-[12px] text-[var(--dim)]">大致从</label>
+                  <select id="cal-start" aria-label="定盘起始时辰" className={inputCls}
+                    value={calStart} onChange={(e) => setCalStart(Number(e.target.value))}>
+                    {SHICHEN.map((s, i) => <option key={s.name} value={i}>{s.name}（{s.range}）</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="cal-end" className="text-[12px] text-[var(--dim)]">到</label>
+                  <select id="cal-end" aria-label="定盘结束时辰" className={inputCls}
+                    value={calEnd} onChange={(e) => setCalEnd(Number(e.target.value))}>
+                    {SHICHEN.map((s, i) => <option key={s.name} value={i}>{s.name}（{s.range}）</option>)}
+                  </select>
+                </div>
+              </div>
+              <button type="button"
+                onClick={() => {
+                  setDate(EXAMPLE.date); setGender(EXAMPLE.gender); setCity(EXAMPLE.city);
+                  setCalStart(8); setCalEnd(11); setError(""); setShowCalibrate(true);
+                }}
+                className="mt-2.5 w-full rounded-lg border border-dashed border-[var(--border)] px-4 py-2.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                用示例体验定盘（1985-07-04 上海 男，申时–亥时之间）
+              </button>
+            </div>
           ) : (
             <div className="mt-1 grid grid-cols-4 gap-1.5" role="group" aria-label="选择时辰">
               {SHICHEN.map((s) => (
@@ -1722,7 +1994,9 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
             </div>
           )}
           <p className="mt-1.5 text-[11px] leading-4 text-[var(--dim)]">
-            {timeMode === "shichen" ? "按所选时辰中点排盘；临界时辰盘面可能不同。" : "会按出生城市做真太阳时校正，晚子时按次日。"}
+            {timeMode === "shichen" ? "按所选时辰中点排盘；临界时辰盘面可能不同。"
+              : timeMode === "calibrate" ? "定盘结论是特征匹配的概率推断，置信度与打分规则全程可见。"
+              : "会按出生城市做真太阳时校正，晚子时按次日。"}
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -1752,6 +2026,7 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
             className="mt-5 w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[#131a2c] disabled:opacity-60">
             {casting ? "排盘中…安星布宫"
               : mode === "dual" ? (first ? "生成双盘，开始合盘" : "下一步：输入乙方生日")
+              : timeMode === "calibrate" ? "开始定盘校正（逐轮提问）"
               : "开始排盘"}
           </button>
           {mode === "single" ? (
@@ -2150,7 +2425,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
       <p className="mt-2.5 text-[13px] leading-5 text-[var(--dim)]">
         {isHeming
           ? "点下方合盘功能按钮，或直接问我们两个人的事；左侧可切换甲方/乙方盘，点任意宫位结合双盘讲解。合盘雷达、双盘互照连线与合盘海报在底部功能页签里。"
-          : "点下方功能按钮，或直接问我；点命盘任意宫位可翻牌看详解，点格局徽章看成立条件。运势时间轴、人生K线、双盘对照与命盘海报在底部功能页签里。"}
+          : "点下方功能按钮，或直接问我；点「多流派对照」直接在对话里看天纪、飞星、三合三派对照。点命盘任意宫位可翻牌看详解，点格局徽章看成立条件；应期推演、运势时间轴与人生K线在底部功能页签里。"}
       </p>
       {onAsk && (
         <div className="mt-3">
@@ -2170,13 +2445,17 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
 }
 
 function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
-  onSectionHover, syncSection, chart, question, partner, partnerChart }: {
+  onSectionHover, syncSection, chart, question, partner, partnerChart,
+  onAnnotatePalaces, onSchoolsPreset, onSchoolsView }: {
   msg: Msg; pending?: boolean; onFollowUp?: (q: string) => void; onRetry?: () => void;
   activeSection?: number | null; onSectionSelect?: (sectionIdx: number) => void;
   onShowChart?: () => void;
   onSectionHover?: (sectionIdx: number | null) => void;
   syncSection?: number | null;
   chart?: Chart; question?: string; partner?: boolean; partnerChart?: Chart;
+  onAnnotatePalaces?: (heading: string, palaces: string[]) => void;
+  onSchoolsPreset?: (question: string) => void;
+  onSchoolsView?: (view: number | null) => void;
 }) {
   if (msg.role === "user") {
     return (
@@ -2194,6 +2473,20 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
         {msg.opening ? (
           <OpeningCard chart={msg.opening} onAsk={onFollowUp} pending={pending}
             partner={partner} partnerChart={partnerChart} />
+        ) : msg.schools ? (
+          <>
+            <SchoolsComparisonView result={msg.schools} pending={pending}
+              onAnnotate={onAnnotatePalaces ?? (() => {})}
+              onSelectSchool={(i) => onSchoolsView?.(i)}
+              onSelectCompare={() => onSchoolsView?.(null)}
+              onShowChart={onShowChart}
+              onPreset={onSchoolsPreset} />
+            {chart && msg.reasoning && (
+              <div className="mt-3">
+                <LongImageButton question={question ?? "多流派对照"} reasoning={msg.reasoning} chart={chart} />
+              </div>
+            )}
+          </>
         ) : msg.reasoning ? (
           <ReasoningAnswer reasoning={msg.reasoning} pending={pending} onFollowUp={onFollowUp}
             activeSection={activeSection} onSectionSelect={onSectionSelect}

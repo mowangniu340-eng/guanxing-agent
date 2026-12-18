@@ -24,5 +24,8 @@ export const api = {
   analyzeHeming: (args: any) => call("analyzeHeming", args),
   askAgent: (args: any) => call("askAgent", args),
   fortuneTimeline: (args: any) => call("fortuneTimeline", args),
+  calibrateChart: (args: any) => call("calibrateChart", args),
+  analyzeYingqi: (args: any) => call("analyzeYingqi", args),
+  compareSchools: (args: any) => call("compareSchools", args),
   dailyFortune: (args: any) => call("dailyFortune", args),
 };

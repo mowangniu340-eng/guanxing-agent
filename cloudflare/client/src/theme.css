@@ -1,5 +1,4 @@
-/* 不用 Google Fonts @import：国内访问被墙时会阻塞整张样式表，导致页面长时间空白。
-   衬线字体走系统字体栈（Songti SC / SimSun 等），见 --font-serif-sc。 */
+/* 不用 Google Fonts @import：国内被墙会阻塞样式表致空白；衬线走系统字体栈。 */
 @import "tailwindcss";
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
