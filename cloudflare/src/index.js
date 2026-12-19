@@ -33,7 +33,7 @@ async function aiAnswer(env, promptArgs, template) {
     try {
       const r = await env.AI.run(model, {
         messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
-        max_tokens: 4096, temperature: attempt ? 0.1 : 0.3 });
+        max_tokens: 4096, temperature: attempt ? 0.1 : 0.3, reasoning_effort: 'low' });
       parsed = parseAiResponse(r);
     } catch (e) { lastErr = e; }
   }
