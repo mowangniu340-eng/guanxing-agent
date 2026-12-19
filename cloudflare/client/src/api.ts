@@ -49,4 +49,8 @@ export const api = {
   familyTree: (args: any) => call("familyTree", args),
   nobleRadar: (args: any) => call("nobleRadar", args),
   annualReport: (args: any) => call("annualReport", args),
+  mentorLesson: (args: any) => call("mentorLesson", args),
+  moodDiaryDay: (args: any) => call("moodDiaryDay", args),
+  forkSimulator: (args: any) => call("forkSimulator", args),
+  yearlyTheater: (args: any) => call("yearlyTheater", args),
 };
