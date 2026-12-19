@@ -84,14 +84,132 @@ function describeSchema(s, indent = "") {
   return `${s.kind === "number" ? "数字" : s.kind === "boolean" ? "布尔" : "字符串"}${d}`;
 }
 
+// ---- JSON Schema 转换：Workers AI JSON Mode（llama-3.3-70b 支持）----
+// 描述截断压缩，避免 schema 本身吃掉上下文。
+function toJsonSchema(s) {
+  if (!s || !s.__z) return { type: "object" };
+  const out = {};
+  if (s.desc) out.description = s.desc.slice(0, 80);
+  if (s.kind === "object") {
+    out.type = "object";
+    out.properties = {};
+    for (const [k, v] of Object.entries(s.shape)) out.properties[k] = toJsonSchema(v);
+    out.required = Object.keys(s.shape);
+  } else if (s.kind === "array") {
+    out.type = "array";
+    out.items = toJsonSchema(s.item);
+  } else if (s.kind === "enum" || s.kind === "literal") {
+    out.type = "string";
+    out.enum = s.vals;
+  } else if (s.kind === "number") out.type = "number";
+  else if (s.kind === "boolean") out.type = "boolean";
+  else out.type = "string";
+  return out;
+}
+
+// 提示压缩：模型上下文 24k，中文提示过长会截断输出导致 JSON 损坏。
+// 保首（命盘事实）保尾（问题与指令），中间依据按比例裁剪。
+function compressPrompt(prompt, limit) {
+  const t = String(prompt || "");
+  if (t.length <= limit) return t;
+  const head = Math.floor(limit * 0.45), tail = limit - head - 30;
+  return t.slice(0, head) + "\n…（中间依据已压缩）…\n" + t.slice(t.length - tail);
+}
+
+// 字符串内裸控制字符转义（模型常在 JSON 字符串里直接换行）
+function escapeControls(t) {
+  let out = "", inStr = false, esc = false;
+  for (const ch of t) {
+    if (inStr && !esc && (ch === "\n" || ch === "\r" || ch === "\t")) {
+      out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : "\\t";
+      continue;
+    }
+    out += ch;
+    if (esc) esc = false;
+    else if (ch === "\\" && inStr) esc = true;
+    else if (ch === '"') inStr = !inStr;
+  }
+  return out;
+}
+
+// 截断修复：补齐未闭合的字符串与括号，处理尾逗号/悬空冒号
+function closeTruncated(t) {
+  let inStr = false, esc = false;
+  const stack = [];
+  for (const ch of t) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{" || ch === "[") stack.push(ch);
+    else if (ch === "}" || ch === "]") stack.pop();
+  }
+  let out = t.replace(/,\s*$/, "");
+  if (inStr) out += '"';
+  if (/:\s*$/.test(out)) out += "null";
+  out = out.replace(/,\s*$/, "");
+  while (stack.length) out += stack.pop() === "{" ? "}" : "]";
+  return out;
+}
+
 function parseJsonLoose(text) {
   if (!text) return null;
+  if (typeof text === "object") return text;
   let t = String(text).trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
-  if (a < 0 || b <= a) return null;
-  t = t.slice(a, b + 1);
-  try { return JSON.parse(t); } catch { /* 修尾逗号再试 */ }
-  try { return JSON.parse(t.replace(/,\s*([}\]])/g, "$1")); } catch { return null; }
+  if (a < 0) return null;
+  t = b > a ? t.slice(a, b + 1) : t.slice(a);
+  const variants = [
+    t,
+    t.replace(/,\s*([}\]])/g, "$1"),
+    escapeControls(t).replace(/,\s*([}\]])/g, "$1"),
+    closeTruncated(escapeControls(t)),
+    closeTruncated(escapeControls(t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'"))),
+  ];
+  for (const v of variants) {
+    try { const r = JSON.parse(v); if (r && typeof r === "object") return r; } catch { /* 下一变体 */ }
+  }
+  return null;
+}
+
+// 按 schema 归一：缺字段补默认值、类型强转、枚举纠偏，避免上层 .map 抛错回退模板
+function normalize(parsed, s) {
+  if (!s || !s.__z) return parsed;
+  if (s.kind === "object") {
+    const src = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    const out = { ...src };
+    for (const [k, v] of Object.entries(s.shape)) out[k] = normalize(src[k], v);
+    return out;
+  }
+  if (s.kind === "array") {
+    const arr = Array.isArray(parsed) ? parsed : parsed == null ? [] : [parsed];
+    return arr.map((x) => normalize(x, s.item));
+  }
+  if (s.kind === "enum" || s.kind === "literal")
+    return s.vals.includes(parsed) ? parsed : s.vals[0];
+  if (s.kind === "number") {
+    const n = Number(parsed);
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (s.kind === "boolean") return Boolean(parsed);
+  return parsed == null ? "" : String(parsed);
+}
+
+// 结构校验：核心字符串字段为空或大面积缺失视为失败，触发重试而非回退模板
+function looksValid(parsed, s) {
+  if (!parsed || typeof parsed !== "object") return false;
+  if (!s || s.kind !== "object") return true;
+  const keys = Object.keys(s.shape);
+  const present = keys.filter((k) => {
+    const v = parsed[k];
+    return v != null && v !== "" && !(Array.isArray(v) && v.length === 0 && k !== "cautions");
+  });
+  const firstStrings = keys.filter((k) => s.shape[k].kind === "string").slice(0, 2);
+  if (firstStrings.some((k) => !String(parsed[k] || "").trim())) return false;
+  return present.length >= Math.ceil(keys.length * 0.6);
 }
 
 export function makeCtx(env) {
@@ -102,23 +220,35 @@ export function makeCtx(env) {
       async complete(prompt, opts = {}) {
         if (!env.AI) throw new Error("Workers AI 未绑定");
         const model = env.AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+        const jsonSchema = opts.schema ? toJsonSchema(opts.schema) : null;
         const schemaHint = opts.schema
           ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
           : "";
+        // 三级递进：JSON Mode → JSON Mode 降温压缩 → 纯文本+结构提示兜底
+        const attempts = [
+          { jsonMode: true, limit: 10000, temperature: 0.3, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释。" },
+          { jsonMode: true, limit: 8000, temperature: 0.1, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释、不要代码块。字符串内不要直接换行。" },
+          { jsonMode: false, limit: 6500, temperature: 0.1, hint: schemaHint },
+        ];
         let lastErr = null;
-        for (let attempt = 0; attempt < 1; attempt++) {
+        for (const att of attempts) {
           try {
-            const r = await env.AI.run(model, {
+            const body = {
               messages: [
-                ...(opts.system ? [{ role: "system", content: opts.system }] : []),
-                { role: "user", content: prompt + schemaHint },
+                ...(opts.system ? [{ role: "system", content: compressPrompt(opts.system, 2600) }] : []),
+                { role: "user", content: compressPrompt(prompt, att.limit) + att.hint },
               ],
-              max_tokens: 2048, temperature: 0.3,
-            });
-            const text = typeof r === "string" ? r : (r?.response ?? r?.result?.response ?? "");
-            const parsed = parseJsonLoose(text);
-            if (parsed) return parsed;
-            lastErr = new Error("模型未输出可解析 JSON");
+              max_tokens: 4096, temperature: att.temperature,
+            };
+            if (att.jsonMode && jsonSchema)
+              body.response_format = { type: "json_schema", json_schema: jsonSchema };
+            const r = await env.AI.run(model, body);
+            const raw = typeof r === "string" ? r
+              : (r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? "");
+            const parsed = parseJsonLoose(raw);
+            if (parsed && looksValid(parsed, opts.schema))
+              return normalize(parsed, opts.schema);
+            lastErr = new Error(parsed ? "模型 JSON 结构不完整" : "模型未输出可解析 JSON");
           } catch (e) { lastErr = e; }
         }
         throw lastErr || new Error("AI 调用失败");
