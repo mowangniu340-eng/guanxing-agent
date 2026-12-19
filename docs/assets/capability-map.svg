@@ -1,57 +1,191 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="760" viewBox="0 0 1600 760" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1600" height="100%" fill="#0b1020"/>
-<circle cx="1460" cy="70" r="120" fill="none" stroke="#2a3552"/><circle cx="1460" cy="70" r="78" fill="none" stroke="#c9a45c" stroke-opacity=".35"/>
-<text x="64" y="82" font-size="44" font-weight="700" fill="#e8cf96" font-family="serif">观星阁 · 五大能力域</text>
-<text x="64" y="124" font-size="22" fill="#9aa3b8">事实由规则算 · 依据由图谱给 · 判断由大脑裁 · 表达由模型写</text>
-<line x1="64" y1="150" x2="1536" y2="150" stroke="#c9a45c" stroke-opacity=".5"/>
-<rect x="64" y="190" width="272" height="430" rx="14" fill="#121a30" stroke="#2a3552"/>
-<rect x="64" y="190" width="4" height="430" rx="2" fill="#c9a45c"/>
-<text x="86" y="226" font-size="25" font-weight="700" fill="#e9e4d8">排盘与校正</text>
-<text x="86" y="260" font-size="20" fill="#9aa3b8">盘先要准</text>
-<text x="86" y="289" font-size="20" fill="#9aa3b8">真太阳时 · 晚子时</text>
-<text x="86" y="318" font-size="20" fill="#9aa3b8">定盘校正</text>
-<text x="86" y="347" font-size="20" fill="#9aa3b8">单人 / 双人合盘</text>
-<circle cx="200" cy="665" r="5" fill="#c9a45c"/>
-<rect x="364" y="190" width="272" height="430" rx="14" fill="#121a30" stroke="#2a3552"/>
-<rect x="364" y="190" width="4" height="430" rx="2" fill="#c9a45c"/>
-<text x="386" y="226" font-size="25" font-weight="700" fill="#e9e4d8">对话解读</text>
-<text x="386" y="260" font-size="20" fill="#9aa3b8">断语要有据</text>
-<text x="386" y="289" font-size="20" fill="#9aa3b8">三层渐进回答</text>
-<text x="386" y="318" font-size="20" fill="#9aa3b8">专业判语 + 说人话</text>
-<text x="386" y="347" font-size="20" fill="#9aa3b8">盘面因果标注</text>
-<text x="386" y="376" font-size="20" fill="#9aa3b8">大脑双版对比</text>
-<circle cx="500" cy="665" r="5" fill="#c9a45c"/>
-<rect x="664" y="190" width="272" height="430" rx="14" fill="#121a30" stroke="#2a3552"/>
-<rect x="664" y="190" width="4" height="430" rx="2" fill="#c9a45c"/>
-<text x="686" y="226" font-size="25" font-weight="700" fill="#e9e4d8">流派推演</text>
-<text x="686" y="260" font-size="20" fill="#9aa3b8">一盘多解</text>
-<text x="686" y="289" font-size="20" fill="#9aa3b8">飞星 · 三合 · </text>
-<text x="686" y="318" font-size="20" fill="#9aa3b8">四化竞答</text>
-<text x="686" y="347" font-size="20" fill="#9aa3b8">飞星模拟器 48 边</text>
-<text x="686" y="376" font-size="20" fill="#9aa3b8">四化因果链追踪</text>
-<text x="686" y="405" font-size="20" fill="#9aa3b8">命理师会诊</text>
-<circle cx="800" cy="665" r="5" fill="#c9a45c"/>
-<rect x="964" y="190" width="272" height="430" rx="14" fill="#121a30" stroke="#2a3552"/>
-<rect x="964" y="190" width="4" height="430" rx="2" fill="#c9a45c"/>
-<text x="986" y="226" font-size="25" font-weight="700" fill="#e9e4d8">时间推演</text>
-<text x="986" y="260" font-size="20" fill="#9aa3b8">落到具体年月</text>
-<text x="986" y="289" font-size="20" fill="#9aa3b8">大限 → 流时五层</text>
-<text x="986" y="318" font-size="20" fill="#9aa3b8">应期精确到月</text>
-<text x="986" y="347" font-size="20" fill="#9aa3b8">人生 K 线 · 放</text>
-<text x="986" y="376" font-size="20" fill="#9aa3b8">映厅</text>
-<text x="986" y="405" font-size="20" fill="#9aa3b8">运势预警 · 择日</text>
-<circle cx="1100" cy="665" r="5" fill="#c9a45c"/>
-<rect x="1264" y="190" width="272" height="430" rx="14" fill="#121a30" stroke="#2a3552"/>
-<rect x="1264" y="190" width="4" height="430" rx="2" fill="#c9a45c"/>
-<text x="1286" y="226" font-size="25" font-weight="700" fill="#e9e4d8">实战与陪伴</text>
-<text x="1286" y="260" font-size="20" fill="#9aa3b8">解读之后怎么办</text>
-<text x="1286" y="289" font-size="20" fill="#9aa3b8">事业 / 财运 / </text>
-<text x="1286" y="318" font-size="20" fill="#9aa3b8">健康地图</text>
-<text x="1286" y="347" font-size="20" fill="#9aa3b8">家族树 · 贵人雷达</text>
-<text x="1286" y="376" font-size="20" fill="#9aa3b8">预测账本 · 年度报</text>
-<text x="1286" y="405" font-size="20" fill="#9aa3b8">告</text>
-<text x="1286" y="434" font-size="20" fill="#9aa3b8">师承模式 · 情绪日</text>
-<text x="1286" y="463" font-size="20" fill="#9aa3b8">记</text>
-<circle cx="1400" cy="665" r="5" fill="#c9a45c"/>
-<text x="64" y="720" font-size="20" fill="#9aa3b8">28,758 节点紫微星图知识图谱为推理依据 —— 结论可溯源，无依据明说</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="880" viewBox="0 0 1600 880">
+<defs>
+<radialGradient id="bg" cx="78%" cy="-10%" r="110%">
+<stop offset="0%" stop-color="#16203c"/><stop offset="45%" stop-color="#0d1428"/><stop offset="100%" stop-color="#080d1a"/>
+</radialGradient>
+<linearGradient id="goldline" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0%" stop-color="#c8a45d" stop-opacity="0"/><stop offset="18%" stop-color="#c8a45d" stop-opacity="0.75"/>
+<stop offset="82%" stop-color="#c8a45d" stop-opacity="0.75"/><stop offset="100%" stop-color="#c8a45d" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="cardg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="#ffffff" stop-opacity="0.045"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0.012"/>
+</linearGradient>
+</defs>
+<rect width="1600" height="880" fill="url(#bg)"/>
+<circle cx="284" cy="598" r="1.1" fill="#e8d9ae" opacity="0.32"/>
+<circle cx="363" cy="683" r="0.9" fill="#e8d9ae" opacity="0.33"/>
+<circle cx="394" cy="27" r="1.1" fill="#e8d9ae" opacity="0.52"/>
+<circle cx="689" cy="145" r="0.9" fill="#e8d9ae" opacity="0.51"/>
+<circle cx="1099" cy="387" r="1.4" fill="#e8d9ae" opacity="0.38"/>
+<circle cx="82" cy="298" r="1.4" fill="#e8d9ae" opacity="0.41"/>
+<circle cx="1029" cy="804" r="0.7" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="1289" cy="128" r="0.7" fill="#e8d9ae" opacity="0.30"/>
+<circle cx="880" cy="309" r="1.4" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="1054" cy="415" r="0.9" fill="#e8d9ae" opacity="0.13"/>
+<circle cx="334" cy="585" r="0.7" fill="#e8d9ae" opacity="0.16"/>
+<circle cx="764" cy="712" r="0.9" fill="#e8d9ae" opacity="0.25"/>
+<circle cx="255" cy="470" r="1.1" fill="#e8d9ae" opacity="0.26"/>
+<circle cx="725" cy="345" r="1.4" fill="#e8d9ae" opacity="0.27"/>
+<circle cx="71" cy="102" r="1.4" fill="#e8d9ae" opacity="0.10"/>
+<circle cx="138" cy="523" r="0.9" fill="#e8d9ae" opacity="0.36"/>
+<circle cx="521" cy="839" r="0.7" fill="#e8d9ae" opacity="0.18"/>
+<circle cx="292" cy="314" r="1.1" fill="#e8d9ae" opacity="0.26"/>
+<circle cx="950" cy="279" r="0.7" fill="#e8d9ae" opacity="0.18"/>
+<circle cx="1452" cy="169" r="1.4" fill="#e8d9ae" opacity="0.27"/>
+<circle cx="1082" cy="586" r="0.9" fill="#e8d9ae" opacity="0.28"/>
+<circle cx="1553" cy="824" r="0.7" fill="#e8d9ae" opacity="0.50"/>
+<circle cx="786" cy="336" r="0.9" fill="#e8d9ae" opacity="0.52"/>
+<circle cx="409" cy="491" r="1.4" fill="#e8d9ae" opacity="0.46"/>
+<circle cx="1222" cy="426" r="1.1" fill="#e8d9ae" opacity="0.12"/>
+<circle cx="427" cy="265" r="1.4" fill="#e8d9ae" opacity="0.21"/>
+<circle cx="638" cy="748" r="0.9" fill="#e8d9ae" opacity="0.54"/>
+<circle cx="1179" cy="423" r="1.1" fill="#e8d9ae" opacity="0.16"/>
+<circle cx="1031" cy="782" r="1.4" fill="#e8d9ae" opacity="0.11"/>
+<circle cx="357" cy="721" r="0.9" fill="#e8d9ae" opacity="0.50"/>
+<circle cx="956" cy="379" r="1.4" fill="#e8d9ae" opacity="0.24"/>
+<circle cx="853" cy="254" r="0.7" fill="#e8d9ae" opacity="0.27"/>
+<circle cx="224" cy="619" r="1.1" fill="#e8d9ae" opacity="0.37"/>
+<circle cx="1022" cy="733" r="1.4" fill="#e8d9ae" opacity="0.22"/>
+<circle cx="655" cy="822" r="0.9" fill="#e8d9ae" opacity="0.16"/>
+<circle cx="176" cy="102" r="0.7" fill="#e8d9ae" opacity="0.39"/>
+<circle cx="1241" cy="84" r="0.7" fill="#e8d9ae" opacity="0.39"/>
+<circle cx="225" cy="472" r="1.1" fill="#e8d9ae" opacity="0.28"/>
+<circle cx="1397" cy="541" r="0.9" fill="#e8d9ae" opacity="0.18"/>
+<circle cx="612" cy="615" r="0.7" fill="#e8d9ae" opacity="0.37"/>
+<circle cx="808" cy="644" r="0.7" fill="#e8d9ae" opacity="0.46"/>
+<circle cx="42" cy="410" r="0.7" fill="#e8d9ae" opacity="0.28"/>
+<circle cx="903" cy="735" r="0.9" fill="#e8d9ae" opacity="0.21"/>
+<circle cx="1103" cy="285" r="0.7" fill="#e8d9ae" opacity="0.21"/>
+<circle cx="271" cy="628" r="1.1" fill="#e8d9ae" opacity="0.47"/>
+<circle cx="1267" cy="432" r="0.7" fill="#e8d9ae" opacity="0.35"/>
+<circle cx="122" cy="519" r="1.1" fill="#e8d9ae" opacity="0.54"/>
+<circle cx="508" cy="606" r="0.9" fill="#e8d9ae" opacity="0.13"/>
+<circle cx="1285" cy="837" r="1.1" fill="#e8d9ae" opacity="0.13"/>
+<circle cx="1043" cy="374" r="0.7" fill="#e8d9ae" opacity="0.39"/>
+<circle cx="995" cy="696" r="1.4" fill="#e8d9ae" opacity="0.33"/>
+<circle cx="1488" cy="590" r="1.4" fill="#e8d9ae" opacity="0.31"/>
+<circle cx="820" cy="753" r="0.7" fill="#e8d9ae" opacity="0.20"/>
+<circle cx="105" cy="385" r="0.9" fill="#e8d9ae" opacity="0.22"/>
+<circle cx="938" cy="361" r="1.4" fill="#e8d9ae" opacity="0.31"/>
+<circle cx="394" cy="345" r="1.4" fill="#e8d9ae" opacity="0.20"/>
+<circle cx="1439" cy="568" r="0.7" fill="#e8d9ae" opacity="0.32"/>
+<circle cx="788" cy="621" r="0.9" fill="#e8d9ae" opacity="0.45"/>
+<circle cx="995" cy="655" r="1.1" fill="#e8d9ae" opacity="0.21"/>
+<circle cx="1442" cy="345" r="1.4" fill="#e8d9ae" opacity="0.47"/>
+<circle cx="1514" cy="847" r="0.7" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="341" cy="753" r="0.9" fill="#e8d9ae" opacity="0.14"/>
+<circle cx="300" cy="459" r="1.4" fill="#e8d9ae" opacity="0.43"/>
+<circle cx="742" cy="114" r="0.9" fill="#e8d9ae" opacity="0.42"/>
+<circle cx="347" cy="303" r="0.9" fill="#e8d9ae" opacity="0.22"/>
+<circle cx="1495" cy="292" r="1.1" fill="#e8d9ae" opacity="0.53"/>
+<circle cx="1519" cy="773" r="0.9" fill="#e8d9ae" opacity="0.21"/>
+<circle cx="1090" cy="620" r="0.9" fill="#e8d9ae" opacity="0.52"/>
+<circle cx="749" cy="387" r="1.1" fill="#e8d9ae" opacity="0.40"/>
+<circle cx="1058" cy="541" r="0.7" fill="#e8d9ae" opacity="0.18"/>
+<circle cx="1510" cy="53" r="1.1" fill="#e8d9ae" opacity="0.11"/>
+<circle cx="802" cy="57" r="1.4" fill="#e8d9ae" opacity="0.42"/>
+<circle cx="400" cy="30" r="0.9" fill="#e8d9ae" opacity="0.14"/>
+<circle cx="506" cy="402" r="0.7" fill="#e8d9ae" opacity="0.27"/>
+<circle cx="238" cy="683" r="1.4" fill="#e8d9ae" opacity="0.34"/>
+<circle cx="106" cy="180" r="1.4" fill="#e8d9ae" opacity="0.50"/>
+<circle cx="406" cy="502" r="1.4" fill="#e8d9ae" opacity="0.50"/>
+<circle cx="57" cy="508" r="0.7" fill="#e8d9ae" opacity="0.30"/>
+<circle cx="1312" cy="847" r="0.9" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="796" cy="462" r="1.4" fill="#e8d9ae" opacity="0.31"/>
+<circle cx="1262" cy="305" r="1.1" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="473" cy="556" r="0.7" fill="#e8d9ae" opacity="0.50"/>
+<circle cx="139" cy="80" r="0.7" fill="#e8d9ae" opacity="0.41"/>
+<circle cx="322" cy="249" r="0.7" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="931" cy="253" r="1.4" fill="#e8d9ae" opacity="0.17"/>
+<circle cx="190" cy="798" r="1.1" fill="#e8d9ae" opacity="0.28"/>
+<circle cx="1094" cy="630" r="1.4" fill="#e8d9ae" opacity="0.14"/>
+<circle cx="1304" cy="202" r="0.7" fill="#e8d9ae" opacity="0.43"/>
+<circle cx="964" cy="551" r="0.9" fill="#e8d9ae" opacity="0.11"/>
+<circle cx="597" cy="422" r="1.4" fill="#e8d9ae" opacity="0.46"/>
+<path d="M1401 567 L1403 572 L1407 573 L1403 575 L1401 579 L1400 575 L1396 573 L1400 572 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M1211 738 L1213 744 L1218 745 L1213 747 L1211 752 L1209 747 L1204 745 L1209 744 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M1405 790 L1406 795 L1411 797 L1406 799 L1405 804 L1403 799 L1398 797 L1403 795 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M1454 763 L1456 770 L1462 771 L1456 773 L1454 779 L1452 773 L1446 771 L1452 770 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M77 314 L78 319 L84 321 L78 323 L77 328 L75 323 L69 321 L75 319 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M959 624 L960 630 L966 632 L960 633 L959 639 L957 633 L951 632 L957 630 Z" fill="#e6cf9a" opacity="0.5"/>
+<path d="M299 760 L301 765 L306 767 L301 768 L299 774 L297 768 L292 767 L297 765 Z" fill="#e6cf9a" opacity="0.5"/>
+<circle cx="180" cy="150" r="92" fill="none" stroke="#c8a45d" stroke-opacity="0.14"/>
+<circle cx="180" cy="150" r="61" fill="none" stroke="#c8a45d" stroke-opacity="0.10" stroke-dasharray="2 5"/>
+<polyline points="249,168 208,210 139,208 92,161 121,107 185,78 215,129" fill="none" stroke="#c8a45d" stroke-opacity="0.30" stroke-width="0.8"/>
+<circle cx="249" cy="168" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="208" cy="210" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="139" cy="208" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="92" cy="161" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="121" cy="107" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="185" cy="78" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="215" cy="129" r="2.2" fill="#e6cf9a" opacity="0.85"/>
+<circle cx="180" cy="150" r="3" fill="#e6cf9a"/>
+
+<text x="800.0" y="104" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="7" fill="#c8a45d">C A P A B I L I T Y &#160;·&#160; M A T R I X</text>
+<text x="800.0" y="166" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="47" font-weight="600" letter-spacing="6" fill="#ece5d3">五大能力域</text>
+<g stroke="url(#goldline)" stroke-width="1"><line x1="500.0" y1="196" x2="1100.0" y2="196"/></g>
+<path d="M800.0 189 L807.0 196 L800.0 203 L793.0 196 Z" fill="#c8a45d"/>
+<text x="800.0" y="234" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="19" letter-spacing="2" fill="#98a0b4">事实由规则算 · 依据由图谱给 · 判断由大脑裁 · 表达由模型写</text>
+<rect x="84" y="300" width="272" height="400" rx="12" fill="url(#cardg)" stroke="rgba(200,164,93,0.16)"/>
+<circle cx="220.0" cy="362" r="27" fill="none" stroke="#c8a45d" stroke-opacity="0.55"/>
+<circle cx="220.0" cy="362" r="33" fill="none" stroke="#c8a45d" stroke-opacity="0.16" stroke-dasharray="2 4"/>
+<text x="220.0" y="371" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="23" fill="#e6cf9a">壹</text>
+<text x="220.0" y="438" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="26" font-weight="600" letter-spacing="3" fill="#ece5d3">排盘与校正</text>
+<text x="220.0" y="472" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="4" fill="#c8a45d">盘先要准</text>
+<line x1="164.0" y1="496" x2="276.0" y2="496" stroke="#c8a45d" stroke-opacity="0.35"/>
+<path d="M220.0 492 L224.0 496 L220.0 500 L216.0 496 Z" fill="#c8a45d"/>
+<text x="220.0" y="538" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">真太阳时校正</text>
+<text x="220.0" y="580" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">晚子时换日</text>
+<text x="220.0" y="622" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">定盘校正</text>
+<text x="220.0" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">单人 · 双人合盘</text>
+<rect x="374" y="300" width="272" height="400" rx="12" fill="url(#cardg)" stroke="rgba(200,164,93,0.16)"/>
+<circle cx="510.0" cy="362" r="27" fill="none" stroke="#c8a45d" stroke-opacity="0.55"/>
+<circle cx="510.0" cy="362" r="33" fill="none" stroke="#c8a45d" stroke-opacity="0.16" stroke-dasharray="2 4"/>
+<text x="510.0" y="371" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="23" fill="#e6cf9a">贰</text>
+<text x="510.0" y="438" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="26" font-weight="600" letter-spacing="3" fill="#ece5d3">对话解读</text>
+<text x="510.0" y="472" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="4" fill="#c8a45d">断语要有据</text>
+<line x1="454.0" y1="496" x2="566.0" y2="496" stroke="#c8a45d" stroke-opacity="0.35"/>
+<path d="M510.0 492 L514.0 496 L510.0 500 L506.0 496 Z" fill="#c8a45d"/>
+<text x="510.0" y="538" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">三层渐进回答</text>
+<text x="510.0" y="580" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">专业判语 + 说人话</text>
+<text x="510.0" y="622" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">盘面因果标注</text>
+<text x="510.0" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">大脑双版对比</text>
+<rect x="664" y="300" width="272" height="400" rx="12" fill="url(#cardg)" stroke="rgba(200,164,93,0.16)"/>
+<circle cx="800.0" cy="362" r="27" fill="none" stroke="#c8a45d" stroke-opacity="0.55"/>
+<circle cx="800.0" cy="362" r="33" fill="none" stroke="#c8a45d" stroke-opacity="0.16" stroke-dasharray="2 4"/>
+<text x="800.0" y="371" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="23" fill="#e6cf9a">叁</text>
+<text x="800.0" y="438" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="26" font-weight="600" letter-spacing="3" fill="#ece5d3">流派推演</text>
+<text x="800.0" y="472" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="4" fill="#c8a45d">一盘多解</text>
+<line x1="744.0" y1="496" x2="856.0" y2="496" stroke="#c8a45d" stroke-opacity="0.35"/>
+<path d="M800.0 492 L804.0 496 L800.0 500 L796.0 496 Z" fill="#c8a45d"/>
+<text x="800.0" y="538" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">飞星 · 三合 · 四化</text>
+<text x="800.0" y="580" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">飞星模拟器 48 边</text>
+<text x="800.0" y="622" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">四化因果链追踪</text>
+<text x="800.0" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">命理师会诊</text>
+<rect x="954" y="300" width="272" height="400" rx="12" fill="url(#cardg)" stroke="rgba(200,164,93,0.16)"/>
+<circle cx="1090.0" cy="362" r="27" fill="none" stroke="#c8a45d" stroke-opacity="0.55"/>
+<circle cx="1090.0" cy="362" r="33" fill="none" stroke="#c8a45d" stroke-opacity="0.16" stroke-dasharray="2 4"/>
+<text x="1090.0" y="371" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="23" fill="#e6cf9a">肆</text>
+<text x="1090.0" y="438" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="26" font-weight="600" letter-spacing="3" fill="#ece5d3">时间推演</text>
+<text x="1090.0" y="472" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="4" fill="#c8a45d">落到具体年月</text>
+<line x1="1034.0" y1="496" x2="1146.0" y2="496" stroke="#c8a45d" stroke-opacity="0.35"/>
+<path d="M1090.0 492 L1094.0 496 L1090.0 500 L1086.0 496 Z" fill="#c8a45d"/>
+<text x="1090.0" y="538" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">大限 → 流时五层</text>
+<text x="1090.0" y="580" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">应期精确到月</text>
+<text x="1090.0" y="622" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">人生 K 线 · 放映厅</text>
+<text x="1090.0" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">运势预警 · 择日</text>
+<rect x="1244" y="300" width="272" height="400" rx="12" fill="url(#cardg)" stroke="rgba(200,164,93,0.16)"/>
+<circle cx="1380.0" cy="362" r="27" fill="none" stroke="#c8a45d" stroke-opacity="0.55"/>
+<circle cx="1380.0" cy="362" r="33" fill="none" stroke="#c8a45d" stroke-opacity="0.16" stroke-dasharray="2 4"/>
+<text x="1380.0" y="371" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="23" fill="#e6cf9a">伍</text>
+<text x="1380.0" y="438" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="26" font-weight="600" letter-spacing="3" fill="#ece5d3">实战与陪伴</text>
+<text x="1380.0" y="472" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" letter-spacing="4" fill="#c8a45d">解读之后怎么办</text>
+<line x1="1324.0" y1="496" x2="1436.0" y2="496" stroke="#c8a45d" stroke-opacity="0.35"/>
+<path d="M1380.0 492 L1384.0 496 L1380.0 500 L1376.0 496 Z" fill="#c8a45d"/>
+<text x="1380.0" y="538" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">事业 · 财运 · 健康图</text>
+<text x="1380.0" y="580" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">家族树 · 贵人雷达</text>
+<text x="1380.0" y="622" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">预测账本 · 年度报告</text>
+<text x="1380.0" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17.5" fill="#98a0b4">师承模式 · 情绪日记</text>
+<text x="800.0" y="810" text-anchor="middle" font-family="'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif" font-size="19" letter-spacing="2" fill="#e6cf9a">28,758 节点紫微星图知识图谱为推理依据 —— 结论可溯源，无依据明说</text>
+<rect x="26" y="26" width="1548" height="828" fill="none" stroke="#c8a45d" stroke-opacity="0.35" stroke-width="1"/><rect x="33" y="33" width="1534" height="814" fill="none" stroke="#c8a45d" stroke-opacity="0.14" stroke-width="0.7"/><path d="M26 19 L33 26 L26 33 L19 26 Z" fill="#c8a45d"/><path d="M1574 19 L1581 26 L1574 33 L1567 26 Z" fill="#c8a45d"/><path d="M26 847 L33 854 L26 861 L19 854 Z" fill="#c8a45d"/><path d="M1574 847 L1581 854 L1574 861 L1567 854 Z" fill="#c8a45d"/>
 </svg>
