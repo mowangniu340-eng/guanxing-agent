@@ -250,14 +250,17 @@ async function classNotesFor(ctx, labels, limit = 6) {
   if (!labels.length) return [];
   const db = dbOf(ctx);
   const ph = sql.join(labels.map((l) => sql`${l}`), sql`, `);
+  // CF/D1: 先限量候选再排序，避免全量课堂笔记排序超 Worker CPU
   const rows = await db.all(sql`
-    SELECT DISTINCT d.label AS label, d.desc AS desc, d.source AS source, d.license AS license
-    FROM graph_edges e
-    JOIN graph_nodes d ON d.id = e.source_id
-    JOIN graph_nodes t ON t.id = e.target_id
-    WHERE d.type = 'class_note' AND d.commercial = 1
-      AND t.label IN (${ph}) AND length(d.desc) BETWEEN 24 AND 420
-    ORDER BY length(d.desc) DESC LIMIT ${limit}`);
+    SELECT label, desc, source, license FROM (
+      SELECT DISTINCT d.label AS label, d.desc AS desc, d.source AS source, d.license AS license
+      FROM graph_edges e
+      JOIN graph_nodes d ON d.id = e.source_id
+      JOIN graph_nodes t ON t.id = e.target_id
+      WHERE d.type = 'class_note' AND d.commercial = 1
+        AND t.label IN (${ph}) AND length(d.desc) BETWEEN 24 AND 420
+      LIMIT 300)
+    ORDER BY length(desc) DESC LIMIT ${limit}`);
   return rows.map((r) => ({ label: r.label, text: r.desc, source: r.source, license: r.license }));
 }
 const distractors = (pool, answer, seed) => {
