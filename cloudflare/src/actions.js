@@ -113,13 +113,13 @@ export async function handleActions(req, env) {
     case 'analyzeYingqi': return tool(analyzeYingqi);
     case 'compareSchools': return json(await compareSchools(ctx, args));
     // 五期
-    case 'flyingStars': return tool(flyingStars);
-    case 'decisionSandbox': return tool(decisionSandbox);
+    case 'flyingStars': args.palace ??= '命宫'; return tool(flyingStars);
+    case 'decisionSandbox': args.windowYears ??= 3; return tool(decisionSandbox);
     case 'chooseDay': return tool(chooseDay);
     case 'fortuneWarnings': return tool(fortuneWarnings);
     // 六期
     case 'jiTrace': return tool(jiTrace);
-    case 'oneMatter': return tool(oneMatter);
+    case 'oneMatter': args.horizonYears ??= 3; return tool(oneMatter);
     case 'verifyDuanyu': return tool(verifyDuanyu);
     case 'relationshipTimeline': {
       const chartA = toChart(args.a), chartB = toChart(args.b);
@@ -157,7 +157,7 @@ export async function handleActions(req, env) {
       return json(await moodDiaryDay(ctx, birthOf(args), args.diaryDate));
     case 'forkSimulator': {
       const chart = toChart(args);
-      return json(await forkSimulator(ctx, birthOf(args), args,
+      return json(await forkSimulator(ctx, birthOf(args), { domainA: 'career', domainB: 'overall', horizonYears: 10, ...args },
         (reasoning, question) => enhanceWithAi(ctx, {
           chart, question, reasoning, history: args.history })));
     }

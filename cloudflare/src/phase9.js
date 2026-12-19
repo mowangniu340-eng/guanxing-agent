@@ -256,8 +256,8 @@ async function classNotesFor(ctx, labels, limit = 6) {
   if (!targets.length) return [];
   const tph = sql.join(targets.map((t) => sql`${t.id}`), sql`, `);
   const edgeRows = await db.all(sql`
-    SELECT source_id AS sid FROM graph_edges WHERE target_id IN (${tph}) LIMIT 400`);
-  const ids = [...new Set(edgeRows.map((r) => r.sid))].slice(0, 90);
+    SELECT source_id AS sid FROM graph_edges WHERE target_id IN (${tph}) LIMIT 80`);
+  const ids = [...new Set(edgeRows.map((r) => r.sid))].slice(0, 40);
   if (!ids.length) return [];
   const iph = sql.join(ids.map((id) => sql`${id}`), sql`, `);
   const rows = await db.all(sql`
