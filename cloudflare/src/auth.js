@@ -1,5 +1,5 @@
 // 用户账号层（CF/D1 版）：与 Space 版 server/src/auth.ts 同口径——
-// PBKDF2-SHA256 120k 轮+随机盐、会话只存 token 哈希、30 天过期、
+// PBKDF2-SHA256 100k 轮（Workers 上限）+随机盐、会话只存 token 哈希、30 天过期、
 // 连续失败 8 次锁定 10 分钟、停用即失效、每用户数据隔离、管理员管用户。
 // 表在现有 D1 中新增（users/sessions/user_data/saved_charts），不重导图谱；
 // 首次调用幂等建表并预置管理员 niu（仅当该用户名不存在时写入，防抢注提升）。
@@ -7,7 +7,7 @@
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const LOCK_MS = 10 * 60 * 1000;
 const MAX_FAILED = 8;
-const PBKDF2_ITERATIONS = 120_000;
+const PBKDF2_ITERATIONS = 100_000; // Workers WebCrypto 上限 100000
 const ADMIN_USERNAME = "niu";
 const ADMIN_INITIAL_PASSWORD = "guanxing2026";
 
