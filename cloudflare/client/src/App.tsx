@@ -1308,15 +1308,27 @@ export function App() {
     setPending(label);
     retryRef.current = () => void runTurn(askText, label, call);
     try {
-      const reasoning = await call(brainOn);
+      // 查图/成文偶发超时或瞬时故障时自动重试一次，不让用户对着报错手动点；
+      // 两次都失败才亮错误，并透传真实原因（不再一律误报「图谱首次加载」）
+      let reasoning: Reasoning;
+      try {
+        reasoning = await call(brainOn);
+      } catch (firstErr) {
+        const msg = firstErr instanceof Error ? firstErr.message : "";
+        if (/游客的一次完整解读已完成/.test(msg)) throw firstErr;
+        await new Promise((r) => setTimeout(r, 800));
+        reasoning = await call(brainOn);
+      }
       const msgId = nextId();
       applyAnswerAnnotations(msgId, reasoning);
       setMessages((prev) => [...prev, { id: msgId, role: "agent", reasoning }]);
       if (soundRef.current) playAnswerSound();
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error && err.message
+        ? `（${err.message.slice(0, 120)}）` : "";
       setMessages((prev) => [...prev, {
         id: nextId(), role: "agent", error: true,
-        text: "这一轮查图失败了（可能是图谱首次加载较慢）。点下方重试，或换个问法。",
+        text: `这一轮没答上来${detail}。点下方重试，或换个问法。`,
       }]);
     } finally { setPending(""); }
   };
@@ -1645,10 +1657,12 @@ export function App() {
           compare: { question: turn.askText, plain, brain },
         }]);
         if (soundRef.current) playAnswerSound();
-      } catch {
+      } catch (err) {
+        const detail = err instanceof Error && err.message
+          ? `（${err.message.slice(0, 120)}）` : "";
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
-          text: "双版对比生成失败了（可能是图谱首次加载较慢）。点下方重试。",
+          text: `双版对比没生成出来${detail}。点下方重试。`,
         }]);
       } finally { setPending(""); }
     })();
