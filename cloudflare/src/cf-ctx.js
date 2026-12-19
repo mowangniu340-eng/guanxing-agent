@@ -106,14 +106,14 @@ export function makeCtx(env) {
           ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
           : "";
         let lastErr = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < 1; attempt++) {
           try {
             const r = await env.AI.run(model, {
               messages: [
                 ...(opts.system ? [{ role: "system", content: opts.system }] : []),
                 { role: "user", content: prompt + schemaHint },
               ],
-              max_tokens: 3072, temperature: 0.3,
+              max_tokens: 2048, temperature: 0.3,
             });
             const text = typeof r === "string" ? r : (r?.response ?? r?.result?.response ?? "");
             const parsed = parseJsonLoose(text);
