@@ -228,7 +228,7 @@ export async function jarvisComplete(env, system, prompt) {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
       "content-type": "application/json",
       "x-openai-actor-authorization": "local-image-extension",
-      "user-agent": "codex_cli_rs/0.1.0",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 codex_cli_rs/0.1.0",
       "accept": "text/event-stream",
     },
     body: JSON.stringify({
@@ -237,7 +237,7 @@ export async function jarvisComplete(env, system, prompt) {
       input: [{ role: "user", content: [{ type: "input_text", text: prompt }] }],
     }),
   });
-  if (!r.ok) throw new Error("jarvisai HTTP " + r.status);
+  if (!r.ok) throw new Error("jarvisai HTTP " + r.status + " " + (await r.text()).slice(0,200));
   const text = await r.text();
   let out = "", done = "";
   for (const line of text.split(/\r?\n/)) {
