@@ -43,4 +43,10 @@ export const api = {
   yingqiMonthly: (args: any) => call("yingqiMonthly", args),
   decadeHandover: (args: any) => call("decadeHandover", args),
   timeLayers: (args: any) => call("timeLayers", args),
+  careerMap: (args: any) => call("careerMap", args),
+  wealthCycle: (args: any) => call("wealthCycle", args),
+  healthMap: (args: any) => call("healthMap", args),
+  familyTree: (args: any) => call("familyTree", args),
+  nobleRadar: (args: any) => call("nobleRadar", args),
+  annualReport: (args: any) => call("annualReport", args),
 };
