@@ -31,6 +31,9 @@ import {
 AnnualReportPanel, ArchivePanel, CareerMapPanel, FamilyTreePanel, HealthMapPanel,
 LedgerPanel, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
 } from "./phase8";
+import {
+ForkPanel, MentorPanel, MoodDiaryPanel, TheaterPanel,
+} from "./phase9";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
@@ -42,7 +45,8 @@ interface Birth { date: string; time: string; gender: "male" | "female"; city?: 
 type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" | "ji"
   | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning"
   | "yingqi" | "dual" | "heming" | "reltime" | "more"
-  | "career" | "wealth" | "healthmap" | "family" | "noble" | "ledger" | "annual" | "archive";
+  | "career" | "wealth" | "healthmap" | "family" | "noble" | "ledger" | "annual" | "archive"
+  | "mentor" | "mood" | "fork" | "theater";
 const TOOL_LABELS: Record<ToolKey, string> = {
   fortune: "时间轴 + 人生K线联动", daily: "每日运势卡", atlas: "格局图鉴",
   chain: "四化因果链", monthly: "应期到月", handover: "大限交接", ji: "化忌溯源",
@@ -53,6 +57,7 @@ const TOOL_LABELS: Record<ToolKey, string> = {
   career: "事业命盘地图", wealth: "财运周期表", healthmap: "健康宫位图",
   family: "家族命盘树", noble: "贵人雷达", ledger: "预测账本",
   annual: "年度报告", archive: "命理档案馆",
+  mentor: "师承模式", mood: "情绪-运势日记", fork: "人生分叉模拟器", theater: "流年放映厅",
 };
 interface Msg {
   id: number; role: "user" | "agent"; text?: string;
@@ -913,6 +918,11 @@ export function App() {
       analyzeHeming(focus, "合盘追问", q);
       return;
     }
+    // 九期专业向子集：师承/日记/分叉/放映厅，输入提到直接打开对应工具卡
+    if (/师承|倪师课堂|学紫微|跟.*学.*紫微|课程|测验小题/.test(q)) { openFeature("mentor"); return; }
+    if (/情绪.*日记|心情日记|运势日记|记录心情|心情.*运势/.test(q)) { openFeature("mood"); return; }
+    if (/人生分叉|分叉模拟|两条路|两个选择.*推演|抉择推演/.test(q)) { openFeature("fork"); return; }
+    if (/流年放映厅|未来10年|未来十年|逐年推演|关键年/.test(q)) { openFeature("theater"); return; }
     // 八期实战与留存：输入提到直接打开对应工具卡
     if (/事业命盘地图|事业地图|适合什么行业|适合.*行业|事业高峰/.test(q)) { openFeature("career"); return; }
     if (/财运周期|进财窗口|破财.*年|财运.*曲线/.test(q)) { openFeature("wealth"); return; }
@@ -1295,6 +1305,13 @@ export function App() {
       case "annual": return <AnnualReportPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "archive": return <ArchivePanel />;
+      case "mentor": return <MentorPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "mood": return <MoodDiaryPanel birth={birth} onAnnotate={annotatePalaces} />;
+      case "fork": return <ForkPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "theater": return <TheaterPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "more": return (
         <div className="mx-auto max-w-xl">
           {partner ? (
@@ -1818,6 +1835,8 @@ export function App() {
                       { label: "应期到月", hint: "应期精确到月，大事逐月流月应象与未来12个月关键窗口，卡片进对话流", run: () => openFeature("monthly") },
                       { label: "大限交接", hint: "大限交接推演，换大限前后三年转折带与新旧大限对照，卡片进对话流", run: () => openFeature("handover") },
                       { label: "化忌溯源", hint: "化忌溯源倒计时，定位当前化忌冲照宫位、持续多久、何时转运，卡片进对话流", run: () => openFeature("ji") },
+                      { label: "人生分叉模拟器", hint: "人生分叉模拟器专业版，重大选择两条路径大限流年逐年推演对比，卡片进对话流", run: () => openFeature("fork") },
+                      { label: "流年放映厅", hint: "流年放映厅专业版，未来10年逐年流年卡片推演与关键年标注，卡片进对话流", run: () => openFeature("theater") },
                     ] },
                     { group: "决策", tools: [
                       { label: "一事一断", hint: "一事一断，输入一件事在对话里看成败倾向、应期窗口与变数", run: () => openFeature("onematter") },
@@ -1836,8 +1855,10 @@ export function App() {
                     { group: "留存", tools: [
                       { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
                       { label: "命理档案馆", hint: "命理档案馆，历次解读本地归档回看，不含出生信息原文", run: () => openFeature("archive") },
+                      { label: "情绪-运势日记", hint: "情绪运势日记，每日记录心情与流日运势对照，月度回顾相关性，本地保存，卡片进对话流", run: () => openFeature("mood") },
                     ] },
                     { group: "研习", tools: [
+                      { label: "师承模式", hint: "师承模式，倪师课堂八集学习路径，命盘实例对照、课堂笔记原文与测验小题，卡片进对话流", run: () => openFeature("mentor") },
                       { label: "格局图鉴", hint: "格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处，卡片进对话流", run: () => openFeature("atlas") },
                       { label: "四化因果链", hint: "四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份，卡片进对话流", run: () => openChain() },
                       { label: "飞星模拟器", hint: "飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络，卡片进对话流", run: () => openFlying() },
@@ -1859,7 +1880,7 @@ export function App() {
                     </div>
                   ))}
                   <p className="text-[11px] text-[var(--dim)]">
-                    也可以直接打字触发，如「一事一断：今年换工作」「事业命盘地图」「贵人雷达」「年度报告」「预测账本」。
+                    也可以直接打字触发，如「一事一断：今年换工作」「师承模式」「情绪日记」「人生分叉」「流年放映厅」「年度报告」。
                   </p>
                 </div>
               )}

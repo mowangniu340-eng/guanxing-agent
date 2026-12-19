@@ -25,7 +25,7 @@ const TONE_PILL: Record<string, string> = {
   "慎": "bg-[var(--vermillion)] text-white",
 };
 
-function ScoreBar({ value, label, danger }: { value: number; label: string; danger?: boolean }) {
+export function ScoreBar({ value, label, danger }: { value: number; label: string; danger?: boolean }) {
   return (
     <span className="flex items-center gap-2" aria-label={`${label} ${value}分`}>
       <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-2)]">
@@ -39,7 +39,7 @@ function ScoreBar({ value, label, danger }: { value: number; label: string; dang
   );
 }
 
-function DualSummary({ reasoning }: { reasoning: Reasoning }) {
+export function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   if (!reasoning.summary) {
     return (
       <div className="rounded-lg border border-[var(--gold)] bg-[var(--surface-2)] px-3.5 py-3">
@@ -91,7 +91,7 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   );
 }
 
-function CitationsFold({ citations }: { citations: Reasoning["citations"] }) {
+export function CitationsFold({ citations }: { citations: Reasoning["citations"] }) {
   if (!citations.length) return null;
   return (
     <details className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
@@ -111,7 +111,7 @@ function CitationsFold({ citations }: { citations: Reasoning["citations"] }) {
   );
 }
 
-function PanelShell({ title, badge, intro, loading, error, onRetry, children }: {
+export function PanelShell({ title, badge, intro, loading, error, onRetry, children }: {
   title: string; badge: string; intro: string;
   loading: boolean; error: string; onRetry: () => void; children: React.ReactNode;
 }) {
@@ -138,7 +138,7 @@ function PanelShell({ title, badge, intro, loading, error, onRetry, children }: 
   );
 }
 
-function usePanel<T>(cache: Map<string, T>, key: string, load: () => Promise<T>, errText: string) {
+export function usePanel<T>(cache: Map<string, T>, key: string, load: () => Promise<T>, errText: string) {
   const [result, setResult] = useState<T | null>(() => cache.get(key) ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -223,7 +223,7 @@ function DecadeCurve({ decades, label, onAnnotate }: {
   );
 }
 
-function PushRow({ pending, onPush, askText, reasoning, extra }: {
+export function PushRow({ pending, onPush, askText, reasoning, extra }: {
   pending: boolean; onPush: (askText: string, reasoning: Reasoning) => void;
   askText: string; reasoning: Reasoning; extra?: React.ReactNode;
 }) {
