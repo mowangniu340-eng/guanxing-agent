@@ -17,7 +17,7 @@ binding = "AI"
 
 [vars]
 # 可换模型，如 "@cf/qwen/qwen2.5-coder-32b-instruct"（以账号可用模型为准）
-AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_MODEL = "@cf/qwen/qwen3.8-27b"
 
 # 紫微星图图谱库（D1）。创建后把 database_id 填回：
 #   npx wrangler d1 create ziwei-xingtu
