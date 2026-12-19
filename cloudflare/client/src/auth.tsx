@@ -8,8 +8,9 @@ function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { r
 import { api, type ApiResponse } from "./api";
 import { getToken, readData } from "./storage";
 import { ThemeSwitcher, themeDef, useTheme } from "./theme";
+import { AvatarPicker, AvatarView, MyAvatar, parseAvatarSpec } from "./avatar";
 
-const FIELDS = { authRegister: { username: { name: "username", maxLength: 20 }, displayName: { name: "displayName", maxLength: 30 }, password: { name: "password", maxLength: 72 } }, authLogin: { username: { name: "username", maxLength: 20 }, password: { name: "password", maxLength: 72 } }, authUpdateProfile: { displayName: { name: "displayName", maxLength: 30 } }, authChangePassword: { currentPassword: { name: "currentPassword", maxLength: 72 }, newPassword: { name: "newPassword", maxLength: 72 } }, authDeleteAccount: { password: { name: "password", maxLength: 72 } }, savedChartsAdd: { label: { name: "label", maxLength: 30 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 export type AuthUser = NonNullable<ApiResponse<typeof api, "authMe">["user"]>;
 type SavedChart = ApiResponse<typeof api, "savedChartsList">["charts"][number];
@@ -17,31 +18,34 @@ type AdminUser = ApiResponse<typeof api, "adminListUsers">["users"][number];
 
 export interface BirthLike {
   date: string; time: string; gender: "male" | "female"; city?: string;
+  /** 排盘人姓名（可选）：只在本机标题展示，不发往服务端（api.ts 调用前剥掉）。 */
+  name?: string;
 }
 
+/** 档案名 → 标题姓名：「张三的命盘」显示为「张三」，其余原样。 */
+const chartNameOf = (label: string) => label.trim().replace(/的命盘$/, "") || undefined;
+
 const inputCls = "mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
-const goldBtn = "w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const fmtDate = (ms: number | null) => ms
   ? new Date(ms).toLocaleDateString("zh-CN", { year: "numeric", month: "numeric", day: "numeric" })
   : "—";
 const DATA_KIND_LABELS: Record<string, string> = {
   ledger: "预测账本", archive: "命理档案", mood: "情绪日记",
-  mentor: "师承进度", brain: "大脑模式偏好", brainVotes: "双版对比投票",
+  mentor: "师承进度", brain: "大脑模式偏好", brainVotes: "双版对比投票", avatar: "头像",
 };
 
 export function UserChip({ user, onClick }: { user: AuthUser | null; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
       aria-label={user ? `账号管理，当前用户${user.displayName}` : "游客模式，点击登录或注册"}
-      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] py-1 pl-1 pr-3 text-sm hover:border-[var(--gold)]">
-      <span aria-hidden="true"
-        className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-[12px] font-black text-[var(--on-accent)]">
-        {user ? user.displayName.slice(0, 1) : "客"}
-      </span>
+      className="flex shrink-0 items-center gap-2 py-1 pl-0.5 pr-1 text-sm">
+      {user
+        ? <MyAvatar name={user.displayName} size={28} />
+        : <AvatarView name="客" spec={null} size={28} />}
       <span className="max-w-24 truncate font-bold">{user ? user.displayName : "游客"}</span>
       {user?.role === "admin" && (
-        <span className="rounded-full bg-[var(--vermillion)] px-1.5 py-px text-[10px] font-bold text-white">管理员</span>
+        <span className="rounded-[4px] border border-[var(--vermillion)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--vermillion)]">管理员</span>
       )}
     </button>
   );
@@ -965,7 +969,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
       </div>
     </div>
   );
-  const lineInputCls = "w-full border-0 bg-transparent px-0.5 py-2 text-base text-[var(--login-ink)] caret-[var(--login-accent)] outline-none placeholder:font-ziwei-serif placeholder:text-[15px] placeholder:tracking-[0.14em] placeholder:text-[var(--login-faint)]";
+  const lineInputCls = "login-line-input w-full appearance-none rounded-none border-0 bg-transparent px-0.5 py-2 text-base text-[var(--login-ink)] shadow-none caret-[var(--login-accent)] outline-none focus:border-0 focus:shadow-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:font-ziwei-serif placeholder:text-[15px] placeholder:tracking-[0.14em] placeholder:text-[var(--login-faint)]";
 
   const pwField = (id: string, label: string, value: string,
     set: (v: string) => void, autoComplete: string,
@@ -1028,8 +1032,8 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
           </header>
 
           <form onSubmit={(e) => void submit(e)} className="relative mt-2">
-            <div className="mt-4 flex justify-center gap-10" role="group" aria-label="入阁或注册">
-              {([["login", "入 阁"], ["register", "注 册"]] as const).map(([t, label]) => (
+            <div className="mt-4 flex justify-center gap-10" role="group" aria-label="登录或注册">
+              {([["login", "登 录"], ["register", "注 册"]] as const).map(([t, label]) => (
                 <button key={t} type="button" aria-pressed={tab === t}
                   onClick={() => { setTab(t); setError(""); }}
                   className={`relative pb-2 font-ziwei-serif text-[17px] transition-colors ${tab === t
@@ -1151,7 +1155,7 @@ export function SavedChartsSection({ onPick }: {
                 setPicking(c.id);
                 void onPick({
                   date: c.date, time: c.time, gender: c.gender,
-                  city: c.city || undefined,
+                  city: c.city || undefined, name: chartNameOf(c.label),
                 }).finally(() => setPicking(""));
               }}
               className="flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-left hover:border-[var(--gold)] disabled:opacity-60">
@@ -1202,10 +1206,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl">
         <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-          <span aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-base font-black text-[var(--on-accent)]">
-            {user.displayName.slice(0, 1)}
-          </span>
+          <MyAvatar name={user.displayName} size={40} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-ziwei-serif text-base font-bold">
               {user.displayName}
@@ -1236,7 +1237,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-safe">
-          {notice && <p role="status" className="mb-3 rounded-lg border border-[#4d8a72] bg-[#4d8a72]/15 px-3 py-2 text-sm">{notice}</p>}
+          {notice && <p role="status" className="mb-3 rounded-lg border border-[var(--ke)] bg-[var(--ke)]/15 px-3 py-2 text-sm">{notice}</p>}
           {error && <p role="alert" className="mb-3 rounded-lg border border-[var(--vermillion)] bg-[var(--vermillion)]/10 px-3 py-2 text-sm">{error}</p>}
           {tab === "account" && (
             <AccountTab user={user} onUserChange={onUserChange}
@@ -1330,7 +1331,9 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
         以上数据都保存在你的账号下，与其他用户隔离；换设备登录同一账号即可继续使用。
       </p>
 
-      <div className="mt-4">
+      <AvatarPicker name={user.displayName} flash={flash} fail={fail} />
+
+      <div className="mt-5 border-t border-[var(--border)] pt-4">
         <label htmlFor="profile-name" className="text-sm font-bold">显示昵称</label>
         <div className="flex gap-2">
           <input id="profile-name" type="text" value={displayName} {...FIELDS.authUpdateProfile.displayName}
@@ -1433,7 +1436,7 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
     try {
       const r = await api.savedChartsAdd({
         token: getToken(),
-        label: label.trim() || `${user.displayName}的命盘`,
+        label: label.trim() || (currentBirth.name ? `${currentBirth.name}的命盘` : `${user.displayName}的命盘`),
         date: currentBirth.date, time: currentBirth.time,
         gender: currentBirth.gender, city: currentBirth.city,
       });
@@ -1462,7 +1465,7 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
           <label htmlFor="chart-label" className="mt-2 block text-[12px] text-[var(--dim)]">档案名称</label>
           <div className="flex gap-2">
             <input id="chart-label" type="text" value={label} {...FIELDS.savedChartsAdd.label}
-              placeholder={`${user.displayName}的命盘`}
+              placeholder={currentBirth.name ? `${currentBirth.name}的命盘` : `${user.displayName}的命盘`}
               onChange={(e) => setLabel(e.target.value)} className={inputCls} />
             <button type="button" disabled={busy === "save"} onClick={() => void saveCurrent()}
               className="mt-1 shrink-0 rounded-lg bg-[var(--gold)] px-4 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
@@ -1497,6 +1500,7 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
               <button type="button" aria-label={`用命盘档案${c.label || "未命名"}排盘`}
                 onClick={() => void onPickSaved({
                   date: c.date, time: c.time, gender: c.gender, city: c.city || undefined,
+                  name: chartNameOf(c.label),
                 })}
                 className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[var(--on-accent)]">
                 排盘
@@ -1592,10 +1596,7 @@ function AdminTab({ me, flash, fail }: {
           {shown.map((u) => (
             <li key={u.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] font-ziwei-serif text-sm font-black text-[var(--gold)]">
-                  {u.displayName.slice(0, 1)}
-                </span>
+                <AvatarView name={u.displayName} spec={parseAvatarSpec(u.avatar)} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-ziwei-serif text-[15px] font-bold">
                     {u.displayName}
@@ -1614,7 +1615,7 @@ function AdminTab({ me, flash, fail }: {
                   {u.role === "admin" ? "管理员" : "普通用户"}
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.status === "active"
-                  ? "bg-[#4d8a72] text-white" : "bg-[var(--surface-2)] text-[var(--vermillion)]"}`}>
+                  ? "bg-[var(--ke)] text-white" : "bg-[var(--surface-2)] text-[var(--vermillion)]"}`}>
                   {u.status === "active" ? "正常" : "已停用"}
                 </span>
               </div>

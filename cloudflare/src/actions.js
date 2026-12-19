@@ -4,9 +4,10 @@
 import { makeCtx } from './cf-ctx.js';
 import { castChart, dailyFortune, fortuneTimeline } from './cast-space.js';
 import {
-  askReasoning, hemingReasoning, palaceReasoning, topicReasoning,
+  askReasoning, hemingReasoning, palaceReasoning, timingFacts, topicReasoning,
 } from './graph-reasoning.js';
 import { enhanceWithAi } from './ai-space.js';
+import { detectTimingQuestion, scanTimingDual } from './timing.js';
 import { analyzeYingqi, calibrateChart, compareSchools } from './phase4.js';
 import { chooseDay, decisionSandbox, flyingStars, fortuneWarnings } from './phase5.js';
 import {
@@ -26,7 +27,7 @@ import {
   adminResetPassword, adminSetRole, adminSetStatus, changePassword,
   deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getUserData,
   listSavedCharts, loginUser, logoutUser, publicUser, registerUser,
-  requireUser, setUserData, updateProfile,
+  isValidAvatarPayload, requireUser, setUserData, updateProfile,
 } from './auth.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -90,6 +91,19 @@ export async function handleActions(req, env) {
     case 'analyzeHeming': {
       const chartA = toChart(args.a), chartB = toChart(args.b);
       const reasoning = await hemingReasoning(ctx, chartA, chartB, args.focus);
+      const timingTopic = args.question ? detectTimingQuestion(args.question) : null;
+      if (timingTopic) {
+        const scan = scanTimingDual(chartA, chartB, timingTopic, new Date().getFullYear(), 10);
+        reasoning.timing = scan;
+        reasoning.title = `${timingTopic.label}时机 · 双人未来10年扫描`;
+        reasoning.facts.push(...timingFacts(scan));
+        reasoning.steps.push(
+          `时机扫描：双方以${timingTopic.palace}三方四正为靶逐年打分取平均排序，` +
+          `优选 ${scan.bestYears.join("、")} 年，谨慎 ${scan.cautiousYears.join("、")} 年`);
+        reasoning.conclusion +=
+          `\n\n未来 10 年逐年扫描：优选窗口 ${scan.bestYears.join("、")} 年，` +
+          `相对谨慎 ${scan.cautiousYears.join("、")} 年。${timingTopic.caution}`;
+      }
       const questions = {
         overview: '帮我们做一次合盘分析：夫妻宫互照、福德宫、四化互入综合看相处倾向',
         love: '看看我们两人的感情契合：夫妻宫与福德宫互参，只谈倾向与经营建议',
@@ -212,6 +226,8 @@ export async function handleActions(req, env) {
     case 'userDataSet': {
       const user = await requireUser(db, args.token);
       if (!user || !USER_DATA_KINDS.includes(args.kind)) return json({ ok: false });
+      if (args.kind === "avatar" && !isValidAvatarPayload(String(args.payload ?? "")))
+        return json({ ok: false });
       await setUserData(db, user.id, args.kind, String(args.payload ?? '').slice(0, 400_000));
       return json({ ok: true });
     }

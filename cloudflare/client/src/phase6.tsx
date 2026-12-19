@@ -3,11 +3,12 @@
 // 视觉与三层回答口径与前五期一致（深色墨底+金色、专业判语+说人话、
 // 依据可展开、盘面因果标注联动）。坏消息带转机，分数为透明规则参考分。
 import { useEffect, useRef, useState } from "react";
+import { cssToken, cssTokenRgba } from "./theme";
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard } from "./conclusion-card";
+import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 
-const FIELDS = { oneMatter: { matter: { name: "matter", maxLength: 80 } }, verifyDuanyu: { claim: { name: "claim", maxLength: 80 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -21,8 +22,8 @@ const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
-  "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
+  "禄": "bg-[var(--lu)] text-[var(--on-lu)]", "权": "bg-[var(--quan)] text-[var(--on-quan)]",
+  "科": "bg-[var(--ke)] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const fmtInputDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -75,29 +76,9 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   }
   return (
     <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
-      {reasoning.sections.length > 0 && (
-        <ul className="mt-2.5 space-y-2">
-          {reasoning.sections.map((s, i) => (
-            <li key={i} className="rounded-lg bg-[var(--bg)] px-3 py-2.5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                {s.heading}
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${s.tone === "吉"
-                  ? "bg-[#4d8a72] text-white" : s.tone === "慎"
-                    ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
-                  {s.tone}
-                </span>
-              </p>
-              <p className="mt-0.5 text-sm leading-5 opacity-85">{s.verdict}</p>
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] font-bold text-[var(--gold)]">展开分析</summary>
-                <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{s.body}</p>
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
+      <KeyPointRows sections={reasoning.sections} />
       {reasoning.cautions.length > 0 && (
-        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+        <p className="mt-1 border-t border-[var(--border)]/70 pt-3 text-[12px] leading-5 text-[var(--dim)]">
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
@@ -155,8 +136,8 @@ export function AgeRecommendations({ birthDate, pending, onAsk }: {
       <button type="button" aria-expanded={open}
         aria-label={`${band.label}推荐解读重点：${band.focus}。${open ? "收起" : "展开"}推荐问题`}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left text-[12px] hover:bg-[var(--bg)]">
-        <span className="shrink-0 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
+        className="flex w-full min-w-0 items-center gap-2.5 px-1 py-1 text-left text-[12px]">
+        <span className="shrink-0 rounded-[5px] border border-[var(--gold)]/50 px-1.5 py-0.5 font-ziwei-serif text-[11px] font-bold text-[var(--gold)]">
           {band.label}
         </span>
         <span className="min-w-0 flex-1 truncate text-[var(--dim)]">
@@ -269,7 +250,7 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
           </div>
 
           {result.relief && (
-            <div className="mt-3 rounded-xl border border-[#4d8a72]/70 bg-[var(--surface-2)] px-3.5 py-3">
+            <div className="mt-3 rounded-xl border border-[var(--ke)]/70 bg-[var(--surface-2)] px-3.5 py-3">
               <p className="text-sm font-bold text-[var(--good)]">
                 转机窗口 · {result.relief.label}（约 {result.relief.monthsAway} 个月后）
               </p>
@@ -292,7 +273,7 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
                 <li key={m.label} className="flex flex-wrap items-baseline gap-x-2 text-[13px] leading-5">
                   <span className="w-24 shrink-0 font-bold tabular-nums">{m.label}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${m.relief
-                    ? "bg-[#4d8a72] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                    ? "bg-[var(--ke)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                     {m.relief ? "舒缓月" : "留意月"}
                   </span>
                   <span className="text-[var(--dim)]">{m.note}</span>
@@ -477,10 +458,10 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
   };
 
   const verdictStyle = result && result.verdict.includes("不支持")
-    ? "border-[#4d8a72]/70 text-[var(--good)]"
+    ? "border-[var(--ke)]/70 text-[var(--good)]"
     : result && (result.verdict.includes("薄弱") || result.verdict.includes("依据不足"))
       ? "border-[var(--gold)]/70 text-[var(--gold)]"
-      : "border-[var(--vermillion)]/70 text-[#f0a49c]";
+      : "border-[var(--vermillion)]/70 text-[var(--bad)]";
 
   return (
     <div>
@@ -532,7 +513,7 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
               <li key={i} className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[13px] leading-5">
                 <span aria-hidden="true"
                   className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${c.kind === "反证"
-                    ? "bg-[#4d8a72]" : c.hit ? "bg-[var(--vermillion)]" : "bg-[var(--surface-2)] !text-[var(--dim)]"}`}>
+                    ? "bg-[var(--ke)]" : c.hit ? "bg-[var(--vermillion)]" : "bg-[var(--surface-2)] !text-[var(--dim)]"}`}>
                   {c.kind === "反证" ? "✓" : c.hit ? "!" : "—"}
                 </span>
                 <span>
@@ -608,7 +589,7 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
         <h3 className="font-ziwei-serif text-base font-bold">关系时间线 · 未来 10 年</h3>
         {result && (
           <>
-            <span className="rounded-full bg-[#4d8a72] px-2 py-0.5 text-[11px] font-bold text-white">
+            <span className="rounded-full bg-[var(--ke)] px-2 py-0.5 text-[11px] font-bold text-white">
               最甜 {result.sweetestYear} 年
             </span>
             <span className="rounded-full bg-[var(--vermillion)] px-2 py-0.5 text-[11px] font-bold text-white">
@@ -648,12 +629,12 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
               {points.map((p) => (
                 <g key={p.year}>
                   <circle cx={p.x} cy={p.y} r={p.year === result.sweetestYear || p.year === result.hardestYear ? 6 : 4}
-                    fill={p.year === result.sweetestYear ? "#57b58a"
-                      : p.year === result.hardestYear ? "#e0685c" : "#c9a86a"}
+                    fill={p.year === result.sweetestYear ? "var(--ke-bright)"
+                      : p.year === result.hardestYear ? "var(--ji)" : "var(--gold)"}
                     stroke="var(--on-accent)" strokeWidth="1.5" />
                   <text x={p.x} y={p.y - 11} textAnchor="middle" fontSize="12" fontWeight="bold"
-                    fill={p.year === result.sweetestYear ? "#57b58a"
-                      : p.year === result.hardestYear ? "#e0685c" : "var(--text)"}>
+                    fill={p.year === result.sweetestYear ? "var(--ke-bright)"
+                      : p.year === result.hardestYear ? "var(--ji)" : "var(--text)"}>
                     {p.score}
                   </text>
                   <text x={p.x} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--dim)">
@@ -673,7 +654,7 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
               return (
                 <article key={y.year}
                   className={`rounded-xl border px-3.5 py-3 ${y.year === result.sweetestYear
-                    ? "border-[#4d8a72]/70 bg-[var(--surface-2)]"
+                    ? "border-[var(--ke)]/70 bg-[var(--surface-2)]"
                     : y.year === result.hardestYear
                       ? "border-[var(--vermillion)]/70 bg-[var(--surface-2)]"
                       : "border-[var(--border)] bg-[var(--bg)]"}`}>
@@ -742,22 +723,25 @@ function drawMorningCard(canvas: HTMLCanvasElement, r: MorningResult) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const INK = "#ece5d3", DIM = "#98a1ba", GOLD = "#c9a86a", GOLD_LT = "#e8c87a";
+  const INK = cssToken("--text", "#f3ecdc"), DIM = cssToken("--dim", "#b8b2a4"),
+    GOLD = cssToken("--gold", "#d6bc8a"), GOLD_LT = cssToken("--gold-bright", "#f2e3bb");
   const SERIF = `"Noto Serif SC","Songti SC","SimSun",serif`;
   const SANS = `"PingFang SC","Microsoft YaHei",sans-serif`;
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "#141c33"); grad.addColorStop(0.55, "#0d111d"); grad.addColorStop(1, "#10182c");
+  grad.addColorStop(0, cssToken("--surface", "#211a12"));
+  grad.addColorStop(0.55, cssToken("--bg", "#14100b"));
+  grad.addColorStop(1, cssToken("--deep", "#191309"));
   ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
   let seed = 23;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let i = 0; i < 130; i++) {
     ctx.beginPath();
     ctx.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.8, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(220,228,255,${0.15 + rnd() * 0.5})`;
+    ctx.fillStyle = cssTokenRgba("--text", 0.15 + rnd() * 0.5, "226,222,210");
     ctx.fill();
   }
   ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.strokeRect(28, 28, W - 56, H - 56);
-  ctx.strokeStyle = "rgba(201,168,106,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(42, 42, W - 84, H - 84);
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.4, "214,188,138"); ctx.lineWidth = 1; ctx.strokeRect(42, 42, W - 84, H - 84);
 
   const wrap = (text: string, cx: number, y: number, maxW: number, lh: number) => {
     let line = "";
@@ -783,7 +767,7 @@ function drawMorningCard(canvas: HTMLCanvasElement, r: MorningResult) {
   // 参考分圆环
   const cx = W / 2, cy = 440, rad = 84;
   ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(201,168,106,0.25)"; ctx.lineWidth = 14; ctx.stroke();
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.25, "214,188,138"); ctx.lineWidth = 14; ctx.stroke();
   ctx.beginPath();
   ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * r.score) / 100);
   ctx.strokeStyle = GOLD; ctx.lineCap = "round"; ctx.stroke();
@@ -806,9 +790,9 @@ function drawMorningCard(canvas: HTMLCanvasElement, r: MorningResult) {
     ctx.fillStyle = INK; ctx.font = `33px ${SANS}`;
     items.forEach((item, i) => wrap(item, x + colW / 2, yPos + 64 + i * 88, colW - 30, 44));
   };
-  drawCol("宜", r.yi.length ? r.yi : ["顺其自然"], 110, "#57b58a");
-  drawCol("慎", r.shen.length ? r.shen : ["无特别忌讳"], 110 + colW, "#e0685c");
-  ctx.strokeStyle = "rgba(201,168,106,0.35)";
+  drawCol("宜", r.yi.length ? r.yi : ["顺其自然"], 110, cssToken("--good", "#57b58a"));
+  drawCol("慎", r.shen.length ? r.shen : ["无特别忌讳"], 110 + colW, cssToken("--ji", "#e0685c"));
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.35, "214,188,138");
   ctx.beginPath();
   ctx.moveTo(W / 2, yPos - 36);
   ctx.lineTo(W / 2, yPos + 64 + 2 * 88);
@@ -880,7 +864,7 @@ export function MorningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
           <div>
             <DualSummary reasoning={result.reasoning} />
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#4d8a72]/60 bg-[var(--bg)] px-3.5 py-3">
+              <div className="rounded-xl border border-[var(--ke)]/60 bg-[var(--bg)] px-3.5 py-3">
                 <p className="font-ziwei-serif text-base font-bold text-[var(--good)]">今日宜</p>
                 <ul className="mt-1.5 space-y-1 text-[13px] leading-5">
                   {(result.yi.length ? result.yi : ["顺其自然"]).map((item, i) => <li key={i}>· {item}</li>)}

@@ -1,13 +1,9 @@
 // 由 Space 版 server/src/phase4.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
-import { z } from "./cf-ctx.js";
 import {
-  castChart,
-  fortuneTimeline,
-  periodFortune,
-  HOUR_NAMES
-} from "./cast-space.js";
-import { getNode } from "./graph-reasoning.js";
-import { chartFacts, stripInlineCites } from "./ai-space.js";
+castChart, fortuneTimeline, periodFortune, HOUR_NAMES} from "./cast-space.js";
+import { getNode} from "./graph-reasoning.js";
+import { chartFacts, stripInlineCites} from "./ai-space.js";
+import { z } from "./cf-ctx.js";
 const palaceOf = (chart, name) => chart.palaces.find((p) => p.name === name);
 const BRANCHES = ["\u5B50", "\u4E11", "\u5BC5", "\u536F", "\u8FB0", "\u5DF3", "\u5348", "\u672A", "\u7533", "\u9149", "\u620C", "\u4EA5"];
 const PALACE_THEME = {
@@ -531,14 +527,14 @@ const schoolsOutputSchema = z.object({
   schools: z.array(z.object({
     name: z.enum(["\u5929\u7EAA\u4F53\u7CFB", "\u98DE\u661F\u6D3E", "\u4E09\u5408\u6D3E"]),
     summary: z.string().min(10).max(110).describe("\u8BE5\u6D41\u6D3E\u4E13\u4E1A\u5224\u8BED\u4E00\u53E5\uFF0C\u4FDD\u7559\u8BE5\u6D3E\u672F\u8BED\uFF08\u5929\u7EAA\u8BB2\u547D\u8EAB\u798F\u5FB7\u683C\u5C40\u3001\u98DE\u661F\u8BB2\u56DB\u5316\u98DE\u5316\u843D\u70B9\u3001\u4E09\u5408\u8BB2\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\u5E99\u65FA\uFF09\uFF0C60\u5B57\u5185"),
-    summaryPlain: z.string().min(10).max(140).describe("\u8BF4\u4EBA\u8BDD\uFF1A\u628A\u5224\u8BED\u7FFB\u8BD1\u6210\u65E5\u5E38\u8BED\u8A001-2\u53E5\uFF0C\u8BB2\u6E05\u610F\u5473\u7740\u4EC0\u4E48\u3001\u8BE5\u600E\u4E48\u505A\uFF0C\u4E0D\u5806\u672F\u8BED"),
+    summaryPlain: z.string().min(10).max(190).describe("\u76F4\u767D\u8BB2\u89E3\uFF1A\u628A\u5224\u8BED\u7528\u65E5\u5E38\u8BED\u8A00\u8BB2\u900F2-3\u53E5\uFF0C\u8BB2\u6E05\u610F\u5473\u7740\u4EC0\u4E48\u3001\u8BE5\u600E\u4E48\u505A\uFF0C\u4E0D\u5806\u672F\u8BED"),
     points: z.array(z.object({
       heading: z.string().min(2).max(16).describe("\u4E13\u4E1A\u8BCD\u77ED\u6807\u9898"),
       verdict: z.string().min(6).max(70).describe("\u4E00\u53E5\u8BDD\u901A\u4FD7\u7ED3\u8BBA"),
       tone: z.enum(["\u5409", "\u5E73", "\u614E"]),
       detail: z.string().min(30).max(260).describe("\u5C55\u5F00\u5206\u67902-3\u77ED\u53E5\uFF0C\u672F\u8BED\u9996\u6B21\u51FA\u73B0\u8DDF\u4EBA\u8BDD\u89E3\u91CA"),
       evidence: z.array(z.string().max(40)).max(4).describe("\u4F9D\u636E\u6807\u7B7E\uFF0C\u53EA\u80FD\u5F15\u7528\u7ED9\u5B9A\u4F9D\u636E\u540D\u6216\u547D\u76D8\u4E8B\u5B9E")
-    })).min(2).max(3)
+    })).min(1).max(5).describe("\u8BE5\u6D3E\u8981\u70B9\uFF0C\u6761\u6570\u6309\u8BE5\u6D3E\u5B9E\u9645\u4FE1\u53F7\u5B9A\u3001\u4E0D\u9884\u8BBE\u4E09\u6761\uFF1A\u805A\u71261-2\u6761\u3001\u4E00\u822C3\u6761\u3001\u4FE1\u53F7\u591A4-5\u6761\uFF0C\u4E0D\u51D1\u6570\u4E0D\u780D\u72EC\u7ACB\u4FE1\u53F7")
   })).length(3).describe("\u6070\u597D\u4E09\u680F\uFF0C\u987A\u5E8F\uFF1A\u5929\u7EAA\u4F53\u7CFB\u3001\u98DE\u661F\u6D3E\u3001\u4E09\u5408\u6D3E"),
   agreements: z.array(z.string().max(90)).min(1).max(4).describe("\u4E09\u6D3E\u4E00\u81F4\u7ED3\u8BBA\uFF0C\u6BCF\u6761\u4E00\u53E5\uFF0C\u70B9\u540D\u5171\u540C\u6307\u5411\u7684\u5BAB\u4F4D/\u661F\u66DC"),
   divergences: z.array(z.object({
@@ -673,7 +669,7 @@ ${chartFacts(chart)}`,
 ${base.facts.map((f) => `- ${f}`).join("\n")}
 \u4F9D\u636E\uFF1A
 ` + (base.citations.map((c) => `- ${c.label}\uFF1A${c.text.slice(0, 220)}\uFF08\u6765\u6E90\uFF1A${c.source}\uFF09`).join("\n") || "- \uFF08\u65E0\uFF09")),
-      "\u8BF7\u7528\u4E09\u79CD\u6D41\u6D3E\u89C6\u89D2\u5206\u522B\u56DE\u7B54\u540C\u4E00\u95EE\u9898\uFF1A\u6BCF\u680F\u4E13\u4E1A\u5224\u8BED+\u8BF4\u4EBA\u8BDD+2~3\u4E2A\u5173\u952E\u70B9\uFF0C\u672F\u8BED\u4E0E\u8BE5\u6D3E\u65B9\u6CD5\u5BF9\u5E94\uFF1B\u5E95\u90E8\u7ED9\u51FA\u4E09\u6D3E\u4E00\u81F4\u7ED3\u8BBA\u4E0E\u5206\u6B67\u70B9\u5BF9\u7167\u3002\u53EA\u7528\u7ED9\u5B9A\u4E8B\u5B9E\u4E0E\u4F9D\u636E\uFF0C\u4E0D\u865A\u6784\u661F\u66DC\u4F4D\u7F6E\u3001\u56DB\u5316\u6216\u683C\u5C40\uFF1B\u5065\u5EB7/\u6295\u8D44/\u5A5A\u5AC1\u53EA\u8C08\u503E\u5411\uFF1B\u6B63\u6587\u4E0D\u5199\u3014\u4F9D\u636En\u3015\u62EC\u53F7\uFF0C\u51FA\u5904\u53EA\u8FDB evidence \u6807\u7B7E\uFF1B\u7B80\u4F53\u4E2D\u6587\u3002"
+      "\u8BF7\u7528\u4E09\u79CD\u6D41\u6D3E\u89C6\u89D2\u5206\u522B\u56DE\u7B54\u540C\u4E00\u95EE\u9898\uFF1A\u6BCF\u680F\u5148\u603B\u7ED3\u8BF4\u7ED3\u8BBA\uFF08\u4E13\u4E1A\u5224\u8BED\uFF09\u3001\u518D\u76F4\u767D\u8BB2\u89E3\u3001\u8981\u70B9\u6761\u6570\u6309\u8BE5\u6D3E\u5B9E\u9645\u4FE1\u53F7\u5B9A\u4E0D\u8981\u9650\u52363\u6761\uFF0C\u672F\u8BED\u4E0E\u8BE5\u6D3E\u65B9\u6CD5\u5BF9\u5E94\uFF1B\u5E95\u90E8\u7ED9\u51FA\u4E09\u6D3E\u4E00\u81F4\u7ED3\u8BBA\u4E0E\u5206\u6B67\u70B9\u5BF9\u7167\u3002\u53EA\u7528\u7ED9\u5B9A\u4E8B\u5B9E\u4E0E\u4F9D\u636E\uFF0C\u4E0D\u865A\u6784\u661F\u66DC\u4F4D\u7F6E\u3001\u56DB\u5316\u6216\u683C\u5C40\uFF1B\u5065\u5EB7/\u6295\u8D44/\u5A5A\u5AC1\u53EA\u8C08\u503E\u5411\uFF1B\u6B63\u6587\u4E0D\u5199\u3014\u4F9D\u636En\u3015\u62EC\u53F7\uFF0C\u51FA\u5904\u53EA\u8FDB evidence \u6807\u7B7E\uFF1B\u7B80\u4F53\u4E2D\u6587\u3002"
     ].join("\n\n");
     try {
       const out = await ctx.inference.complete(prompt, {
@@ -687,7 +683,7 @@ ${base.facts.map((f) => `- ${f}`).join("\n")}
           name: base.name,
           focus: base.focus,
           summary: stripInlineCites(s.summary),
-          summaryPlain: stripInlineCites(s.summaryPlain).replace(/^说人话[:：]\s*/, ""),
+          summaryPlain: stripInlineCites(s.summaryPlain).replace(/^(?:说人话|直白讲解)[:：]\s*/, ""),
           points: s.points.map((p) => ({
             heading: stripInlineCites(p.heading),
             verdict: stripInlineCites(p.verdict),

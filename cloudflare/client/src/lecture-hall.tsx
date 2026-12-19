@@ -5,6 +5,7 @@
 // 金句可收藏进金句集、也可下载成精美金句卡 PNG。
 // 锚点与题目全部由本节原文 + 实例盘事实确定性推导，不编造盘面。
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { cssToken, cssTokenRgba } from "./theme";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 
@@ -23,7 +24,7 @@ const STAR_NAMES = ["紫微", "天机", "太阳", "武曲", "天同", "廉贞", 
   "擎羊", "陀罗", "火星", "铃星", "地空", "地劫"];
 const MUTAGENS = ["化禄", "化权", "化科", "化忌"];
 const MUTAGEN_COLOR: Record<string, string> = {
-  "化禄": "#5dbb8a", "化权": "#b18cff", "化科": "#6aa8ff", "化忌": "#e06a5a",
+  "化禄": "var(--lu)", "化权": "var(--quan)", "化科": "var(--ke-bright)", "化忌": "var(--ji)",
 };
 // 盘面 4×4 位置（地支 → 行列），与 InstanceGrid 同一布局
 const BRANCH_POS: Record<string, [number, number]> = {
@@ -406,33 +407,35 @@ export function downloadQuoteCard(q: { quote: string; heading: string; lessonLab
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const bg = ctx.createLinearGradient(0, 0, W * 0.3, H);
-  bg.addColorStop(0, "#1c2745"); bg.addColorStop(0.55, "#121a30"); bg.addColorStop(1, "#0a0f1f");
+  bg.addColorStop(0, cssToken("--surface-2", "#2d2417"));
+  bg.addColorStop(0.55, cssToken("--deep", "#191309"));
+  bg.addColorStop(1, cssToken("--bg", "#05070d"));
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.88, -80, 40, W * 0.88, -80, 640);
-  glow.addColorStop(0, "rgba(201,168,106,0.28)"); glow.addColorStop(1, "rgba(201,168,106,0)");
+  glow.addColorStop(0, cssTokenRgba("--gold", 0.28, "214,188,138")); glow.addColorStop(1, cssTokenRgba("--gold", 0, "214,188,138"));
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "rgba(201,168,106,0.75)"; ctx.lineWidth = 3;
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.75, "214,188,138"); ctx.lineWidth = 3;
   ctx.strokeRect(44, 44, W - 88, H - 88);
-  ctx.strokeStyle = "rgba(201,168,106,0.28)"; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.28, "214,188,138"); ctx.lineWidth = 1.5;
   ctx.strokeRect(64, 64, W - 128, H - 128);
   const serif = `"Noto Serif SC","Songti SC","SimSun",serif`;
   ctx.textAlign = "center";
-  ctx.fillStyle = "#c9a86a";
+  ctx.fillStyle = cssToken("--gold", "#d6bc8a");
   ctx.font = `700 40px ${serif}`;
   ctx.fillText("观 星 阁 · 师 承 讲 堂", W / 2, 190);
-  ctx.font = `500 34px ${serif}`; ctx.fillStyle = "#98a1ba";
+  ctx.font = `500 34px ${serif}`; ctx.fillStyle = cssToken("--dim", "#b8b2a4");
   ctx.fillText(q.lessonLabel, W / 2, 258);
   // 菱形分隔
   ctx.save(); ctx.translate(W / 2, 318); ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = "#c9a86a"; ctx.fillRect(-9, -9, 18, 18); ctx.restore();
-  ctx.strokeStyle = "rgba(201,168,106,0.5)"; ctx.lineWidth = 1.5;
+  ctx.fillStyle = cssToken("--gold", "#d6bc8a"); ctx.fillRect(-9, -9, 18, 18); ctx.restore();
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.5, "214,188,138"); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(190, 318); ctx.lineTo(W / 2 - 44, 318);
   ctx.moveTo(W / 2 + 44, 318); ctx.lineTo(W - 190, 318); ctx.stroke();
-  ctx.fillStyle = "#ece5d3";
+  ctx.fillStyle = cssToken("--text", "#f3ecdc");
   ctx.font = `900 52px ${serif}`;
   ctx.fillText(q.heading, W / 2, 432);
   // 金句逐字换行
-  ctx.font = `700 58px ${serif}`; ctx.fillStyle = "var(--gold-bright)";
+  ctx.font = `700 58px ${serif}`; ctx.fillStyle = cssToken("--gold-bright", "#f2e3bb");
   const maxW = W - 260; const lines: string[] = []; let line = "";
   for (const ch of q.quote) {
     if (ctx.measureText(line + ch).width > maxW && line) { lines.push(line); line = ch; }
@@ -441,7 +444,7 @@ export function downloadQuoteCard(q: { quote: string; heading: string; lessonLab
   if (line) lines.push(line);
   const startY = 600 + Math.max(0, (4 - lines.length)) * 46;
   lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * 92));
-  ctx.font = `500 30px ${serif}`; ctx.fillStyle = "#98a1ba";
+  ctx.font = `500 30px ${serif}`; ctx.fillStyle = cssToken("--dim", "#b8b2a4");
   ctx.fillText("排盘靠规则 · 断语靠出处 · 解读靠推理", W / 2, H - 170);
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -556,7 +559,7 @@ function HallChartView({ chart, focus, anchors, activeAnchorId, onAnchorFocus,
                 <span className="text-[9px] text-[var(--dim)]">{p.stemBranch}</span>
               </span>
               {tags.length > 0 && !maskNames && (
-                <span className="mt-0.5 text-[9px] font-bold leading-3 text-[#e8cf9a]">
+                <span className="mt-0.5 text-[9px] font-bold leading-3 text-[var(--gold-bright)]">
                   {[...new Set(tags)].join(" · ")}
                 </span>
               )}
@@ -568,7 +571,7 @@ function HallChartView({ chart, focus, anchors, activeAnchorId, onAnchorFocus,
                     {s.name}
                     {s.mutagen && !maskMutagenBadges && (
                       <span className="ml-0.5 rounded-sm px-0.5 text-[9px] font-black text-[var(--on-accent)]"
-                        style={{ background: MUTAGEN_COLOR[`化${s.mutagen}`] ?? "#c9a86a" }}>
+                        style={{ background: MUTAGEN_COLOR[`化${s.mutagen}`] ?? "var(--gold)" }}>
                         {s.mutagen}
                       </span>
                     )}
@@ -944,7 +947,7 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
           className={`mx-px min-h-0 rounded px-1 py-px font-bold underline decoration-dotted underline-offset-4 transition-colors ${
             activeAnchorId === a.id
               ? "bg-[var(--gold)] text-[var(--on-accent)]"
-              : "bg-[var(--gold)]/15 text-[#e8cf9a] hover:bg-[var(--gold)]/35"}`}>
+              : "bg-[var(--gold)]/15 text-[var(--gold-bright)] hover:bg-[var(--gold)]/35"}`}>
           {part}
           <sup aria-hidden className="ml-px text-[9px] font-black">{num}</sup>
         </button>
@@ -964,12 +967,12 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
       <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]"
         role="progressbar" aria-label="讲堂阅读进度"
         aria-valuenow={idx + 1} aria-valuemin={1} aria-valuemax={total}>
-        <div className="h-full rounded-full bg-gradient-to-r from-[#8a6f3e] via-[var(--gold)] to-[#e8cf9a] transition-all duration-500"
+        <div className="h-full rounded-full bg-gradient-to-r from-[var(--gold-deep)] via-[var(--gold)] to-[var(--gold-bright)] transition-all duration-500"
           style={{ width: `${((idx + 1) / total) * 100}%` }} />
       </div>
 
       {/* 语音讲堂：老师逐句讲，字幕同步，讲到概念左盘同步高亮 */}
-      <section aria-label="语音讲堂" className="mt-3 rounded-2xl border border-[var(--gold)]/45 bg-[#0e1526] px-4 py-3.5">
+      <section aria-label="语音讲堂" className="mt-3 rounded-2xl border border-[var(--gold)]/45 bg-[var(--deep)] px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">语音讲堂</span>
           <span className="text-[12px] text-[var(--dim)]">
@@ -1086,7 +1089,7 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
         {/* 左：命盘（桌面 sticky，手机 sticky 紧凑版可收起） */}
         <div ref={chartRef}
           className="sticky top-[104px] z-20 lg:top-28">
-          <div className="rounded-2xl border border-[var(--gold)]/35 bg-[#0e1526]/97 px-3 py-3 shadow-[0_16px_44px_-16px_rgba(0,0,0,0.85)] backdrop-blur">
+          <div className="rounded-2xl border border-[var(--gold)]/35 bg-[var(--deep)]/97 px-3 py-3 shadow-[0_16px_44px_-16px_rgba(0,0,0,0.85)] backdrop-blur">
             <p className="flex items-center gap-2 px-0.5 text-[12px]">
               <span className="font-bold text-[var(--gold)]">讲堂命盘</span>
               <span className="min-w-0 flex-1 truncate text-[var(--dim)]">{instanceName}</span>
@@ -1288,7 +1291,7 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
           {judge && (
             <section aria-label={`第${idx + 1}节你来断互动`}
               className={`mt-3.5 rounded-2xl border px-5 py-4 ${judgeDone
-                ? "border-[#4d8a72]/70 bg-[#4d8a72]/10"
+                ? "border-[var(--ke)]/70 bg-[var(--ke)]/10"
                 : "border-[var(--gold)]/45 bg-[var(--surface)]"}`}>
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">
@@ -1298,7 +1301,7 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
                   {judge.kind === "palace" ? "点盘面作答" : "选一个答案"} · 断对解锁下一节的成就感
                 </span>
                 {judgeDone && (
-                  <span className="ml-auto rounded-full bg-[#4d8a72] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <span className="ml-auto rounded-full bg-[var(--ke)] px-2.5 py-0.5 text-[11px] font-bold text-white">
                     ✓ 已断对
                   </span>
                 )}
@@ -1335,9 +1338,9 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
                         aria-label={`选${opt}${judgeDone && isAnswer ? "，正确答案" : ""}`}
                         className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${
                           (judgeDone || js?.status === "revealed") && isAnswer
-                            ? "border-[#4d8a72] bg-[#4d8a72]/25 text-[#a8dcc4]"
+                            ? "border-[var(--ke)] bg-[var(--ke)]/25 text-[var(--good-text)]"
                             : picked && js?.status === "wrong"
-                              ? "border-[var(--vermillion)] bg-[var(--vermillion)]/15 text-[#f0b3ab]"
+                              ? "border-[var(--vermillion)] bg-[var(--vermillion)]/15 text-[var(--bad)]"
                               : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                         {opt}
                       </button>
@@ -1353,13 +1356,13 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
                 </button>
               )}
               {js?.status === "wrong" && (
-                <p role="status" className="mt-2.5 text-sm leading-6 text-[#f0b3ab]">
+                <p role="status" className="mt-2.5 text-sm leading-6 text-[var(--bad)]">
                   {js.hint}
                 </p>
               )}
               {(judgeDone || js?.status === "revealed") && (
                 <p role="status" className="card-expand mt-2.5 text-sm leading-6 text-[var(--text)]/95">
-                  <b className="text-[#7fbfa5]">{judgeDone ? "断对了。" : "答案揭晓。"}</b>
+                  <b className="text-[var(--ke-bright)]">{judgeDone ? "断对了。" : "答案揭晓。"}</b>
                   {judge.explain}
                 </p>
               )}
@@ -1392,7 +1395,7 @@ export function LectureHall({ lessonId, lessonLabel, sections, chart, instanceNa
                   className={`h-2 rounded-full transition-all duration-300 ${
                     i === idx ? "w-7 bg-[var(--gold)]"
                       : hallDone.includes(`${lessonId}:${i}`)
-                        ? "w-2 bg-[#4d8a72] hover:bg-[#7fbfa5]"
+                        ? "w-2 bg-[var(--ke)] hover:bg-[var(--ke-bright)]"
                         : visited.has(i)
                           ? "w-2 bg-[var(--gold)]/55 hover:bg-[var(--gold)]"
                           : "w-2 bg-[var(--border)] hover:bg-[var(--dim)]"}`} />
@@ -1460,7 +1463,7 @@ function KnowledgeMap({ lessonLabel, sections, chart, currentIdx, hallDone, less
 
   return (
     <section aria-label={`${lessonLabel}一图流知识地图`}
-      className="mt-4 rounded-2xl border border-[var(--gold)]/40 bg-[#0c1222] px-4 py-4">
+      className="mt-4 rounded-2xl border border-[var(--gold)]/40 bg-[var(--deep)] px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">一图流知识地图</span>
         <span className="text-[12px] text-[var(--dim)]">
@@ -1522,7 +1525,7 @@ function KnowledgeMap({ lessonLabel, sections, chart, currentIdx, hallDone, less
                   return (
                     <g key={sec.heading}>
                       <line x1={C} y1={C} x2={p.x} y2={p.y}
-                        stroke={isSel || isCur ? "var(--gold)" : "rgba(201,168,106,0.35)"}
+                        stroke={isSel || isCur ? "var(--gold)" : "color-mix(in srgb, var(--gold) 35%, transparent)"}
                         strokeWidth={isSel || isCur ? 2.2 : 1.2} aria-hidden />
                       {(secAnchors[i] ?? []).map((a, j, arr) => {
                         const spread = (j - (arr.length - 1) / 2) * 0.34;
@@ -1544,7 +1547,7 @@ function KnowledgeMap({ lessonLabel, sections, chart, currentIdx, hallDone, less
                                 stroke="var(--gold)" strokeWidth={aSel ? 2.4 : 1.4} />
                               <text x={ax} y={ay + 26} textAnchor="middle" fontSize="13" fontWeight="700"
                                 fill={aSel ? "var(--gold-bright)" : "var(--text)"}
-                                stroke="#0a0f1f" strokeWidth="3" paintOrder="stroke">
+                                stroke="var(--bg)" strokeWidth="3" paintOrder="stroke">
                                 {a.label.slice(0, 8)}
                               </text>
                             </g>
@@ -1557,15 +1560,15 @@ function KnowledgeMap({ lessonLabel, sections, chart, currentIdx, hallDone, less
                         onClick={() => { if (!drag.current?.moved) setSel({ sec: i, anchorId: null }); }}
                         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel({ sec: i, anchorId: null }); } }}>
                         <circle cx={p.x} cy={p.y} r={isSel ? 27 : 23}
-                          fill={done ? "#2c5a47" : isCur ? "#c9a86a" : "#24304f"}
-                          stroke={isSel ? "var(--gold-bright)" : "#c9a86a"} strokeWidth={isSel ? 3 : 1.8} />
+                          fill={done ? "var(--ke)" : isCur ? "var(--gold)" : "var(--surface-2)"}
+                          stroke={isSel ? "var(--gold-bright)" : "var(--gold)"} strokeWidth={isSel ? 3 : 1.8} />
                         <text x={p.x} y={p.y + 6} textAnchor="middle" fontSize="17" fontWeight="900"
                           fill={isCur && !done ? "var(--on-accent)" : "var(--gold-bright)"} aria-hidden>
                           {done ? "✓" : i + 1}
                         </text>
                         <text x={p.x} y={p.y + 44} textAnchor="middle" fontSize="14.5" fontWeight="700"
                           fill={isSel || isCur ? "var(--gold-bright)" : "var(--text)"}
-                          stroke="#0a0f1f" strokeWidth="3.5" paintOrder="stroke">
+                          stroke="var(--bg)" strokeWidth="3.5" paintOrder="stroke">
                           {shortHead(sec.heading)}
                         </text>
                       </g>
@@ -1577,7 +1580,7 @@ function KnowledgeMap({ lessonLabel, sections, chart, currentIdx, hallDone, less
                 <text x={C} y={C - 4} textAnchor="middle" fontSize="16" fontWeight="900" fill="var(--on-accent)">
                   {lessonLabel.split("·")[0]?.trim() ?? lessonLabel}
                 </text>
-                <text x={C} y={C + 18} textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#3a2f18">
+                <text x={C} y={C + 18} textAnchor="middle" fontSize="13.5" fontWeight="700" fill="var(--on-accent)">
                   {(lessonLabel.split("·")[1] ?? "").trim().slice(0, 8)}
                 </text>
               </g>

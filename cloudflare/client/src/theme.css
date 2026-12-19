@@ -1,6 +1,4 @@
-/* 不用 Google Fonts @import：国内被墙会阻塞样式表致空白；衬线走系统字体栈。 */
 @import "tailwindcss";
-@utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
 @theme {
   --text-xs: 12px;
@@ -21,26 +19,48 @@
 }
 
 /* 全站配色主题（theme.tsx 切换 <html data-theme>，选择存 localStorage）：
-   ink 墨蓝香槟金（默认专业）/ cinnabar 玄黑朱砂（东方神秘）/
+   ink 墨金香槟（默认专业，暖调墨金）/ cinnabar 玄黑朱砂（东方神秘）/
    qingming 青冥月白（清冷仙气）/ rice 暖玉米白（日间浅色）。
-   所有界面颜色走这里的令牌，登录页专属色用 --login-* 一组。 */
+   内部界面与登录页同一套色板：--bg/--surface 取登录夜空与登录卡
+   填充色，--text/--dim 取 --login-ink/--login-dim，--gold 取
+   --login-accent，--gold-bright 取 --login-bright；四化与状态色
+   （--lu/--quan/--ke/--ji 与 good/warn/bad 状态色）也按主题
+   在此定义，组件里不再写死十六进制色。 */
 :root, :root[data-theme="ink"] {
   color-scheme: dark;
-  --bg: #0d111d;
-  --surface: #161d30;
-  --surface-2: #1e2742;
-  --text: #ece5d3;
-  --dim: #98a1ba;
-  --border: #2e3a5c;
-  --accent: #c9a86a;
-  --on-accent: #131a2c;
-  --gold: #c9a86a;
-  --gold-bright: #e8c87a;
-  --vermillion: #d4655a;
-  --good: #57b58a;
-  --bad: #f0a49c;
-  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 55%), linear-gradient(158deg, #1c2745, #0c1222);
-  --map-bg: radial-gradient(90% 90% at 50% 45%, #16203c 0%, #0a0f1f 70%);
+  /* 病根修正（2026-12-19 用户反馈全金无对比）：底/面板/边框/次级字
+     全部退回中性灰黑，暖白字为主；香槟金提高饱和只作强调色
+     （高亮宫/连线/选中/关键标签），普通组件一律中性，高亮才跳得出来。
+     四化改四色分明（禄绿/权紫/科蓝/忌红），不再与金色混成一团。
+     登录页令牌保持已定稿不动。 */
+  --bg: #0b0c0e;
+  --surface: #16171a;
+  --surface-2: #1f2126;
+  --deep: #070809;
+  --text: #f4f0e6;
+  --dim: #a49e93;
+  --border: rgba(244,240,230,0.14);
+  --accent: #e3bc6b;
+  --on-accent: #221806;
+  --gold: #e3bc6b;
+  --gold-bright: #f6dd9f;
+  --gold-deep: #a87f3d;
+  --vermillion: #e05a4c;
+  --good: #57c785;
+  --bad: #f08a7c;
+  --lu: #57c785;
+  --quan: #b18cff;
+  --ke: #4a90d9;
+  --ke-bright: #8fc7f2;
+  --ji: #ef6355;
+  --good-bg: #1a2a20;
+  --good-text: #9fe0b4;
+  --mid-bg: #232428;
+  --warn-bg: #2e2517;
+  --warn-text: #f0c49c;
+  --bad-bg: #2f1d1a;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 8%, transparent), transparent 55%), linear-gradient(165deg, #1d1f24, #121316);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #1a1c20 0%, #0b0c0e 70%);
   --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #0b0e16 0%, #05070d 48%, #010204 100%);
   --login-scrim: #05070d;
   --login-vignette: radial-gradient(ellipse 88% 78% at 50% 46%, transparent 52%, rgba(0,0,0,0.64) 100%);
@@ -59,7 +79,13 @@
   --login-card-border: linear-gradient(165deg, rgba(242,227,187,0.55) 0%, rgba(214,188,138,0.14) 28%, rgba(214,188,138,0.10) 62%, rgba(154,125,79,0.42) 100%);
   --login-card-shadow: 0 56px 120px -34px rgba(0,0,0,0.94), 0 26px 64px -26px rgba(0,0,0,0.82), 0 0 84px -22px rgba(214,188,138,0.20), inset 0 1px 0 rgba(255,246,220,0.13), inset 0 0 0 1px rgba(255,255,255,0.025), inset 0 34px 64px -34px rgba(214,188,138,0.09), inset 0 -46px 76px -44px rgba(0,0,0,0.72);
   --login-glow: radial-gradient(circle, rgba(214,188,138,0.16) 0%, rgba(90,84,70,0.08) 48%, transparent 72%);
-  --radius: 10px;
+  /* 盘面连线与四化徽章字色：深色主题沿用亮金线+底色光晕；
+     暖米在下方覆写为半透明古铜线+白光晕（深棕粗虚线压浅底太凶） */
+  --chart-line: var(--gold-bright);
+  --chart-halo: var(--bg);
+  --on-lu: #0c2416;
+  --on-quan: #1d1033;
+  --radius: 16px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-2);
   --space-muted: var(--dim);
@@ -67,24 +93,37 @@
   --space-accent: var(--accent);
 }
 
-/* 玄黑朱砂：近黑暖底 + 朱砂主色 + 米白字，东方神秘 */
+/* 玄黑朱砂：中性近黑底 + 朱砂只作强调 + 米白字，东方神秘 */
 :root[data-theme="cinnabar"] {
   color-scheme: dark;
-  --bg: #0c0a09;
-  --surface: #171310;
-  --surface-2: #221b16;
-  --text: #f0e6da;
-  --dim: #a89a8c;
-  --border: #3a2d24;
-  --accent: #d05a41;
-  --on-accent: #fff4e8;
-  --gold: #d05a41;
-  --gold-bright: #e8a37c;
+  --bg: #0c0b0b;
+  --surface: #171515;
+  --surface-2: #201c1c;
+  --deep: #080707;
+  --text: #f5efe6;
+  --dim: #a89f96;
+  --border: rgba(245,239,230,0.14);
+  --accent: #e0685c;
+  --on-accent: #2a0f0a;
+  --gold: #e0685c;
+  --gold-bright: #f6b3a3;
+  --gold-deep: #a03a28;
   --vermillion: #e0685c;
-  --good: #6fae8b;
+  --good: #57c785;
   --bad: #f0a49c;
-  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 55%), linear-gradient(158deg, #2a1c16, #120c0a);
-  --map-bg: radial-gradient(90% 90% at 50% 45%, #241612 0%, #0d0806 70%);
+  --lu: #57c785;
+  --quan: #b18cff;
+  --ke: #4a90d9;
+  --ke-bright: #8fc7f2;
+  --ji: #ef6355;
+  --good-bg: #1a2a20;
+  --good-text: #9fe0b4;
+  --mid-bg: #232121;
+  --warn-bg: #2e2517;
+  --warn-text: #f0b48c;
+  --bad-bg: #331d18;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 55%), linear-gradient(158deg, #1f1b1b, #121010);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #1b1818 0%, #0c0b0b 70%);
   --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #17100d 0%, #0a0706 48%, #030202 100%);
   --login-scrim: #0a0706;
   --login-accent: #d98a6d;
@@ -104,24 +143,37 @@
   --login-glow: radial-gradient(circle, rgba(217,138,109,0.16) 0%, rgba(90,60,48,0.08) 48%, transparent 72%);
 }
 
-/* 青冥月白：深青底 + 月白主色 + 淡青字，清冷仙气 */
+/* 青冥月白：中性深灰底 + 月白青只作强调，清冷仙气 */
 :root[data-theme="qingming"] {
   color-scheme: dark;
-  --bg: #0b171c;
-  --surface: #12242b;
-  --surface-2: #1a3038;
-  --text: #e6f0ee;
-  --dim: #93acae;
-  --border: #27444c;
-  --accent: #bcd8ce;
+  --bg: #0a0d0e;
+  --surface: #15191b;
+  --surface-2: #1e2426;
+  --deep: #060809;
+  --text: #eef4f1;
+  --dim: #9fb0aa;
+  --border: rgba(238,244,241,0.14);
+  --accent: #9fd8c9;
   --on-accent: #0d2229;
-  --gold: #bcd8ce;
-  --gold-bright: #e8f4ef;
-  --vermillion: #d97a6c;
-  --good: #6fc7a5;
+  --gold: #9fd8c9;
+  --gold-bright: #e8f6f0;
+  --gold-deep: #5f968a;
+  --vermillion: #e07a6a;
+  --good: #57c785;
   --bad: #f0b3ab;
-  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 55%), linear-gradient(158deg, #17333d, #0a181e);
-  --map-bg: radial-gradient(90% 90% at 50% 45%, #14303a 0%, #071318 70%);
+  --lu: #57c785;
+  --quan: #b18cff;
+  --ke: #4a90d9;
+  --ke-bright: #8fc7f2;
+  --ji: #ef6355;
+  --good-bg: #1a2a20;
+  --good-text: #9fe0b4;
+  --mid-bg: #212628;
+  --warn-bg: #2e2517;
+  --warn-text: #f0c49c;
+  --bad-bg: #2f1d1a;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 55%), linear-gradient(158deg, #1c2224, #101415);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #181e20 0%, #0a0d0e 70%);
   --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #0e2027 0%, #060f13 48%, #020608 100%);
   --login-scrim: #060f13;
   --login-accent: #a8cbc2;
@@ -141,24 +193,44 @@
   --login-glow: radial-gradient(circle, rgba(168,203,194,0.16) 0%, rgba(70,96,96,0.08) 48%, transparent 72%);
 }
 
-/* 暖玉米白：浅色日间主题，米白底 + 深金主色 + 暖棕字，柔和护眼 */
+/* 暖玉米白：中性暖灰纸面 + 深金只作强调 + 近黑字，柔和护眼。
+   病根修正（2026-12-19 用户反馈命盘怪）：此前底/次级面/盘心
+   全是同档米黄糊成一片，现拉开明度阶梯——纸面退灰、宫位纯白、
+   次级面与边框加深、次级字加深，高亮宫另给琥珀底（见文末）。 */
 :root[data-theme="rice"] {
   color-scheme: light;
-  --bg: #f7f1e5;
-  --surface: #fffaf0;
-  --surface-2: #f1e6d2;
-  --text: #3d3226;
-  --dim: #7a6c58;
-  --border: #e0d2b8;
-  --accent: #9a6b2f;
+  --bg: #efede6;
+  --surface: #ffffff;
+  --surface-2: #e6e2d6;
+  --deep: #ded9cb;
+  --text: #22201b;
+  --dim: #5c574d;
+  --border: rgba(34,32,27,0.22);
+  --accent: #8f6214;
   --on-accent: #fffaf0;
-  --gold: #9a6b2f;
+  --gold: #8f6214;
+  --chart-line: rgba(150,106,30,0.62);
+  --chart-halo: rgba(255,255,255,0.92);
+  --on-lu: #f2fbf4;
+  --on-quan: #f4f0ff;
   --gold-bright: #7c5518;
+  --gold-deep: #bd9257;
   --vermillion: #b84a3c;
-  --good: #2e7d5b;
+  --good: #1e7d4f;
   --bad: #b03a2e;
-  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 55%), linear-gradient(158deg, #fff6e6, #f3e7cf);
-  --map-bg: radial-gradient(90% 90% at 50% 45%, #fdf6e7 0%, #f1e3c8 70%);
+  --lu: #1e7d4f;
+  --quan: #6d4fc2;
+  --ke: #2563a8;
+  --ke-bright: #2563a8;
+  --ji: #c23b2e;
+  --good-bg: #d8e8d2;
+  --good-text: #2e6b4a;
+  --mid-bg: #e3ded0;
+  --warn-bg: #f2d9b8;
+  --warn-text: #96601f;
+  --bad-bg: #f0d0c4;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 55%), linear-gradient(158deg, #ffffff, #f3f0e6);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #fbfaf6 0%, #ece8db 70%);
   --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #fffaf0 0%, #f7ecd9 48%, #efe0c6 100%);
   --login-scrim: #f7f1e5;
   --login-vignette: radial-gradient(ellipse 88% 78% at 50% 46%, transparent 52%, rgba(122,92,52,0.20) 100%);
@@ -231,13 +303,52 @@ body, body * {
   transition-duration: 0.01ms !important;
 }
 
-/* 排盘入场：星曜逐颗淡入微落 */
+/* 排盘入场：星曜飞入落宫（自上方带金光坠入，落点微弹） */
 @keyframes star-drop {
-  0% { opacity: 0; transform: translateY(-7px) scale(1.25); filter: blur(1px); }
-  60% { opacity: 1; filter: blur(0); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0; transform: translateY(-18px) scale(1.65); filter: blur(2px);
+    text-shadow: 0 0 14px color-mix(in srgb, var(--gold) 90%, transparent); }
+  55% { opacity: 1; filter: blur(0);
+    text-shadow: 0 0 10px color-mix(in srgb, var(--gold) 65%, transparent); }
+  78% { transform: translateY(1.5px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); text-shadow: none; }
 }
-.star-drop { display: inline-block; animation: star-drop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.star-drop { display: inline-block; animation: star-drop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+
+/* ---------- ③ 排盘仪式：星尘汇聚 → 命盘凝聚 → 星曜落宫 → 四化光束 ----------
+   全程约 3.4s（App.tsx entering 计时），可点「跳过动画」；
+   星尘粒子由 ChartGrid 渲染，--dx/--dy 为粒子起始偏移（相对盘心）。 */
+@keyframes ritual-converge {
+  0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.6); }
+  18% { opacity: 1; }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate(0, 0) scale(1.5); }
+}
+.ritual-particle {
+  position: absolute; left: 50%; top: 50%; border-radius: 9999px;
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--gold) 75%, transparent);
+  animation: ritual-converge 0.95s cubic-bezier(0.55, 0, 0.85, 0.4) both;
+}
+/* 命盘凝聚：整盘自虚化微缩中凝实（作用于宫位网格，不与 3D 倾斜变换冲突） */
+@keyframes chart-condense {
+  0% { opacity: 0.25; transform: scale(0.93); filter: blur(7px) brightness(1.5); }
+  55% { opacity: 1; filter: blur(1.5px) brightness(1.18); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0) brightness(1); }
+}
+.chart-condense { animation: chart-condense 1.15s cubic-bezier(0.16, 0.9, 0.24, 1) 0.18s both; }
+/* 盘心光晕爆发：星尘汇聚落点一圈金环扩散 */
+@keyframes ritual-core-burst {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.12); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+.ritual-core-burst {
+  position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1;
+  border-radius: 9999px; pointer-events: none;
+  border: 2px solid color-mix(in srgb, var(--gold) 80%, transparent);
+  box-shadow: 0 0 34px 4px color-mix(in srgb, var(--gold) 45%, transparent),
+    inset 0 0 34px 4px color-mix(in srgb, var(--gold) 30%, transparent);
+  animation: ritual-core-burst 1.1s cubic-bezier(0.16, 0.9, 0.3, 1) 0.72s both;
+}
 
 /* 排盘入场：宫位格依次浮现 */
 @keyframes cell-in {
@@ -260,10 +371,27 @@ body, body * {
 @keyframes flow-dash { to { stroke-dashoffset: -24; } }
 .flow-line { animation: flow-dash 0.9s linear infinite; }
 
+/* ---------- ④ 因果光流：箭头生长描绘 + 能量帧 ----------
+   causal-draw 配合 pathLength=100：箭头自源宫向目标宫生长，
+   描绘完保持实线（both）；粒子流与落点能量环在 App.tsx 用 SMIL。 */
+@keyframes causal-draw {
+  from { stroke-dashoffset: 100; opacity: 0.25; }
+  to { stroke-dashoffset: 0; opacity: 0.95; }
+}
+.causal-draw {
+  stroke-dasharray: 100;
+  animation: causal-draw 0.85s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* 被标注宫位的能量帧：金色虚线框沿宫边流动 */
+.causal-frame {
+  stroke-dasharray: 7 5;
+  animation: flow-dash 1.1s linear infinite;
+}
+
 /* 三方四正光网呼吸 */
 @keyframes trine-breathe {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.85; }
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
 }
 .trine-net { animation: trine-breathe 2.6s ease-in-out infinite; }
 
@@ -300,7 +428,10 @@ body, body * {
 
 @media (prefers-reduced-motion: reduce) {
   .star-drop, .cell-in, .sihua-ripple, .flow-line, .trine-net,
-  .flip-in, .palace-flip, .badge-active, .fly-line, .soul-star { animation: none; }
+  .flip-in, .palace-flip, .badge-active, .fly-line, .soul-star,
+  .ritual-particle, .chart-condense, .ritual-core-burst,
+  .causal-draw, .causal-frame { animation: none; }
+  .causal-draw { stroke-dasharray: none; }
 }
 
 /* ---------- 二期理解力包 ---------- */
@@ -315,7 +446,7 @@ input[type="range"].year-slider {
 input[type="range"].year-slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: linear-gradient(to right, color-mix(in srgb, var(--gold) 25%, transparent), color-mix(in srgb, var(--gold) 65%, transparent), color-mix(in srgb, var(--gold) 25%, transparent));
+  background: linear-gradient(to right, color-mix(in srgb, var(--text) 14%, transparent), color-mix(in srgb, var(--text) 30%, transparent), color-mix(in srgb, var(--text) 14%, transparent));
 }
 input[type="range"].year-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -330,7 +461,7 @@ input[type="range"].year-slider::-webkit-slider-thumb {
 input[type="range"].year-slider::-moz-range-track {
   height: 6px;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--gold) 45%, transparent);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 input[type="range"].year-slider::-moz-range-thumb {
   width: 20px; height: 20px;
@@ -443,6 +574,33 @@ input[type="range"].year-slider::-moz-range-thumb {
   box-shadow: var(--login-btn-shadow);
 }
 
+/* 登录下划线输入框：聚焦时绝不出现方框边框/outline/阴影，
+   只留容器底部的金线（group-focus-within 生长线）。
+   !important 压过浏览器默认聚焦框与自动填充底色。 */
+.login-line-input,
+.login-line-input:focus,
+.login-line-input:focus-visible,
+.login-line-input:active {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.login-line-input:-webkit-autofill,
+.login-line-input:-webkit-autofill:hover,
+.login-line-input:-webkit-autofill:focus,
+.login-line-input:-webkit-autofill:active {
+  border: 0 !important;
+  outline: none !important;
+  -webkit-text-fill-color: var(--login-ink);
+  caret-color: var(--login-accent);
+  /* 延迟自动填充底色生效，保持透明融入登录卡 */
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 /* 星轨仪定位：桌面端盘心在右侧约 84% 处、整盘近一屏高，左缘渐隐
    融入夜空、卡片居中压在其左缘之上；手机端盘心右上探出、压暗
    作背景，不与卡片抢主体。 */
@@ -461,3 +619,443 @@ input[type="range"].year-slider::-moz-range-thumb {
     mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.35) 24%, black 50%);
   }
 }
+
+/* ---------- 中性底 + 金作强调（仅 ink 主题，登录页不受影响） ----------
+   病根：此前底/面板/边框/次级字/星云全是金棕色，金色无处不在
+   等于没有强调，高亮宫与普通宫分不出来。现全部退回中性灰黑，
+   金只出现在选中/高亮/连线/主按钮/关键标签，一眼跳出。
+   选择器按 Tailwind 类名子串匹配，排除 hover: 与 /透明度变体。 */
+:root[data-theme="ink"] [class*="min-h-screen"][class*="bg-[var(--bg)]"] {
+  background: linear-gradient(180deg, #101114 0%, #0b0c0e 42%, #08090b 100%);
+}
+/* 面板/卡片：中性灰阶两档 + 顶部内高光 + 落地柔影，与底拉开明度 */
+:root[data-theme="ink"] [class*="bg-[var(--surface)]"]:not([class*="hover:bg-[var(--surface)]"]):not([class*="ring-"]):not([class*="shadow-"]) {
+  background: #16171a;
+  box-shadow: inset 0 1px 0 rgba(244,240,230,0.05), 0 18px 40px -28px rgba(0,0,0,0.8);
+}
+:root[data-theme="ink"] [class*="bg-[var(--surface-2)]"]:not([class*="hover:bg-[var(--surface-2)]"]):not([class*="ring-"]):not([class*="shadow-"]) {
+  background: #1f2126;
+  box-shadow: inset 0 1px 0 rgba(244,240,230,0.07), 0 14px 32px -24px rgba(0,0,0,0.75);
+}
+/* 实心金按钮/选中丸/主 CTA：这是金色该出现的地方，饱和香槟渐变 */
+:root[data-theme="ink"] button[class*="bg-[var(--gold)]"]:not([class*="hover:bg-[var(--gold)]"]):not([class*="after:bg-"]):not([class*="before:bg-"]):not([class*="bg-[var(--gold)]/"]),
+:root[data-theme="ink"] a[class*="bg-[var(--gold)]"]:not([class*="hover:bg-[var(--gold)]"]):not([class*="bg-[var(--gold)]/"]),
+:root[data-theme="ink"] div[class*="rounded-2xl"][class*="bg-[var(--gold)]"]:not([class*="bg-[var(--gold)]/"]) {
+  background: linear-gradient(165deg, #f0d48e 0%, #e3bc6b 48%, #c39a48 100%);
+  color: #241806;
+  border: 1px solid rgba(246,221,159,0.65);
+  box-shadow: inset 0 1px 0 rgba(255,248,225,0.45), inset 0 -1px 0 rgba(40,30,14,0.5), 0 12px 28px -14px rgba(227,188,107,0.5);
+  transition-property: filter, background-color, border-color, color;
+}
+:root[data-theme="ink"] button[class*="bg-[var(--gold)]"]:not([class*="hover:bg-[var(--gold)]"]):not([class*="after:bg-"]):not([class*="bg-[var(--gold)]/"]):hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+/* 描边按钮 hover：同款金渐变（交互瞬间才上金） */
+:root[data-theme="ink"] button[class*="hover:bg-[var(--gold)]"]:hover:not(:disabled) {
+  background: linear-gradient(165deg, #f0d48e 0%, #e3bc6b 48%, #c39a48 100%);
+  color: #241806;
+  border-color: rgba(246,221,159,0.7);
+}
+/* 输入框/下拉：沉入面板的中性深灰 + 内阴影 */
+:root[data-theme="ink"] input[class*="bg-[var(--bg)]"],
+:root[data-theme="ink"] select[class*="bg-[var(--bg)]"],
+:root[data-theme="ink"] textarea[class*="bg-[var(--bg)]"] {
+  background: #0e0f12;
+  box-shadow: inset 0 1px 6px rgba(0,0,0,0.45);
+}
+
+/* 逐组件补齐（ink）：描边丸/标签底、深面板、滚动条、选中文字、占位字，全部中性 */
+:root[data-theme="ink"] [class*="bg-[var(--deep)]"]:not([class*="hover:bg-[var(--deep)]"]) {
+  background: #08090b;
+}
+:root[data-theme="ink"] button[class*="border-[var(--border)]"]:not([class*="bg-[var(--gold)]"]),
+:root[data-theme="ink"] a[class*="border-[var(--border)]"]:not([class*="bg-[var(--gold)]"]) {
+  background: rgba(31,33,38,0.5);
+}
+:root[data-theme="ink"] ::placeholder { color: #7d786e; }
+:root[data-theme="ink"] ::selection { background: rgba(227,188,107,0.4); color: #fff8ea; }
+:root[data-theme="ink"] .chart-scroll { scrollbar-color: rgba(244,240,230,0.22) transparent; }
+:root[data-theme="ink"] .chart-scroll::-webkit-scrollbar-thumb { background: rgba(244,240,230,0.22); }
+
+/* ---------- 内部①纵深星空 + ②命盘3D立体 ----------
+   星空四层视差由 depth-sky.tsx Canvas 绘制；此处只做主题切换淡入与
+   边缘暗角（把视线收向内容，浅色主题自动变暖晕）。命盘3D：透视舞台
+   随指针微倾（CSS 变量由 ChartGrid 写入），宫位浮起阴影、悬停抬升、
+   高亮/选中宫位凸起发光，盘下投影椭圆营造悬浮感。 */
+@keyframes depth-sky-in { from { opacity: 0; } to { opacity: 1; } }
+.depth-sky-in { animation: depth-sky-in 0.9s ease-out both; }
+.depth-vignette {
+  background: radial-gradient(ellipse 92% 84% at 50% 42%, transparent 54%,
+    color-mix(in srgb, var(--bg) 48%, transparent) 100%);
+}
+@media (prefers-reduced-motion: reduce) { .depth-sky-in { animation: none; } }
+
+.chart-3d-wrap { position: relative; perspective: 1150px; perspective-origin: 50% 38%; }
+/* 盘下悬浮投影：椭圆柔影随倾斜微移 */
+.chart-3d-wrap::after {
+  content: ""; position: absolute; left: 6%; right: 6%; bottom: -14px; height: 30px;
+  border-radius: 50%; pointer-events: none; z-index: 0;
+  background: radial-gradient(ellipse at center,
+    color-mix(in srgb, var(--gold) 12%, rgba(0,0,0,0.65)) 0%, transparent 68%);
+  filter: blur(9px);
+  transform: translateX(calc(var(--tilt-y, 0deg) * -2.2));
+  transition: transform 0.35s ease-out;
+}
+.chart-3d-stage {
+  position: relative; z-index: 1;
+  /* 不用 preserve-3d：透视原点以下宫位的点击命中会失效
+     （第三、四排宫位点不动），整盘作平面倾斜即可 */
+  transform: rotateX(calc(4.5deg + var(--tilt-x, 0deg))) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.3, 1);
+  will-change: transform;
+}
+.chart-3d-stage.is-tilting { transition-duration: 0.12s; }
+
+/* 宫位浮起：顶部内高光 + 双层落影 + 底部厚度边，像悬浮的星盘砖 */
+.palace-3d {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent),
+    inset 0 -10px 18px -14px rgba(0,0,0,0.4),
+    0 10px 22px -14px rgba(0,0,0,0.55);
+  transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.3, 1),
+    box-shadow 0.28s ease, border-color 0.2s ease, background-color 0.35s ease;
+}
+/* 宫面斜光：左上来的微光，随抬升变亮 */
+.palace-3d::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none; z-index: 0;
+  background: linear-gradient(148deg,
+    color-mix(in srgb, var(--text) 5%, transparent) 0%,
+    transparent 42%, rgba(0,0,0,0.10) 100%);
+  opacity: 0.75; transition: opacity 0.28s ease;
+}
+.palace-3d > * { position: relative; z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .palace-3d:hover {
+    transform: translateY(-3px) scale(1.018);
+    z-index: 6;
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--text) 20%, transparent),
+      inset 0 -10px 18px -12px rgba(0,0,0,0.5),
+      0 5px 0 -1px color-mix(in srgb, var(--gold) 55%, black),
+      0 22px 34px -12px rgba(0,0,0,0.8),
+      0 0 22px -4px color-mix(in srgb, var(--gold) 55%, transparent);
+  }
+  .palace-3d:hover::before { opacity: 1; }
+}
+.palace-3d:active { transform: translateY(-1px) scale(1.01); }
+/* 高亮/选中/流年命宫：凸起一层 + 金色辉光 */
+.palace-raised {
+  transform: translateY(-3px) scale(1.015);
+  z-index: 5;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 22%, transparent),
+    inset 0 -10px 18px -12px rgba(0,0,0,0.45),
+    0 5px 0 -1px color-mix(in srgb, var(--gold) 65%, black),
+    0 24px 38px -12px rgba(0,0,0,0.85),
+    0 0 30px -2px color-mix(in srgb, var(--gold) 65%, transparent);
+}
+/* 盘心信息格：最高一层，内发光金环 */
+.chart-center-3d {
+  transform: scale(1.005);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 18%, transparent),
+    inset 0 -18px 30px -18px rgba(0,0,0,0.6),
+    0 4px 0 -1px color-mix(in srgb, var(--gold) 50%, black),
+    0 18px 30px -12px rgba(0,0,0,0.8),
+    0 0 26px -6px color-mix(in srgb, var(--gold) 50%, transparent);
+}
+/* 暖米命盘：纸面排版，不套深色主题的悬浮砖阴影。
+   普通宫纯白平贴纸面（细边+一档柔影）；高亮/选中/流年命宫
+   给琥珀底+深金内环，一眼跳出；盘心近白暖面板+金发丝内环，
+   与纸面和宫位都拉开。厚度边与棕色重影在浅底显脏，全部去掉。 */
+:root[data-theme="rice"] .palace-3d {
+  box-shadow:
+    0 1px 2px rgba(62,54,38,0.05),
+    0 8px 18px -12px rgba(62,54,38,0.28);
+}
+:root[data-theme="rice"] .palace-3d::before {
+  background: linear-gradient(160deg, rgba(255,255,255,0.55) 0%, transparent 46%);
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="rice"] .palace-3d:hover {
+    box-shadow:
+      inset 0 0 0 1px rgba(168,116,31,0.55),
+      0 16px 28px -14px rgba(120,88,34,0.45);
+  }
+}
+:root[data-theme="rice"] .palace-raised {
+  background: linear-gradient(165deg, #fdf4da 0%, #f8e5b4 100%) !important;
+  border-color: #a8741f !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(168,116,31,0.75),
+    0 14px 28px -14px rgba(140,100,36,0.55);
+}
+:root[data-theme="rice"] .chart-center-3d {
+  background:
+    radial-gradient(90% 90% at 50% 42%, #fffdf7 0%, #faf1dc 78%, #f4e7c8 100%) !important;
+  border-color: rgba(168,116,31,0.5) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.9),
+    inset 0 0 0 5px rgba(168,116,31,0.10),
+    0 16px 32px -18px rgba(120,88,34,0.45);
+}
+/* 浅底上金字辉光只会发虚，关掉 */
+:root[data-theme="rice"] .chart-center-3d p { text-shadow: none !important; }
+:root[data-theme="rice"] .chart-3d-wrap::after {
+  background: radial-gradient(ellipse at center, rgba(98,84,58,0.30) 0%, transparent 68%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-3d-stage, .palace-3d, .chart-3d-wrap::after { transition: none; }
+}
+
+/* ---------- 顶尖审美重构：编辑级排版层 ----------
+   原则：深墨底 + 发丝金线 + 宋体标题 + 大留白；金只给焦点，
+   边框只用发丝线，按钮分主次（实心金=唯一主行动，幽灵文字=次级）。 */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.font-ziwei-serif { letter-spacing: 0.01em; }
+::selection { background: color-mix(in srgb, var(--gold) 38%, transparent); color: var(--text); }
+/* 全局细滚动条，不抢戏 */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent; }
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 22%, transparent); border-radius: 9999px; }
+*::-webkit-scrollbar-track { background: transparent; }
+/* 焦点：金色细环，不用浏览器默认粗框 */
+:focus-visible { outline: 1.5px solid color-mix(in srgb, var(--gold) 75%, transparent); outline-offset: 2px; }
+input:focus, select:focus, textarea:focus { outline: none; }
+/* 眉题：小字距金色标签 + 两侧发丝线 */
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 0.75rem;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.42em; color: var(--gold);
+}
+.eyebrow::before, .eyebrow::after {
+  content: ""; height: 1px; width: 2rem;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 60%, transparent));
+}
+.eyebrow::after { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 60%, transparent), transparent); }
+/* 朱砂印章：产品记忆点，只在关键处出现 */
+.seal {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(160deg, #b84a3c, #93362a);
+  color: #fdf3e3; border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(253,243,227,0.35), 0 6px 18px -8px rgba(184,74,60,0.7);
+  font-family: var(--font-serif-sc); font-weight: 900;
+}
+/* 主行动按钮：香槟金渐变 + 宋体字距，全站唯一实心 */
+.btn-primary {
+  background: linear-gradient(165deg, #f0d48e 0%, #e3bc6b 48%, #c39a48 100%) !important;
+  color: #241806 !important;
+  border: 1px solid rgba(242,226,184,0.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255,248,225,0.55), 0 18px 36px -16px rgba(176,141,82,0.65) !important;
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-primary:active:not(:disabled) { transform: translateY(1px); }
+:root[data-theme="cinnabar"] .btn-primary {
+  background: linear-gradient(165deg, #e08a6d 0%, #c8503a 50%, #a03a28 100%) !important; color: #fff6ec !important;
+}
+:root[data-theme="qingming"] .btn-primary {
+  background: linear-gradient(165deg, #cfe4dc 0%, #a8cbc2 50%, #7fa89c 100%) !important; color: #0d2229 !important;
+}
+:root[data-theme="rice"] .btn-primary {
+  background: linear-gradient(165deg, #c49a58 0%, #a97c3f 50%, #8a5f24 100%) !important; color: #fffaf0 !important;
+}
+/* 幽灵次级按钮：无边框文字，hover 出金 */
+.btn-ghost {
+  color: var(--dim); transition: color 0.2s ease;
+}
+.btn-ghost:hover { color: var(--gold); }
+/* 输入大数字：宋体等宽感 */
+.input-numeral {
+  font-family: var(--font-serif-sc); font-weight: 700; letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 清爽呼吸：正文默认行高放宽，段落间距舒展 */
+p { line-height: 1.8; }
+
+/* ---------- 答案卡：高级大气、克制 ----------
+   气质靠留白与秩序，不靠堆特效：毛玻璃一层、发丝金边、顶边
+   一道流光只走一次、右上命盘同心环虚影水印、朱砂小印落款；
+   入场慢而稳（整卡凝聚→判语逐行→直白讲解→要点依次），
+   展开时一道光扫过。颜色只用主题强调色+中性字色+朱砂一点，
+   四套主题共用同一套气质。 */
+.answer-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--hero-card);
+  -webkit-backdrop-filter: blur(14px) saturate(1.06);
+  backdrop-filter: blur(14px) saturate(1.06);
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 3%, transparent),
+    inset 0 -40px 64px -48px color-mix(in srgb, var(--gold) 26%, transparent),
+    0 36px 68px -34px rgba(0, 0, 0, 0.62);
+  animation: answer-card-in 0.95s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+}
+/* 顶边一道流光：入场时缓行一次，随后只剩发丝金边 */
+.answer-card::before {
+  content: "";
+  position: absolute; top: 0; left: 0; z-index: 2;
+  width: 38%; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--gold-bright) 95%, transparent), transparent);
+  transform: translateX(-110%);
+  animation: answer-sheen 2.6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s both;
+}
+/* 命盘虚影水印：右上同心星轨环，极淡、向外渐隐 */
+.answer-card::after {
+  content: "";
+  position: absolute; top: -150px; right: -118px; z-index: 0;
+  width: 350px; height: 350px; border-radius: 9999px; pointer-events: none;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--gold) 9%, transparent) 0%, transparent 62%),
+    repeating-radial-gradient(circle,
+      transparent 0, transparent 45px,
+      color-mix(in srgb, var(--gold) 15%, transparent) 45px,
+      color-mix(in srgb, var(--gold) 15%, transparent) 46px,
+      transparent 46px, transparent 92px);
+  -webkit-mask-image: radial-gradient(circle, black 0%, transparent 72%);
+  mask-image: radial-gradient(circle, black 0%, transparent 72%);
+  opacity: 0.55;
+}
+@keyframes answer-card-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.995); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes answer-sheen {
+  0% { transform: translateX(-110%); opacity: 0; }
+  18% { opacity: 1; }
+  100% { transform: translateX(285%); opacity: 0; }
+}
+/* 分段与要点依次入场：--d 为各自延迟，慢而稳、不弹跳 */
+.answer-rise, .answer-point {
+  animation: answer-rise 0.9s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes answer-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 关键词金标：不再是小方框，改判语上的金色笔触下划+微光点亮 */
+.keyword-mark {
+  color: var(--gold-bright);
+  background: linear-gradient(180deg, transparent 57%,
+    color-mix(in srgb, var(--gold) 17%, transparent) 57%);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--gold) 68%, transparent);
+  border-radius: 2px;
+  animation: keyword-glint 2.4s ease 0.8s both;
+}
+.keyword-ji {
+  color: var(--bad);
+  background: linear-gradient(180deg, transparent 57%,
+    color-mix(in srgb, var(--vermillion) 15%, transparent) 57%);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--vermillion) 70%, transparent);
+}
+@keyframes keyword-glint {
+  0% { text-shadow: none; }
+  42% { text-shadow: 0 0 18px color-mix(in srgb, var(--gold) 55%, transparent); }
+  100% { text-shadow: 0 0 7px color-mix(in srgb, var(--gold) 20%, transparent); }
+}
+:root[data-theme="rice"] .keyword-mark { animation: none; text-shadow: none; }
+/* 朱砂小印落款：判语读完后轻轻落章，全卡唯一的朱砂 */
+.answer-seal {
+  transform: rotate(-3deg);
+  animation: answer-seal-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.95s both;
+}
+@keyframes answer-seal-in {
+  from { opacity: 0; transform: rotate(3deg) scale(1.65); filter: blur(2px); }
+  to { opacity: 1; transform: rotate(-3deg) scale(1); filter: blur(0); }
+}
+/* 要点展开：一道极淡的光自左向右扫过分析区，只走一次 */
+.answer-expand {
+  position: relative;
+  animation: answer-rise 0.55s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+}
+.answer-expand::before {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%,
+    color-mix(in srgb, var(--gold) 9%, transparent) 50%, transparent 80%);
+  background-size: 220% 100%;
+  background-position: 130% 0;
+  animation: answer-expand-sweep 1.1s ease-out both;
+}
+@keyframes answer-expand-sweep {
+  from { background-position: 130% 0; opacity: 1; }
+  to { background-position: -90% 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer-card, .answer-card::before, .answer-rise, .answer-point,
+  .keyword-mark, .answer-seal, .answer-expand, .answer-expand::before {
+    animation: none;
+  }
+  .answer-seal { transform: rotate(-3deg); }
+}
+
+/* ---------- ⑥ 主题切换变形 ----------
+   新主题自「主题」按钮圆形波纹扩散（View Transitions，theme.tsx
+   applyTheme 驱动 clip-path）；变形期全站颜色过渡放慢到 0.65s 并
+   带上阴影，让面板/宫位/卡片的明暗也一起流动，而不是硬切。
+   用户要动效可见：变形期过渡不理会 prefers-reduced-motion（只认
+   站内动画开关，关时 theme.tsx 直接瞬时切换、不加此类）。 */
+::view-transition-old(root) { animation: none; z-index: 1; }
+::view-transition-new(root) { animation: none; z-index: 2; mix-blend-mode: normal; }
+html.theme-morphing body, html.theme-morphing body * {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
+  transition-duration: 0.65s !important;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.21, 1) !important;
+}
+/* 无 View Transitions 的回退涟漪：主题色光环自按钮扩散全屏 */
+@keyframes theme-ripple-out {
+  from { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+.theme-ripple {
+  position: fixed; z-index: 9998; pointer-events: none;
+  border-radius: 9999px; border: 1.5px solid;
+  animation: theme-ripple-out 0.85s cubic-bezier(0.22, 0.61, 0.21, 1) both;
+}
+/* 切换后底部浮现：主题名（宋体）+ 星空形态，升起停留再消退 */
+@keyframes theme-toast-life {
+  0% { opacity: 0; transform: translateY(14px) scale(0.97); filter: blur(4px); }
+  14% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  78% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-8px) scale(0.99); filter: blur(3px); }
+}
+.theme-toast-pill {
+  display: flex; align-items: center; gap: 0.6rem;
+  margin-bottom: 1.4rem; padding: 0.55rem 1.1rem; border-radius: 9999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 42%, transparent);
+  box-shadow: 0 18px 44px -16px rgba(0,0,0,0.55),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  animation: theme-toast-life 1.85s cubic-bezier(0.22, 0.61, 0.21, 1) both;
+}
+.theme-toast-name {
+  font-family: var(--font-serif-sc); font-weight: 700; font-size: 14px;
+  letter-spacing: 0.22em; color: var(--text);
+}
+.theme-toast-sky { font-size: 11px; letter-spacing: 0.14em; color: var(--dim); }
+/* 按钮三色点依次翻转、主题名淡入上浮 */
+@keyframes swatch-flip {
+  from { transform: rotateY(90deg) scale(0.6); opacity: 0.3; }
+  to { transform: rotateY(0) scale(1); opacity: 1; }
+}
+.swatch-dot { animation: swatch-flip 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes theme-name-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.theme-name-in { animation: theme-name-in 0.45s ease-out both; }

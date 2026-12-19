@@ -20,7 +20,7 @@ const PALACE_THEME: Record<string, string> = {
 };
 const MUT_SEQ = ["化禄", "化权", "化科", "化忌"] as const;
 const MUT_COLOR: Record<string, string> = {
-  "化禄": "#5dbb8a", "化权": "#b18cff", "化科": "#6aa8ff", "化忌": "#e06a5a",
+  "化禄": "var(--lu)", "化权": "var(--quan)", "化科": "var(--ke-bright)", "化忌": "var(--ji)",
 };
 const CHOICES = [
   { id: "push", label: "顺势进取", hint: "主动出击、扩大投入" },
@@ -254,7 +254,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
       </p>
 
       {/* 播放控制 + 年份游标 */}
-      <div className="mt-4 rounded-2xl border border-[var(--gold)]/45 bg-[#0e1526] px-4 py-3.5">
+      <div className="mt-4 rounded-2xl border border-[var(--gold)]/45 bg-[var(--deep)] px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button"
             aria-label={playing ? "暂停剧场推进" : "播放剧场，逐年推进大限流年"}
@@ -333,7 +333,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
         {/* 剧场盘面：大限/流年/四化同步点亮 */}
-        <div className="rounded-2xl border border-[var(--gold)]/35 bg-[#0e1526] px-3 py-3">
+        <div className="rounded-2xl border border-[var(--gold)]/35 bg-[var(--deep)] px-3 py-3">
           <p className="flex flex-wrap items-center gap-x-2 px-0.5 text-[12px]">
             <span className="font-bold text-[var(--gold)]">剧场命盘</span>
             <span className="text-[var(--dim)]">
@@ -360,18 +360,18 @@ export function ChartTheater({ birth, chart, instanceName }: {
                         : isDecade
                           ? "border-[var(--gold)] bg-[var(--gold)]/18 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold)_70%,transparent)]"
                           : isYearly
-                            ? "border-[var(--vermillion)] bg-[var(--vermillion)]/16 shadow-[0_0_0_1px_rgba(212,101,90,0.7)]"
+                            ? "border-[var(--vermillion)] bg-[var(--vermillion)]/16 shadow-[0_0_0_1px_color-mix(in_srgb,var(--vermillion)_70%,transparent)]"
                             : "border-[var(--border)] bg-[var(--bg)]/80 opacity-75"}`}>
                     <span className="flex items-baseline justify-between gap-1">
-                      <span className={`text-[11px] font-bold ${isDecade ? "text-[var(--gold)]" : isYearly ? "text-[#f0b3ab]" : ""}`}>
+                      <span className={`text-[11px] font-bold ${isDecade ? "text-[var(--gold)]" : isYearly ? "text-[var(--bad)]" : ""}`}>
                         {p.name}
                       </span>
                       <span className="text-[9px] text-[var(--dim)]">{p.stemBranch}</span>
                     </span>
                     {(isDecade || isYearly) && (
                       <span className="mt-0.5 text-[9px] font-black leading-3">
-                        {isDecade && <span className="text-[#e8cf9a]">大限命宫 </span>}
-                        {isYearly && <span className="text-[#f0b3ab]">流年命宫</span>}
+                        {isDecade && <span className="text-[var(--gold-bright)]">大限命宫 </span>}
+                        {isYearly && <span className="text-[var(--bad)]">流年命宫</span>}
                       </span>
                     )}
                     <span className="mt-0.5 text-[12px] font-bold leading-4">
@@ -436,7 +436,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                 {pendingChoice && (
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
                     judgeChoice(pendingScene, pendingChoice).verdict === "合盘势"
-                      ? "bg-[#4d8a72] text-white"
+                      ? "bg-[var(--ke)] text-white"
                       : judgeChoice(pendingScene, pendingChoice).verdict === "逆盘势"
                         ? "bg-[var(--vermillion)] text-white"
                         : "bg-[var(--surface-2)] text-[var(--gold)]"}`}>
@@ -503,7 +503,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
               {chosenList.length > 0 && (
                 <p className="mt-3 rounded-lg bg-[var(--bg)] px-3 py-2 text-sm" aria-live="polite">
                   剧场战绩：已在 <b className="text-[var(--gold)]">{chosenList.length}</b> 个关键年做过选择，
-                  其中 <b className="text-[#7fbfa5]">{aligned}</b> 次合盘势。
+                  其中 <b className="text-[var(--ke-bright)]">{aligned}</b> 次合盘势。
                   {aligned >= Math.ceil(chosenList.length * 0.6)
                     ? "读运限的手感不错——先看大限主线，再看流年信号。"
                     : "复盘一下逆势的年份：多半是忌年进取、或交接年没换挡。"}
@@ -525,7 +525,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                   className={`rounded-full border px-2.5 py-1 text-[12px] font-bold ${s.year === year
                     ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                     : choices[s.year]
-                      ? "border-[#4d8a72]/70 bg-[#4d8a72]/15 text-[#7fbfa5]"
+                      ? "border-[var(--ke)]/70 bg-[var(--ke)]/15 text-[var(--ke-bright)]"
                       : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                   {s.year}·{s.age}岁{choices[s.year] ? " ✓" : ""}
                 </button>
@@ -550,7 +550,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                       <span className="shrink-0 font-black text-[var(--gold)]">{s.year}</span>
                       <span className="text-[var(--dim)]">虚岁{s.age} · {s.tags.join("；")}</span>
                       {choices[s.year] && (
-                        <span className="ml-auto shrink-0 font-bold text-[#7fbfa5]">
+                        <span className="ml-auto shrink-0 font-bold text-[var(--ke-bright)]">
                           你选了{CHOICES.find((c) => c.id === choices[s.year])?.label}
                         </span>
                       )}
