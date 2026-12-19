@@ -15,8 +15,10 @@ type LessonId, type MentorProgress,
 import { downloadQuoteCard } from "./lecture-hall";
 import { ChartTheater } from "./mentor-extras";
 import { ThemeSwitcher } from "./theme";
+import { DepthSky } from "./depth-sky";
+import { AgentAvatar } from "./avatar";
 
-const FIELDS = { castChart: { date: { name: "date" }, time: { name: "time" }, city: { name: "city", maxLength: 20 } }, mentorAsk: { question: { name: "question", maxLength: 300 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Library = ApiResponse<typeof api, "mentorLibrary">;
 type MentorCase = Library["cases"][number];
@@ -71,7 +73,7 @@ function focusOnChart(chart: Chart, focus: string): string {
 }
 
 export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLabel,
-  guest, guestTrialUsed, onExit, onLogin }: {
+  guest, guestTrialUsed, onExit, onLogin, animOn = true }: {
   /** 当前命盘出生信息（单人/合盘甲方）；未排盘为 null，空间内用示例盘 */
   initialBirth: BirthInput | null;
   initialChart: Chart | null;
@@ -81,6 +83,8 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
   guestTrialUsed: boolean;
   onExit: () => void;
   onLogin?: () => void;
+  /** 动画总开关（纵深星空视差/漂移），与主界面共用 */
+  animOn?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("cases");
   const [library, setLibrary] = useState<Library | null>(libraryCache);
@@ -198,27 +202,28 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
+      <DepthSky animOn={animOn} />
       <div ref={topRef} />
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-3 py-2.5 lg:px-5">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 lg:px-8">
           <button type="button" onClick={onExit}
             aria-label={`${exitLabel}，离开师承模式教学空间`}
-            className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+            className="btn-ghost shrink-0 px-1 py-1.5 text-sm font-bold">
             ← {exitLabel}
           </button>
           <p className="min-w-0 flex-1 truncate">
-            <span className="font-ziwei-serif text-base font-black">师承模式</span>
+            <span className="seal mr-2.5 align-middle text-[11px]" style={{ width: 26, height: 26 }}>师承</span><span className="font-ziwei-serif align-middle text-[17px] font-black tracking-[0.14em]">师承模式</span>
             <span className="ml-2 hidden text-[12px] text-[var(--dim)] sm:inline">
               倪师课堂 · 案例库 / 课堂笔记原文 / 实例对照 / 笔记错题本 · 不懂随时问老师
             </span>
           </p>
-          <span className="shrink-0 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)]"
+          <span className="shrink-0 rounded-full border border-[var(--gold)]/50 px-2.5 py-1 text-[11px] font-bold text-[var(--gold)]"
             aria-label={`学习进度，已完成 ${progress.done.length} 讲，共 ${LESSONS.length} 讲`}>
-            已完成 {progress.done.length}/{LESSONS.length} 讲
+            {progress.done.length}/{LESSONS.length} 讲
           </span>
           <ThemeSwitcher compact />
         </div>
-        <nav className="mx-auto flex w-full max-w-5xl gap-1.5 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-5"
+        <nav className="mx-auto flex w-full max-w-6xl gap-6 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-8"
           aria-label="师承模式教学空间页签">
           {([
             ["cases", `案例库${library ? ` · ${library.counts.total}` : ""}`],
@@ -229,16 +234,16 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
           ] as [Tab, string][]).map(([t, label]) => (
             <button key={t} type="button" onClick={() => goTab(t)} aria-pressed={tab === t}
               aria-label={`${label}${tab === t ? "，当前页签" : ""}`}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm sm:px-4 ${tab === t
-                ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
-                : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
+              className={`relative shrink-0 whitespace-nowrap pb-2.5 font-ziwei-serif text-[15px] font-bold tracking-[0.1em] transition-colors ${tab === t
+                ? "text-[var(--gold-bright)] after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--gold)]"
+                : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
               {label}
             </button>
           ))}
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-3 pb-28 pt-4 lg:px-5">
+      <main className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-28 pt-6 lg:px-8">
         {guest && (
           <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[13px] leading-5 text-[var(--dim)]">
             <p className="min-w-0 flex-1">
@@ -277,7 +282,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                     继续学习：{nextLesson.episode}·{nextLesson.title}
                   </button>
                 ) : (
-                  <span className="rounded-full bg-[#4d8a72] px-3 py-1.5 text-sm font-bold text-white">
+                  <span className="rounded-full bg-[var(--ke)] px-3 py-1.5 text-sm font-bold text-white">
                     全部课程已完成
                   </span>
                 )}
@@ -342,12 +347,12 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.kind === "famous"
                           ? "bg-[var(--gold)] text-[var(--on-accent)]"
                           : c.kind === "classroom"
-                            ? "bg-[#4d8a72] text-white"
+                            ? "bg-[var(--ke)] text-white"
                             : "bg-[var(--surface-2)] text-[var(--gold)] ring-1 ring-[var(--gold)]/50"}`}>
                           {KIND_LABEL[c.kind]}
                         </span>
                         {progress.viewedCases.includes(c.id) && (
-                          <span className="text-[11px] font-bold text-[#7fbfa5]">✓ 已看</span>
+                          <span className="text-[11px] font-bold text-[var(--ke-bright)]">✓ 已看</span>
                         )}
                         <span className="ml-auto text-[11px] text-[var(--dim)]">{c.lessonLabel}</span>
                       </p>
@@ -423,7 +428,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                             : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]"}`}>
                           <p className="flex items-center gap-2">
                             <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-black ${done
-                              ? "bg-[#4d8a72] text-white"
+                              ? "bg-[var(--ke)] text-white"
                               : active ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                               {done ? "✓" : num}
                             </span>
@@ -613,7 +618,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                 return (
                   <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
                     <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-black ${done
-                      ? "bg-[#4d8a72] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                      ? "bg-[var(--ke)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                       {done ? "✓" : i + 1}
                     </span>
                     <span className="min-w-0 flex-1 text-sm">
@@ -739,12 +744,12 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                         <span className="rounded-full border border-[var(--gold)]/60 px-2 py-px font-bold text-[var(--gold)]">{w.kind}</span>
                         <span>{w.lessonLabel}</span>
                         <span>{new Date(w.at).toLocaleDateString("zh-CN")}</span>
-                        {w.mastered && <span className="font-bold text-[#7fbfa5]">✓ 已掌握</span>}
+                        {w.mastered && <span className="font-bold text-[var(--ke-bright)]">✓ 已掌握</span>}
                       </p>
                       <p className="mt-1.5 text-sm leading-6">{w.q}</p>
                       <p className="mt-1 text-[13px] leading-5">
                         <span className="text-[var(--vermillion)]">你选：{w.pickedText}</span>
-                        <span className="ml-2 text-[#7fbfa5]">正解：{w.answerText}</span>
+                        <span className="ml-2 text-[var(--ke-bright)]">正解：{w.answerText}</span>
                       </p>
                       <p className="mt-0.5 text-[13px] leading-5 text-[var(--dim)]">{w.explain}</p>
                       <p className="mt-2 flex flex-wrap gap-1.5">
@@ -819,7 +824,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
       {!askOpen && (
         <button type="button" onClick={() => setAskOpen(true)}
           aria-label={`问老师，打开答疑抽屉，当前上下文 ${askContextLabel}`}
-          className="fixed bottom-safe-offset-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[var(--gold)] py-3 pl-3.5 pr-5 text-[15px] font-black text-[var(--on-accent)] shadow-[0_8px_28px_rgba(0,0,0,0.55)] ring-1 ring-[#131a2c]/30 hover:brightness-110 lg:right-6">
+          className="fixed bottom-safe-offset-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[var(--gold)] py-3 pl-3.5 pr-5 text-[15px] font-black text-[var(--on-accent)] shadow-[0_8px_28px_rgba(0,0,0,0.55)] ring-1 ring-[var(--on-accent)]/30 hover:brightness-110 lg:right-6">
           <span aria-hidden="true"
             className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--on-accent)] font-ziwei-serif text-sm font-black text-[var(--gold)]">
             ?
@@ -923,7 +928,7 @@ function CaseDetail({ c, chart, instanceName, onBack, onCompare, onAsk, onLesson
 function InstanceGrid({ chart, highlight }: { chart: Chart; highlight: string[] }) {
   const byBranch = new Map(chart.palaces.map((p) => [p.branch, p]));
   return (
-    <div className="mt-3 grid grid-cols-4 gap-1" role="img"
+    <div className="chart-3d-wrap mt-3 mb-4"><div className="chart-3d-stage grid grid-cols-4 gap-1" role="img"
       aria-label={`实例命盘十二宫，命宫主星${chart.palaces.find((p) => p.name === "命宫")?.majorStars.map((s) => s.name).join("、") || "无主星"}${highlight.length ? `，已标注${highlight.join("、")}` : ""}`}>
       {GRID_BRANCHES.map((branch, i) => {
         const p = byBranch.get(branch);
@@ -931,11 +936,11 @@ function InstanceGrid({ chart, highlight }: { chart: Chart; highlight: string[] 
         const lit = highlight.includes(p.name);
         const cell = (
           <div key={branch}
-            className={`min-h-20 rounded-lg border px-1.5 py-1.5 ${lit
-              ? "border-[var(--gold)] bg-[var(--gold)]/15 shadow-[0_0_0_1px_var(--gold)]"
+            className={`palace-3d relative min-h-20 rounded-lg border px-1.5 py-1.5 ${lit ? "palace-raised" : ""} ${lit
+              ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_18%,var(--surface))] shadow-[0_0_0_2px_var(--gold)]"
               : p.name === "命宫"
-                ? "border-[var(--gold)]/70 bg-[var(--bg)]"
-                : "border-[var(--border)] bg-[var(--bg)]"}`}>
+                ? "border-[var(--gold)]/55 bg-[var(--surface)]"
+                : "border-[var(--border)] bg-[var(--surface)]"}`}>
             <p className="flex items-baseline justify-between gap-1">
               <span className={`text-[11px] font-bold ${p.name === "命宫" ? "text-[var(--gold)]" : ""}`}>{p.name}</span>
               <span className="text-[10px] text-[var(--dim)]">{p.stemBranch}</span>
@@ -953,7 +958,7 @@ function InstanceGrid({ chart, highlight }: { chart: Chart; highlight: string[] 
         if (i !== 5) return cell;
         return (
           <Fragment key="center-and-you">
-            <div className="col-span-2 row-span-2 flex flex-col items-center justify-center rounded-lg border border-[var(--gold)]/50 bg-[var(--surface-2)] px-2 py-3 text-center">
+            <div className="chart-center-3d col-span-2 row-span-2 flex flex-col items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 py-3 text-center">
               <p className="font-ziwei-serif text-sm font-black text-[var(--gold)]">{chart.fiveElementsClass}</p>
               <p className="mt-0.5 text-[11px] leading-4 text-[var(--dim)]">
                 命主{chart.soulStar} · 身主{chart.bodyStar}<br />{chart.zodiac}／{chart.sign}
@@ -963,7 +968,7 @@ function InstanceGrid({ chart, highlight }: { chart: Chart; highlight: string[] 
           </Fragment>
         );
       })}
-    </div>
+    </div></div>
   );
 }
 
@@ -1112,7 +1117,8 @@ function AskDrawer({ birth, lessonId, lessonLabel, selectedCase, contextLabel,
       <button type="button" aria-label="关闭问老师答疑抽屉" onClick={onClose}
         className="absolute inset-0 h-full w-full cursor-default bg-black/60" />
       <aside className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-[var(--gold)]/50 bg-[var(--bg)] shadow-[-16px_0_48px_rgba(0,0,0,0.6)] sm:max-w-md">
-        <header className="flex items-start gap-2 border-b border-[var(--border)] px-4 pb-3 pt-safe">
+        <header className="flex items-start gap-3 border-b border-[var(--border)] px-4 pb-3 pt-safe">
+          <div className="pt-3"><AgentAvatar size={40} /></div>
           <div className="min-w-0 flex-1 pt-3">
             <h2 className="font-ziwei-serif text-lg font-black leading-tight">问老师</h2>
             <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">

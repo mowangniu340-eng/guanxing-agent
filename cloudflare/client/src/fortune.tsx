@@ -12,11 +12,11 @@ export type FortuneYear = Timeline["years"][number];
 
 export const MUTAGEN_SEQ = ["禄", "权", "科", "忌"] as const;
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
-  "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
+  "禄": "bg-[var(--lu)] text-[var(--on-lu)]", "权": "bg-[var(--quan)] text-[var(--on-quan)]",
+  "科": "bg-[var(--ke)] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const MUTAGEN_COLOR: Record<string, string> = {
-  "禄": "#d9b45c", "权": "#6b93d6", "科": "#57b58a", "忌": "#e0685c",
+  "禄": "var(--lu)", "权": "var(--quan)", "科": "var(--ke-bright)", "忌": "var(--ji)",
 };
 const GRID_BRANCHES = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
 const BRANCH_ORDER = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
@@ -81,20 +81,26 @@ export function scorePalaces(chart: Chart): Map<string, PalaceScore> {
   return out;
 }
 
-/** 热力底色（克制低饱和）：强=绿金、弱=橙红，中间灰蓝。 */
+/** 热力底色：与宫位底色实色混合（不再混透明发灰发浅），五档深浅与色相都拉开——
+    偏强深绿、较顺浅一档绿、平稳暖灰、偏弱橙棕、需留意朱红；
+    混合比控制在文字（主星/辅星/小字）仍可读的范围，深浅主题都成立。 */
 export function heatTint(score: number): string {
-  if (score >= 68) return "rgba(87,181,138,0.20)";
-  if (score >= 55) return "rgba(201,168,106,0.2)";
-  if (score >= 45) return "rgba(120,130,160,0.13)";
-  if (score >= 35) return "rgba(217,140,92,0.17)";
-  return "rgba(224,104,92,0.22)";
+  if (score >= 68) return "color-mix(in srgb, var(--good) 36%, var(--surface))";
+  if (score >= 55) return "color-mix(in srgb, var(--good) 21%, var(--surface))";
+  if (score >= 45) return "color-mix(in srgb, var(--dim) 27%, var(--surface))";
+  if (score >= 35) return "color-mix(in srgb, var(--warn-text) 33%, var(--surface))";
+  return "color-mix(in srgb, var(--ji) 37%, var(--surface))";
 }
 export function heatChip(score: number): string {
-  if (score >= 68) return "bg-[#2e4a3a] text-[#9fd3ae]";
-  if (score >= 55) return "bg-[#4a3d22] text-[#e8c87a]";
-  if (score >= 45) return "bg-[var(--surface-2)] text-[var(--dim)]";
-  if (score >= 35) return "bg-[#4a3522] text-[#f0b48c]";
-  return "bg-[#4a2e2a] text-[#f0a49c]";
+  if (score >= 68)
+    return "bg-[color-mix(in_srgb,var(--good)_52%,var(--surface))] text-[var(--text)] ring-1 ring-[var(--good)]";
+  if (score >= 55)
+    return "bg-[color-mix(in_srgb,var(--good)_34%,var(--surface))] text-[var(--text)]";
+  if (score >= 45)
+    return "bg-[color-mix(in_srgb,var(--dim)_38%,var(--surface))] text-[var(--text)]";
+  if (score >= 35)
+    return "bg-[color-mix(in_srgb,var(--warn-text)_46%,var(--surface))] text-[var(--text)]";
+  return "bg-[color-mix(in_srgb,var(--ji)_50%,var(--surface))] text-[var(--text)] ring-1 ring-[var(--ji)]";
 }
 
 export interface MutagenLanding { star: string; mutagen: string; palace: string }
@@ -207,7 +213,7 @@ export function HeatLegend() {
     <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-[var(--dim)]" aria-label="吉凶热力图例">
       {items.map(([score, label]) => (
         <span key={label} className="flex items-center gap-1">
-          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm ring-1 ring-[var(--border)]"
+          <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm ring-1 ring-[var(--text)]/35"
             style={{ backgroundColor: heatTint(score) }} />
           {label}
         </span>
@@ -576,8 +582,8 @@ export function MiniChart({ title, subtitle, chart, mode, yearEntry, heatOn, pal
                 aria-label={`${displayName}，本命${p.name}${decadePalace === p.name ? "，当前大限宫" : ""}${yearlyMing?.name === p.name ? "，流年命宫" : ""}${cellBadges.length ? `，${cellBadges.map((b) => b.label).join("、")}` : ""}${heatOn && score ? `，热力${score.score}分${score.level}` : ""}，点击在主盘翻牌详解`}
                 style={heatOn && score ? { backgroundColor: heatTint(score.score) } : undefined}
                 className={`heat-fade relative overflow-hidden rounded-lg border p-1 text-left align-top ${yearlyMing?.name === p.name || highlightPalaces?.has(p.name)
-                  ? "border-[var(--gold)] ring-1 ring-[var(--gold)]"
-                  : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]"}`}>
+                  ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_16%,var(--surface))] ring-2 ring-[var(--gold)]"
+                  : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--text)]/35"}`}>
                 <span className="flex items-baseline justify-between gap-0.5">
                   <span className={`font-ziwei-serif whitespace-nowrap text-[11px] font-bold leading-3.5 ${p.name === "命宫" && mode === "natal" ? "text-[var(--vermillion)]" : ""}`}>
                     {displayName}

@@ -9,7 +9,7 @@
 
 import { api } from "./api";
 
-export type DataKind = "ledger" | "archive" | "mood" | "mentor" | "brain" | "brainVotes" | "tour";
+export type DataKind = "ledger" | "archive" | "mood" | "mentor" | "brain" | "brainVotes" | "tour" | "avatar";
 
 export const BASE_KEYS: Record<DataKind, string> = {
   ledger: "guanxing-ledger-v1",
@@ -19,6 +19,7 @@ export const BASE_KEYS: Record<DataKind, string> = {
   brain: "guanxing-brain",
   brainVotes: "guanxing-brain-votes",
   tour: "guanxing-tour-v1",
+  avatar: "guanxing-avatar-v1",
 };
 
 const TOKEN_KEY = "guanxing-session-token";

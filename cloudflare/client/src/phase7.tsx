@@ -5,9 +5,9 @@
 // 依据可展开、盘面因果标注联动）。分数为透明规则参考分，只谈倾向。
 import { useEffect, useState } from "react";
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard } from "./conclusion-card";
+import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 
-const FIELDS = { yingqiMonthly: { events: { year: { name: "year" }, note: { name: "note", maxLength: 60 } } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -22,11 +22,11 @@ const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
-  "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
+  "禄": "bg-[var(--lu)] text-[var(--on-lu)]", "权": "bg-[var(--quan)] text-[var(--on-quan)]",
+  "科": "bg-[var(--ke)] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const TONE_PILL: Record<string, string> = {
-  "吉": "bg-[#4d8a72] text-white",
+  "吉": "bg-[var(--ke)] text-white",
   "平": "bg-[var(--surface-2)] text-[var(--dim)]",
   "慎": "bg-[var(--vermillion)] text-white",
 };
@@ -82,25 +82,9 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   }
   return (
     <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
-      {reasoning.sections.length > 0 && (
-        <ul className="mt-2.5 space-y-2">
-          {reasoning.sections.map((s, i) => (
-            <li key={i} className="rounded-lg bg-[var(--bg)] px-3 py-2.5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                {s.heading}
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TONE_PILL[s.tone] ?? ""}`}>{s.tone}</span>
-              </p>
-              <p className="mt-0.5 text-sm leading-5 opacity-85">{s.verdict}</p>
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] font-bold text-[var(--gold)]">展开分析</summary>
-                <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{s.body}</p>
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
+      <KeyPointRows sections={reasoning.sections} />
       {reasoning.cautions.length > 0 && (
-        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+        <p className="mt-1 border-t border-[var(--border)]/70 pt-3 text-[12px] leading-5 text-[var(--dim)]">
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
@@ -152,9 +136,9 @@ function PanelShell({ title, badge, intro, loading, error, onRetry, children }: 
 /* ================= 1. 命理师会诊（对话内） ================= */
 
 const MASTER_STYLE: Record<string, { color: string; initial: string }> = {
-  "天纪传人": { color: "#c9a86a", initial: "天" },
-  "飞星高手": { color: "#6b93d6", initial: "飞" },
-  "三合派老师傅": { color: "#57b58a", initial: "三" },
+  "天纪传人": { color: "var(--gold)", initial: "天" },
+  "飞星高手": { color: "var(--quan)", initial: "飞" },
+  "三合派老师傅": { color: "var(--ke-bright)", initial: "三" },
 };
 export const CONSULT_PRESETS = [
   "命盘总览：整体格局与人生主线", "事业财运怎么看，适合创业还是打工",
@@ -185,13 +169,13 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
       {/* 三位命理师名牌：点名牌在盘面标注该派视角宫位 */}
       <div className="mt-2.5 grid grid-cols-3 gap-2" role="group" aria-label="三位命理师，点名牌标注盘面">
         {result.masters.map((m) => {
-          const style = MASTER_STYLE[m.name] ?? { color: "#c9a86a", initial: "师" };
+          const style = MASTER_STYLE[m.name] ?? { color: "var(--gold)", initial: "师" };
           return (
             <button key={m.name} type="button"
               onClick={() => onAnnotate(`会诊·${m.name}视角`, m.palaces)}
               aria-label={`在盘面标注${m.name}（${m.school}）视角宫位：${m.palaces.join("、")}`}
               className="rounded-xl border bg-[var(--bg)] px-2.5 py-2.5 text-left hover:border-[var(--gold)]"
-              style={{ borderColor: `${style.color}88` }}>
+              style={{ borderColor: `color-mix(in srgb, ${style.color} 53%, transparent)` }}>
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true"
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-ziwei-serif text-[11px] font-black text-[var(--on-accent)]"
@@ -230,7 +214,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
       {roundIdx < result.rounds.length ? (
         <div className="mt-3 space-y-2.5">
           {(result.rounds[roundIdx]?.speeches ?? []).map((s, i) => {
-            const style = MASTER_STYLE[s.master] ?? { color: "#c9a86a", initial: "师" };
+            const style = MASTER_STYLE[s.master] ?? { color: "var(--gold)", initial: "师" };
             const master = result.masters.find((m) => m.name === s.master);
             return (
               <article key={i} className="flex items-start gap-2.5">
@@ -426,7 +410,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.score >= 72
                           ? "bg-[var(--gold)] text-[var(--on-accent)]"
                           : p.score >= 55 ? "bg-[var(--surface-2)] text-[var(--gold)]"
-                          : "bg-[#4a2e2a] text-[#f0a49c]"}`}>
+                          : "bg-[var(--bad-bg)] text-[var(--bad)]"}`}>
                           {p.level} {p.score}分
                         </span>
                       </span>
@@ -435,7 +419,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                       <span className="mt-1.5 flex flex-wrap gap-1 text-[11px] text-[var(--dim)]">
                         <span className="rounded-full border border-[var(--border)] px-1.5 py-px">条件 {p.conditions.length} 项</span>
                         <span className={`rounded-full border px-1.5 py-px ${p.breakPoints.length
-                          ? "border-[var(--vermillion)]/60 text-[var(--vermillion)]" : "border-[#4d8a72]/60 text-[var(--good)]"}`}>
+                          ? "border-[var(--vermillion)]/60 text-[var(--vermillion)]" : "border-[var(--ke)]/60 text-[var(--good)]"}`}>
                           破格点 {p.breakPoints.length}
                         </span>
                         <span className="rounded-full border border-[var(--border)] px-1.5 py-px">古籍 {p.ancient.length} 段</span>
@@ -474,7 +458,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                           <span className="min-w-0">
                             <span className="font-bold">{c.label}</span>
                             <span className={`ml-1.5 rounded-full px-1.5 py-px text-[10px] font-bold ${c.status === "成立"
-                              ? "bg-[#4d8a72] text-white" : "bg-[#4a2e2a] text-[#f0a49c]"}`}>
+                              ? "bg-[var(--ke)] text-white" : "bg-[var(--bad-bg)] text-[var(--bad)]"}`}>
                               {c.status}
                             </span>
                             <span className="block text-[12px] text-[var(--dim)]">{c.detail}</span>
@@ -728,7 +712,7 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
                   {result.yingqiYears.map((y) => (
                     <span key={y.year} title={y.note}
                       className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${y.mutagen === "忌"
-                        ? "bg-[#4a2e2a] text-[#f0a49c]" : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>
+                        ? "bg-[var(--bad-bg)] text-[var(--bad)]" : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>
                       {y.year} 化{y.mutagen}
                     </span>
                   ))}
@@ -1094,7 +1078,7 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
             ))}
           </div>
 
-          <div className="mt-3 rounded-xl border border-[#4d8a72]/60 bg-[var(--surface-2)] px-3.5 py-3">
+          <div className="mt-3 rounded-xl border border-[var(--ke)]/60 bg-[var(--surface-2)] px-3.5 py-3">
             <h4 className="text-sm font-bold text-[var(--good)]">交接建议</h4>
             <ul className="mt-1 space-y-1">
               {result.advice.map((a, i) => (
@@ -1142,11 +1126,11 @@ export const SCHOOLS: { key: SchoolLens; label: string; hint: string }[] = [
   { key: "sihua", label: "四化", hint: "重禄权科忌因果链与叠加引动" },
 ];
 const LAYER_META: { key: TimeLayerKey; label: string; color: string; hint: string }[] = [
-  { key: "decadal", label: "大限", color: "#7fb069", hint: "点击切换大限" },
-  { key: "yearly", label: "流年", color: "#6ea8d8", hint: "点击任一年切换" },
-  { key: "monthly", label: "流月", color: "#d98e4a", hint: "看某个月的盘面 · 点击切换" },
-  { key: "daily", label: "流日", color: "#b07fd4", hint: "看某一天的盘面 · 点击切换" },
-  { key: "hourly", label: "流时", color: "#4fb3a9", hint: "看某个时辰的盘面 · 点击切换" },
+  { key: "decadal", label: "大限", color: "var(--ke)", hint: "点击切换大限" },
+  { key: "yearly", label: "流年", color: "var(--gold)", hint: "点击任一年切换" },
+  { key: "monthly", label: "流月", color: "var(--quan)", hint: "看某个月的盘面 · 点击切换" },
+  { key: "daily", label: "流日", color: "var(--vermillion)", hint: "看某一天的盘面 · 点击切换" },
+  { key: "hourly", label: "流时", color: "var(--ke-bright)", hint: "看某个时辰的盘面 · 点击切换" },
 ];
 const LUNAR_MONTHS = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"];
 const LUNAR_DAYS = ["初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
@@ -1158,14 +1142,14 @@ export function SchoolSwitch({ school, onChange }: {
   school: SchoolLens; onChange: (s: SchoolLens) => void;
 }) {
   return (
-    <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
+    <div className="flex items-center gap-1"
       role="group" aria-label="流派切换，决定解读视角">
       {SCHOOLS.map((s) => (
         <button key={s.key} type="button" aria-pressed={school === s.key}
           aria-label={`${s.label}派视角，${s.hint}`}
           onClick={() => onChange(s.key)}
-          className={`rounded-full px-3.5 py-1 font-ziwei-serif text-[13px] font-bold ${
-            school === s.key ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
+          className={`relative px-2 py-1 font-ziwei-serif text-[14px] font-bold transition-colors ${
+            school === s.key ? "text-[var(--gold-bright)] after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[var(--gold)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
           {s.label}
         </button>
       ))}
@@ -1224,10 +1208,10 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
   const clampDay = (year: number, month: number, day: number) =>
     Math.min(day, lunarMonthLength(year, month));
   const chip = (on: boolean, ctx = false) =>
-    `shrink-0 rounded-lg border px-2 py-1.5 text-center transition-colors ${
-      on ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
-        : ctx ? "border-[var(--gold)]/70 bg-[var(--surface-2)] font-bold text-[var(--gold)]"
-        : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--gold)]"}`;
+    `shrink-0 rounded-xl border px-2.5 py-2 text-center transition-colors ${
+      on ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)] shadow-[0_10px_24px_-12px_color-mix(in_srgb,var(--gold)_80%,transparent)]"
+        : ctx ? "border-[var(--gold)]/60 bg-[var(--surface-2)] font-bold text-[var(--gold)]"
+        : "border-[var(--border)] bg-[var(--surface)]/60 text-[var(--text)] hover:border-[var(--gold)]/70"}`;
   const rowContext: Record<TimeLayerKey, string> = {
     decadal: "先选一段十年运",
     yearly: curDecade
@@ -1248,18 +1232,18 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
   const scrollRow = "flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
   return (
     <section aria-label="时间层横条，大限流年流月流日流时点选叠加盘面"
-      className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+      className="mt-4 border-t border-[var(--border)] pt-3">
       {/* 紧凑横条：层级页签一行，点选即叠加盘面 */}
       <div className="flex items-center gap-1" role="group" aria-label="选择时间层">
-        <span className="shrink-0 text-[11px] font-bold text-[var(--gold)]">时间层</span>
+        <span className="shrink-0 text-[11px] font-bold tracking-[0.3em] text-[var(--gold)]">时间层</span>
         {LAYER_META.map((m) => (
           <button key={m.key} type="button" aria-pressed={sel.layer === m.key}
             aria-label={`${m.label}层，${m.hint}，点选叠加盘面`}
             onClick={() => onSelect({ ...sel, layer: m.key })}
-            className={`min-w-0 flex-1 rounded-full px-1 py-1 font-ziwei-serif text-[13px] font-bold ${
+            className={`relative min-w-0 flex-1 px-1 py-1.5 font-ziwei-serif text-[14px] font-bold transition-colors ${
               sel.layer === m.key
-                ? "bg-[var(--gold)] text-[var(--on-accent)]"
-                : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
+                ? "text-[var(--gold-bright)] after:absolute after:inset-x-3 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[var(--gold)]"
+                : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
             {m.label}
           </button>
         ))}
@@ -1296,7 +1280,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
                 aria-label={`大限${d.range[0]}到${d.range[1]}岁，${d.stemBranch}，${d.palace}${isCur ? "，当前大限" : ""}，流年只列此大限内逐年`}
                 onClick={() => onSelect({ ...sel, layer: "decadal", year: pickYear,
                   lunarDay: clampDay(pickYear, sel.lunarMonth, sel.lunarDay) })}
-                className={`${chip(inDecade)} ${isCur && !inDecade ? "border-[#7fb069]" : ""}`}>
+                className={`${chip(inDecade)} ${isCur && !inDecade ? "border-[var(--ke)]" : ""}`}>
                 <span className="block font-ziwei-serif text-[12px] font-bold">{d.stemBranch}·{d.palace.replace("宫", "")}</span>
                 <span className="block text-[10px] opacity-75">{d.range[0]}~{d.range[1]}岁{isCur ? " · 当前" : ""}</span>
               </button>
@@ -1311,7 +1295,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
               aria-label={`流年${y.year}年，${y.age}岁，${y.stemBranch}${y.year === currentYear ? "，今年" : ""}`}
               onClick={() => onSelect({ ...sel, layer: "yearly", year: y.year,
                 lunarDay: clampDay(y.year, sel.lunarMonth, sel.lunarDay) })}
-              className={`${chip(sel.year === y.year)} ${y.year === currentYear && sel.year !== y.year ? "border-[#6ea8d8]" : ""}`}>
+              className={`${chip(sel.year === y.year)} ${y.year === currentYear && sel.year !== y.year ? "border-[var(--gold)]" : ""}`}>
               <span className="block text-[12px] font-bold">{y.year}{y.year === currentYear ? "·今年" : ""}</span>
               <span className="block text-[10px] opacity-75">{y.age}岁 · {y.stemBranch}</span>
             </button>
@@ -1351,7 +1335,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
 
       <button type="button" onClick={onInterpret} disabled={loading}
         aria-label={`解读此层，按${schoolLabel}派视角解读选中的${selMeta.label}${selDetail}，在对话里生成分析`}
-        className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--gold)] px-3 py-2 font-ziwei-serif text-[14px] font-black tracking-wide text-[var(--on-accent)] transition-transform active:scale-[0.99] disabled:opacity-60">
+        className="btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 font-ziwei-serif text-[15px] font-black tracking-[0.14em] disabled:opacity-60">
         <span aria-hidden="true">✦</span>
         {loading ? "正在解读这一层…"
           : `解读此层 · ${schoolLabel}视角 · ${selMeta.label}${selDetail ? ` ${selDetail}` : ""}${selData ? `（${selData.stemBranch}）` : ""}`}

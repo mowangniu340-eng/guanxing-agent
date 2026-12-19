@@ -1,6 +1,8 @@
 // 由 Space 版 server/src/graph.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
+import { periodFortune} from "./cast-space.js";
+import {
+detectTimingQuestion, scanTiming, trineOf} from "./timing.js";
 import { sql, dbOf } from "./cf-ctx.js";
-import { periodFortune } from "./cast-space.js";
 const rowToNode = (r) => ({
   id: r.id,
   label: r.label,
@@ -241,21 +243,15 @@ async function chartSubgraph(ctx, chart) {
     const specific = hit.filter((a) => a.type !== "palace").length;
     return specific >= 1 || hit.length >= 2;
   }).map(([id]) => id);
-  const duanyuRows = [];
-  for (let i = 0; i < duanyuIds.length; i += 90) {
-    const chunk = duanyuIds.slice(i, i + 90);
-    duanyuRows.push(...await db.all(sql`SELECT * FROM graph_nodes WHERE id IN (${sql.join(chunk.map((id) => sql`${id}`), sql`, `)})`));
-  }
+  const duanyuRows = duanyuIds.length ? await db.all(sql`
+        SELECT * FROM graph_nodes
+        WHERE id IN (${sql.join(duanyuIds.map((id) => sql`${id}`), sql`, `)})`) : [];
   duanyuRows.forEach((n) => ids.add(n.id));
   const allIds = [...ids];
   const phIds = sql.join(allIds.map((id) => sql`${id}`), sql`, `);
-  let edgeCount = 0;
-  for (let i = 0; i < allIds.length; i += 90) {
-    const chunk = allIds.slice(i, i + 90);
-    const rows = await db.all(sql`SELECT COUNT(*) AS c FROM graph_edges WHERE source_id IN (${sql.join(chunk.map((id) => sql`${id}`), sql`, `)})`);
-    edgeCount += rows[0]?.c ?? 0;
-  }
-  const edgeRows = [{ c: edgeCount }];
+  const edgeRows = allIds.length ? await db.all(sql`
+        SELECT COUNT(*) AS c FROM graph_edges
+        WHERE source_id IN (${phIds}) AND target_id IN (${phIds})`) : [{ c: 0 }];
   const placements = nodes.filter((n) => n.type === "star_palace" || n.type === "sihua_palace").map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }));
   const keyPalaces = ["\u547D\u5BAB", "\u8D22\u5E1B\u5BAB", "\u5B98\u7984\u5BAB", "\u592B\u59BB\u5BAB"];
   const keyStars = new Set(chart.palaces.filter((p) => keyPalaces.includes(p.name)).flatMap((p) => p.majorStars.map((s) => s.name)));
@@ -295,7 +291,7 @@ async function graphStats(ctx) {
     db.all(sql`SELECT COUNT(*) AS c FROM graph_edges`),
     db.all(sql`
       SELECT type, COUNT(*) AS c FROM graph_nodes GROUP BY type`),
-    Promise.resolve([])
+    db.select().from(null)
   ]);
   return {
     nodeCount: nodeRows[0]?.c ?? 0,
@@ -619,6 +615,100 @@ async function periodReasoning(ctx, chart, intent, today) {
     classNotes
   };
 }
+function timingFacts(scan) {
+  const byYear = new Map(scan.years.map((y) => [y.year, y]));
+  const fmt = (year) => {
+    const y = byYear.get(year);
+    return y ? `${year}\u5E74\uFF08${y.score}\u5206\xB7${y.grade}\uFF09` : `${year}\u5E74`;
+  };
+  return [
+    `\u6D41\u5E74\u9010\u5E74\u626B\u63CF\uFF08${scan.startYear}\u2013${scan.endYear}\uFF0C\u4EE5${scan.palace}\u4E09\u65B9\u56DB\u6B63\u4E3A\u9776\uFF0C\u53C2\u8003\u5206\u57FA\u51C650\uFF09\uFF1A`,
+    ...scan.years.map((y) => `${y.year}\u5E74${y.stemBranch}\uFF08\u865A\u5C81${y.age}\uFF09\u6D41\u5E74\u547D\u843D${y.yearlyMingPalace || "\u2014"}${y.decadalPalace ? `\u3001\u5927\u9650\u884C${y.decadalPalace}` : ""}\uFF0C\u6D41\u5E74\u56DB\u5316 ${y.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001")}\uFF1B\u53C2\u8003\u5206${y.score}\xB7${y.grade}\uFF08\u7B2C${y.rank}\u540D\uFF09${y.reasons.length ? `\uFF0C\u4E3B\u8981\u4FE1\u53F7\uFF1A${y.reasons.join("\uFF1B")}` : "\uFF0C\u4E3B\u9898\u5BAB\u4E09\u65B9\u56DB\u6B63\u65E0\u660E\u663E\u89E6\u53D1"}`),
+    `\u6392\u5E8F\u7ED3\u8BBA\uFF1A\u4F18\u9009\u7A97\u53E3 ${scan.bestYears.map(fmt).join("\u3001")}\uFF1B\u76F8\u5BF9\u8C28\u614E ${scan.cautiousYears.map(fmt).join("\u3001")}\u3002\u5E74\u4EFD\u4E0E\u5206\u6570\u53EA\u80FD\u5F15\u7528\u4EE5\u4E0A\u626B\u63CF\u7ED3\u679C\uFF0C\u4E0D\u5F97\u81EA\u521B\u5E74\u4EFD\u6216\u5206\u6570\u3002`
+  ];
+}
+async function timingReasoning(ctx, chart, topic, today) {
+  const startYear = today ? Number.parseInt(today.slice(0, 4), 10) || (/* @__PURE__ */ new Date()).getFullYear() : (/* @__PURE__ */ new Date()).getFullYear();
+  const scan = scanTiming(chart, topic, startYear, 10);
+  const palaceOf2 = (name) => chart.palaces.find((p) => p.name === name);
+  const majorLine = (name) => palaceOf2(name)?.majorStars.map(starLine).join("\u3001") || "\u65E0\u4E3B\u661F\uFF08\u501F\u5BF9\u5BAB\u8BBA\uFF09";
+  const rel = trineOf(chart, topic.palace);
+  const steps = [
+    `\u610F\u56FE\u8BC6\u522B\uFF1A\u65F6\u673A\u7C7B\u95EE\u9898 \u2192 \u4E13\u9898\u300C${topic.label}\u300D\u8DEF\u7531\u5230${topic.palace}\uFF08\u8F85\u770B${topic.related.join("\u3001")}\uFF09\uFF0C\u505A\u672A\u6765 10 \u5E74\u9010\u5E74\u626B\u63CF\uFF0C\u4E0D\u53EA\u7B54\u5F53\u524D\u4E00\u5E74`,
+    `\u9010\u5E74\u626B\u63CF\uFF1A${scan.method}`
+  ];
+  const facts = [];
+  const natalIn = chart.sihua.filter((s) => s.palace === topic.palace);
+  facts.push(
+    `\u672C\u547D\u5C42\uFF1A${topic.palace}\u4E3B\u661F${majorLine(topic.palace)}${palaceOf2(topic.palace)?.minorStars.length ? `\uFF0C\u8F85\u715E${palaceOf2(topic.palace).minorStars.map((s) => s.name).join("\u3001")}` : ""}\uFF1B\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167${[...rel.trines, rel.opposite].filter(Boolean).map((n) => `${n}\uFF08${majorLine(n)}\uFF09`).join("\u3001")}${natalIn.length ? `\uFF1B\u751F\u5E74${natalIn.map((s) => `${s.star}${s.mutagen}`).join("\u3001")}\u5165${topic.palace}` : `\uFF1B\u751F\u5E74\u56DB\u5316\u672A\u76F4\u63A5\u5165${topic.palace}\uFF08${chart.sihua.map((s) => `${s.star}${s.mutagen}\u5165${s.palace}`).join("\uFF1B")}\uFF09`}\u3002`
+  );
+  for (const name of topic.related) {
+    const inPalace = chart.sihua.filter((s) => s.palace === name);
+    facts.push(
+      `\u8F85\u770B${name}\uFF08${PALACE_THEME[name] ?? ""}\uFF09\uFF1A\u4E3B\u661F${majorLine(name)}${inPalace.length ? `\uFF0C\u751F\u5E74${inPalace.map((s) => `${s.star}${s.mutagen}`).join("\u3001")}\u5165\u6B64\u5BAB` : ""}\u3002`
+    );
+  }
+  const decadeLines = [];
+  let prevDecade = "";
+  for (const y of scan.years) {
+    const key = `${y.decadalPalace}${y.decadalStemBranch}`;
+    if (key && key !== prevDecade) {
+      decadeLines.push(`${y.year}\u5E74\u8D77\u5927\u9650\u884C${y.decadalPalace}\uFF08${y.decadalStemBranch}\uFF09`);
+      prevDecade = key;
+    }
+  }
+  if (decadeLines.length)
+    facts.push(`\u5927\u9650\u5C42\u80CC\u666F\uFF1A${decadeLines.join("\uFF1B")}\uFF0C\u6D41\u5E74\u5728\u6240\u5904\u5927\u9650\u80CC\u666F\u4E0B\u770B\u3002`);
+  facts.push(...timingFacts(scan));
+  const base = await palaceReasoning(ctx, chart, topic.palace);
+  const citations = [...base.citations];
+  const nodes = [...base.nodes];
+  const addNode = async (label, citationLabel) => {
+    const node = await getNode(ctx, label);
+    if (!node) return;
+    if (!nodes.some((n) => n.id === node.id)) nodes.push(node);
+    const cl = citationLabel ?? node.label;
+    if (!citations.some((c) => c.label === cl))
+      citations.push({ label: cl, text: node.desc, source: node.source, license: node.license });
+  };
+  await addNode("\u6D41\u5E74");
+  const sanfang = new Set([topic.palace, rel.opposite, ...rel.trines].filter(Boolean));
+  for (const year of scan.bestYears.slice(0, 2)) {
+    const y = scan.years.find((v) => v.year === year);
+    for (const m of y?.mutagen ?? []) {
+      if (!sanfang.has(m.palace)) continue;
+      await addNode(
+        `\u5316${m.mutagen}\u5165${m.palace}`,
+        `${year}\u6D41\u5E74\xB7${m.star}\u5316${m.mutagen}\u5165${m.palace}`
+      );
+    }
+  }
+  steps.push(
+    `${topic.palace}\u5B50\u56FE\u65AD\u8BED ${base.citations.length} \u6761\u3001\u4F18\u9009\u5E74\u4EFD\u56DB\u5316\u843D\u5BAB\u65AD\u8BED\u8865\u5165\uFF0C\u53E4\u7C4D\u6302\u8F7D ${base.ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0\u6302\u8F7D ${base.classNotes.total} \u6761`
+  );
+  const byYear = new Map(scan.years.map((y) => [y.year, y]));
+  const best = scan.bestYears.map((year) => byYear.get(year)).filter(Boolean);
+  const conclusion = [
+    `\u672A\u6765 10 \u5E74\uFF08${scan.startYear}\u2013${scan.endYear}\uFF09\u9010\u5E74\u626B\u63CF${topic.label}\u65F6\u673A\uFF1A\u4F18\u9009\u7A97\u53E3 ${best.map((y) => `${y.year}\u5E74\uFF08${y.score}\u5206\xB7${y.grade}\uFF09`).join("\u3001")}\uFF1B\u76F8\u5BF9\u8C28\u614E ${scan.cautiousYears.join("\u3001")}\u5E74\u3002`,
+    ...best.slice(0, 2).map((y) => `${y.year}\u5E74${y.stemBranch}\uFF1A\u6D41\u5E74\u547D\u843D${y.yearlyMingPalace}${y.reasons.length ? `\uFF0C${y.reasons.join("\uFF1B")}` : ""}\u3002`),
+    `\u672C\u547D${topic.palace}\u4E3B\u661F${majorLine(topic.palace)}\uFF0C\u662F\u8FD9\u4EF6\u4E8B\u7684\u5E95\u5B50\uFF1B\u7A97\u53E3\u987A\u4E0D\u987A\u770B\u6D41\u5E74\u89E6\u53D1\u4E0E\u5927\u9650\u80CC\u666F\u53E0\u52A0\uFF0C\u5206\u6570\u53EA\u662F\u4F20\u7EDF\u89C6\u89D2\u7684\u503E\u5411\u6392\u5E8F\u3002`,
+    topic.caution
+  ].join("\n\n");
+  return {
+    found: citations.length > 0,
+    title: `${topic.label}\u65F6\u673A \xB7 \u672A\u676510\u5E74\u626B\u63CF`,
+    facts,
+    steps,
+    conclusion,
+    citations,
+    nodes: nodes.slice(0, 40),
+    connections: base.connections,
+    path: [],
+    ancient: base.ancient,
+    classNotes: base.classNotes,
+    timing: scan
+  };
+}
 const DOMAIN_TOPICS = [
   [/事业|工作|职场|升职|跳槽|创业|财运|赚钱|收入|投资|生意|老板|同事/, "career"],
   [/感情|婚姻|恋爱|桃花|对象|伴侣|结婚|夫妻|相亲/, "love"],
@@ -645,6 +735,8 @@ async function genericChartReasoning(ctx, chart, question) {
 async function askReasoning(ctx, question, chart, today) {
   const empty = { total: 0, items: [] };
   if (chart) {
+    const timingTopic = detectTimingQuestion(question);
+    if (timingTopic) return timingReasoning(ctx, chart, timingTopic, today);
     const intent = detectTimeIntent(question);
     if (intent) return periodReasoning(ctx, chart, intent, today);
   }
@@ -996,7 +1088,6 @@ export {
   askReasoning,
   chartSubgraph,
   detectTimeIntent,
-  ensureGraphSeeded,
   explainNode,
   getNode,
   graphStats,
@@ -1006,5 +1097,7 @@ export {
   periodReasoning,
   queryByKeyword,
   queryGraph,
+  timingFacts,
+  timingReasoning,
   topicReasoning
 };

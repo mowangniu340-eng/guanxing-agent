@@ -208,7 +208,7 @@ export async function deleteOwnAccount(db, user, password) {
   return { ok: true, error: "" };
 }
 
-export const USER_DATA_KINDS = ["ledger", "archive", "mood", "mentor", "brain", "brainVotes", "tour"];
+export const USER_DATA_KINDS = ["ledger", "archive", "mood", "mentor", "brain", "brainVotes", "tour", "avatar"];
 
 export async function getUserData(db, userId) {
   const r = await db.prepare(
@@ -259,12 +259,13 @@ export async function adminListUsers(db) {
   const users = (await db.prepare("SELECT * FROM users ORDER BY created_at ASC").all()).results || [];
   const charts = (await db.prepare(
     "SELECT user_id, COUNT(*) AS n FROM saved_charts GROUP BY user_id").all()).results || [];
-  const data = (await db.prepare("SELECT user_id, kind FROM user_data").all()).results || [];
+  const data = (await db.prepare("SELECT user_id, kind, payload FROM user_data").all()).results || [];
   const chartMap = new Map(charts.map((c) => [c.user_id, c.n]));
   return users.map((u) => ({
     ...toPublic(u),
     chartCount: chartMap.get(u.id) ?? 0,
     dataKinds: data.filter((d) => d.user_id === u.id).map((d) => d.kind),
+    avatar: data.find((d) => d.user_id === u.id && d.kind === "avatar")?.payload ?? "",
   }));
 }
 
@@ -298,4 +299,20 @@ export async function adminDeleteUser(db, admin, targetId) {
   if (targetId === admin.id) return { ok: false, error: "不能删除自己的管理员账号。" };
   await purgeUser(db, targetId);
   return { ok: true, error: "" };
+}
+
+export function isValidAvatarPayload(payload) {
+  if (payload === "") return true;
+  if (typeof payload !== "string" || payload.length > 260_000) return false;
+  try {
+    const v = JSON.parse(payload);
+    if (v.kind === "upload")
+      return typeof v.dataUrl === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v.dataUrl);
+    if (v.kind === "preset") return typeof v.id === "string" && /^[a-z]{3,12}$/.test(v.id);
+    if (v.kind === "glyph")
+      return typeof v.text === "string" && [...v.text.trim()].length >= 1
+        && [...v.text.trim()].length <= 2
+        && typeof v.palette === "string" && /^[a-z]{3,12}$/.test(v.palette);
+    return false;
+  } catch { return false; }
 }

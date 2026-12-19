@@ -3,11 +3,12 @@
 // 视觉与三层回答口径与前四期一致（深色墨底+金色、专业判语+说人话、依据可展开、
 // 盘面因果标注联动）。所有分数为透明规则参考分，界面明示非断言。
 import { useEffect, useRef, useState } from "react";
+import { cssToken, cssTokenRgba } from "./theme";
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard } from "./conclusion-card";
+import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 
-const FIELDS = { decisionSandbox: { matter: { name: "matter", maxLength: 80 }, options: { name: "options", maxLength: 40 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
@@ -22,11 +23,11 @@ const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_COLOR: Record<string, string> = {
-  "禄": "#d9b45c", "权": "#6b93d6", "科": "#57b58a", "忌": "#e0685c",
+  "禄": "var(--lu)", "权": "var(--quan)", "科": "var(--ke-bright)", "忌": "var(--ji)",
 };
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
-  "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
+  "禄": "bg-[var(--lu)] text-[var(--on-lu)]", "权": "bg-[var(--quan)] text-[var(--on-quan)]",
+  "科": "bg-[var(--ke)] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const GRID_BRANCHES = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
 const PALACE_ORDER = ["命宫", "兄弟宫", "夫妻宫", "子女宫", "财帛宫", "疾厄宫",
@@ -91,29 +92,9 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   }
   return (
     <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
-      {reasoning.sections.length > 0 && (
-        <ul className="mt-2.5 space-y-2">
-          {reasoning.sections.map((s, i) => (
-            <li key={i} className="rounded-lg bg-[var(--bg)] px-3 py-2.5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                {s.heading}
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${s.tone === "吉"
-                  ? "bg-[#4d8a72] text-white" : s.tone === "慎"
-                    ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
-                  {s.tone}
-                </span>
-              </p>
-              <p className="mt-0.5 text-sm leading-5 opacity-85">{s.verdict}</p>
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] font-bold text-[var(--gold)]">展开分析</summary>
-                <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{s.body}</p>
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
+      <KeyPointRows sections={reasoning.sections} />
       {reasoning.cautions.length > 0 && (
-        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+        <p className="mt-1 border-t border-[var(--border)]/70 pt-3 text-[12px] leading-5 text-[var(--dim)]">
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
@@ -303,7 +284,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
                 const d = edgePath(e);
                 if (!d) return null;
                 const focus = e.fromPalace === palace;
-                const color = MUTAGEN_COLOR[e.mutagen] ?? "#c9a86a";
+                const color = MUTAGEN_COLOR[e.mutagen] ?? "var(--gold)";
                 return (
                   <g key={`${e.fromPalace}-${e.mutagen}-${i}`} opacity={focus ? 1 : 0.16}>
                     <path d={d} fill="none" stroke={color}
@@ -349,7 +330,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${f.kind === "自化"
                         ? "bg-[var(--surface-2)] text-[var(--gold)] ring-1 ring-[var(--gold)]"
                         : f.kind === "冲宫"
-                          ? "bg-[#4a2e2a] text-[#f0a49c]"
+                          ? "bg-[var(--bad-bg)] text-[var(--bad)]"
                           : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                         {f.kind}
                       </span>
@@ -592,22 +573,25 @@ function drawZeriCard(canvas: HTMLCanvasElement, result: ZeriResult, day: ZeriRe
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const INK = "#ece5d3", DIM = "#98a1ba", GOLD = "#c9a86a", GOLD_LT = "#e8c87a";
+  const INK = cssToken("--text", "#f3ecdc"), DIM = cssToken("--dim", "#b8b2a4"),
+    GOLD = cssToken("--gold", "#d6bc8a"), GOLD_LT = cssToken("--gold-bright", "#f2e3bb");
   const SERIF = `"Noto Serif SC","Songti SC","SimSun",serif`;
   const SANS = `"PingFang SC","Microsoft YaHei",sans-serif`;
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "#141c33"); grad.addColorStop(0.55, "#0d111d"); grad.addColorStop(1, "#10182c");
+  grad.addColorStop(0, cssToken("--surface", "#211a12"));
+  grad.addColorStop(0.55, cssToken("--bg", "#14100b"));
+  grad.addColorStop(1, cssToken("--deep", "#191309"));
   ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
   let seed = 11;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let i = 0; i < 130; i++) {
     ctx.beginPath();
     ctx.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.8, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(220,228,255,${0.15 + rnd() * 0.5})`;
+    ctx.fillStyle = cssTokenRgba("--text", 0.15 + rnd() * 0.5, "226,222,210");
     ctx.fill();
   }
   ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.strokeRect(28, 28, W - 56, H - 56);
-  ctx.strokeStyle = "rgba(201,168,106,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(42, 42, W - 84, H - 84);
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.4, "214,188,138"); ctx.lineWidth = 1; ctx.strokeRect(42, 42, W - 84, H - 84);
 
   ctx.textAlign = "center";
   ctx.fillStyle = GOLD; ctx.font = `34px ${SANS}`;
@@ -623,7 +607,7 @@ function drawZeriCard(canvas: HTMLCanvasElement, result: ZeriResult, day: ZeriRe
   // 参考分圆环
   const cx = W / 2, cy = 560, r = 92;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(201,168,106,0.25)"; ctx.lineWidth = 14; ctx.stroke();
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.25, "214,188,138"); ctx.lineWidth = 14; ctx.stroke();
   ctx.beginPath();
   ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * day.score) / 100);
   ctx.strokeStyle = GOLD; ctx.lineCap = "round"; ctx.stroke();
@@ -874,8 +858,8 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
 
   const LEVEL_STYLE: Record<string, string> = {
     "需留意": "bg-[var(--vermillion)] text-white",
-    "平中有慎": "bg-[#8a6a3b] text-white",
-    "顺势月": "bg-[#4d8a72] text-white",
+    "平中有慎": "bg-[var(--quan)] text-white",
+    "顺势月": "bg-[var(--ke)] text-white",
     "平稳": "bg-[var(--surface-2)] text-[var(--dim)]",
   };
 
@@ -888,7 +872,7 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             <span className="rounded-full bg-[var(--vermillion)] px-2 py-0.5 text-[11px] font-bold text-white">
               预警月 {result.warnCount}
             </span>
-            <span className="rounded-full bg-[#4d8a72] px-2 py-0.5 text-[11px] font-bold text-white">
+            <span className="rounded-full bg-[var(--ke)] px-2 py-0.5 text-[11px] font-bold text-white">
               顺势月 {result.goodCount}
             </span>
           </>
@@ -924,7 +908,7 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   className={`rounded-xl border px-3.5 py-3 ${m.level === "需留意"
                     ? "border-[var(--vermillion)]/70 bg-[var(--surface-2)]"
                     : m.level === "顺势月"
-                      ? "border-[#4d8a72]/70 bg-[var(--surface-2)]"
+                      ? "border-[var(--ke)]/70 bg-[var(--surface-2)]"
                       : "border-[var(--border)] bg-[var(--bg)]"}`}>
                   <button type="button" aria-expanded={open}
                     onClick={() => setOpenMonth(open ? null : m.label)}
@@ -956,7 +940,7 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                           {m.alerts.map((a, i) => (
                             <li key={i} className="flex items-start gap-1.5 text-[13px] leading-5">
                               <span aria-hidden="true"
-                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${a.level === "高" ? "bg-[var(--vermillion)]" : "bg-[#8a6a3b]"}`}>
+                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${a.level === "高" ? "bg-[var(--vermillion)]" : "bg-[var(--quan)]"}`}>
                                 !
                               </span>
                               <span><span className="font-bold">{a.level}预警</span>　{a.text}</span>

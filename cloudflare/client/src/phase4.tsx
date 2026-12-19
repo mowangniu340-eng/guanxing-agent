@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api, type ApiResponse } from "./api";
 
-const FIELDS = { analyzeYingqi: { events: { year: { name: "year" }, note: { name: "note", maxLength: 60 } } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
@@ -427,7 +427,7 @@ function SchoolPoints({ school }: { school: School }) {
           <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
             {p.heading}
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.tone === "吉"
-              ? "bg-[#4d8a72] text-white" : p.tone === "慎"
+              ? "bg-[var(--ke)] text-white" : p.tone === "慎"
                 ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
               {p.tone}
             </span>

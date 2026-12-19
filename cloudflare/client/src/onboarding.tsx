@@ -153,10 +153,10 @@ export function TourOverlay({ step, total, def, nextLabel, extraAction, onNext, 
         <div aria-hidden="true" className="pointer-events-none absolute rounded-xl border-2 border-[var(--gold)] transition-all duration-300"
           style={{
             top: rect.top, left: rect.left, width: rect.width, height: rect.height,
-            boxShadow: "0 0 0 9999px rgba(5,8,16,0.66), 0 0 18px 2px color-mix(in srgb, var(--gold) 45%, transparent)",
+            boxShadow: "0 0 0 9999px rgba(4,4,6,0.66), 0 0 18px 2px color-mix(in srgb, var(--gold) 45%, transparent)",
           }} />
       ) : (
-        <div aria-hidden="true" className="absolute inset-0 bg-[rgba(5,8,16,0.66)]" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[rgba(4,4,6,0.66)]" />
       )}
       <div ref={cardRef}
         className="absolute rounded-2xl border border-[var(--gold)]/70 bg-[var(--surface)] p-4 shadow-2xl transition-all duration-300"

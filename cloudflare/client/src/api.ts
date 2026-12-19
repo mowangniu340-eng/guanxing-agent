@@ -39,12 +39,32 @@ const ACTIONS = [
 const rawApi: Record<string, (args: any) => Promise<any>> = {};
 for (const name of ACTIONS) rawApi[name] = (args: any) => call(name, args);
 
+
+/** 排盘人姓名只在本机标题展示，不发往服务端（与 Space 版一致）。 */
+function stripChartName(args: unknown): unknown {
+  if (!args || typeof args !== "object") return args;
+  const isBirth = (v: Record<string, unknown>) =>
+    typeof v.date === "string" && typeof v.gender === "string" && "name" in v;
+  const out: Record<string, unknown> = { ...(args as Record<string, unknown>) };
+  if (isBirth(out)) delete out.name;
+  for (const key of ["a", "b"]) {
+    const v = out[key];
+    if (v && typeof v === "object" && isBirth(v as Record<string, unknown>)) {
+      const copy: Record<string, unknown> = { ...(v as Record<string, unknown>) };
+      delete copy.name;
+      out[key] = copy;
+    }
+  }
+  return out;
+}
+
 // 游客体验一次的统一拦截点（与 Space 版一致，见 guest-trial.ts）。
 export const api: any = new Proxy(rawApi, {
   get(target, prop, receiver) {
     const fn = Reflect.get(target, prop, receiver) as unknown;
     if (typeof fn !== "function" || typeof prop !== "string") return fn;
-    return async (args: unknown) => {
+    return async (rawArgs: unknown) => {
+      const args = stripChartName(rawArgs);
       if (!isReadingAction(prop, args))
         return (fn as (a: unknown) => Promise<unknown>)(args);
       const ticket = beginGuestReading();

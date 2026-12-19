@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
 import { MiniChart, scorePalaces, type Chart } from "./fortune";
+import { cssToken, cssTokenRgba } from "./theme";
 
 export type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 export type DailyData = ApiResponse<typeof api, "dailyFortune">;
@@ -87,7 +88,7 @@ export function SoundToggle({ soundOn, onChange }: {
   return (
     <button type="button" aria-pressed={soundOn} onClick={() => onChange(!soundOn)}
       aria-label={`音效与震动${soundOn ? "已开启，点击关闭" : "已关闭，点击开启"}`}
-      className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--dim)] hover:border-[var(--gold)]">
+      className="btn-ghost shrink-0 px-1.5 py-1.5 text-xs">
       音效 {soundOn ? "开" : "关"}
     </button>
   );
@@ -277,7 +278,12 @@ export function RadarChart({ dims, overall }: { dims: CompatDim[]; overall: numb
 
 /* ---------- Canvas 导出通用 ---------- */
 
-const INK = "#ece5d3", DIM = "#98a1ba", GOLD = "#c9a86a", GOLD_LT = "#e8c87a";
+/* 海报色板与内部界面同一套令牌，导出时按当前主题读取 */
+let INK = "#f3ecdc", DIM = "#b8b2a4", GOLD = "#d6bc8a", GOLD_LT = "#f2e3bb";
+function refreshPosterPal() {
+  INK = cssToken("--text", INK); DIM = cssToken("--dim", DIM);
+  GOLD = cssToken("--gold", GOLD); GOLD_LT = cssToken("--gold-bright", GOLD_LT);
+}
 const SERIF = `"Noto Serif SC","Songti SC","SimSun",serif`;
 const SANS = `"PingFang SC","Microsoft YaHei",sans-serif`;
 
@@ -288,23 +294,24 @@ function starDots(ctx: CanvasRenderingContext2D, w: number, h: number, n: number
     const x = rnd() * w, y = rnd() * h, r = 0.8 + rnd() * 1.8;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(220,228,255,${0.15 + rnd() * 0.5})`;
+    ctx.fillStyle = cssTokenRgba("--text", 0.15 + rnd() * 0.5, "226,222,210");
     ctx.fill();
   }
 }
 
 function cardBase(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  refreshPosterPal();
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, "#141c33");
-  grad.addColorStop(0.55, "#0d111d");
-  grad.addColorStop(1, "#10182c");
+  grad.addColorStop(0, cssToken("--surface", "#211a12"));
+  grad.addColorStop(0.55, cssToken("--bg", "#14100b"));
+  grad.addColorStop(1, cssToken("--deep", "#191309"));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   starDots(ctx, w, h, Math.floor(w * h / 9000));
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 2.5;
   ctx.strokeRect(28, 28, w - 56, h - 56);
-  ctx.strokeStyle = "rgba(201,168,106,0.4)";
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.4, "214,188,138");
   ctx.lineWidth = 1;
   ctx.strokeRect(42, 42, w - 84, h - 84);
 }
@@ -459,9 +466,9 @@ function drawDailyCard(canvas: HTMLCanvasElement, daily: DailyData, content: Dai
       drawWrapped(ctx, item, x + colW / 2, yPos + 66 + i * 92, colW - 30, 46, "center");
     });
   };
-  drawCol("宜", content.yi.length ? content.yi : ["顺其自然"], 110, "#57b58a");
-  drawCol("慎", content.ji.length ? content.ji : ["无特别忌讳"], 110 + colW, "#e0685c");
-  ctx.strokeStyle = "rgba(201,168,106,0.35)";
+  drawCol("宜", content.yi.length ? content.yi : ["顺其自然"], 110, cssToken("--good", "#57b58a"));
+  drawCol("慎", content.ji.length ? content.ji : ["无特别忌讳"], 110 + colW, cssToken("--ji", "#e0685c"));
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.35, "214,188,138");
   ctx.beginPath();
   ctx.moveTo(W / 2, yPos - 36);
   ctx.lineTo(W / 2, yPos + 66 + 2 * 92);
@@ -486,7 +493,7 @@ function drawDailyCard(canvas: HTMLCanvasElement, daily: DailyData, content: Dai
   const widths = luckText.map((t) => ctx.measureText(t).width + 64);
   let x = (W - widths.reduce((s, w) => s + w, 0) - 24) / 2;
   luckText.forEach((t, i) => {
-    x += pill(ctx, t, x, yPos, 32, "rgba(201,168,106,0.16)", GOLD_LT) + 12;
+    x += pill(ctx, t, x, yPos, 32, cssTokenRgba("--gold", 0.16, "214,188,138"), GOLD_LT) + 12;
     void i;
   });
 
@@ -530,13 +537,13 @@ function drawPoster(canvas: HTMLCanvasElement, chart: Chart, conclusion: string,
   // 命宫主星亮星
   const sx = W / 2, sy = 250;
   const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, 130);
-  grad.addColorStop(0, "rgba(217,180,92,0.55)");
-  grad.addColorStop(1, "rgba(217,180,92,0)");
+  grad.addColorStop(0, cssTokenRgba("--lu", 0.55, "220,188,114"));
+  grad.addColorStop(1, cssTokenRgba("--lu", 0, "220,188,114"));
   ctx.fillStyle = grad;
   ctx.beginPath(); ctx.arc(sx, sy, 130, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#f3d98b";
+  ctx.fillStyle = GOLD_LT;
   ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(243,217,139,0.7)";
+  ctx.strokeStyle = cssTokenRgba("--gold-bright", 0.7, "242,227,187");
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(sx - 52, sy); ctx.lineTo(sx + 52, sy);
@@ -568,7 +575,7 @@ function drawPoster(canvas: HTMLCanvasElement, chart: Chart, conclusion: string,
     const widths = labels.map((t) => ctx.measureText(t).width + 36 * 1.4);
     let x = (W - widths.reduce((s, w) => s + w, 0) - (labels.length - 1) * 16) / 2;
     labels.forEach((t) => {
-      x += pill(ctx, t, x, yPos, 36, GOLD, "#131a2c") + 16;
+      x += pill(ctx, t, x, yPos, 36, GOLD, cssToken("--on-accent", "#171208")) + 16;
     });
     yPos += 110;
   }
@@ -584,7 +591,7 @@ function drawPoster(canvas: HTMLCanvasElement, chart: Chart, conclusion: string,
   }
 
   // 核心结论
-  ctx.strokeStyle = "rgba(201,168,106,0.4)";
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.4, "214,188,138");
   ctx.beginPath();
   ctx.moveTo(160, yPos);
   ctx.lineTo(W - 160, yPos);
@@ -628,7 +635,7 @@ function drawLongImage(canvas: HTMLCanvasElement, question: string,
       font: `bold 38px ${SANS}`, color: GOLD_LT, lh: 52, gap: 10,
     });
     if (sec.verdict) blocks.push({ text: sec.verdict, font: `36px ${SANS}`, color: INK, lh: 54, gap: 8 });
-    if (sec.body) blocks.push({ text: sec.body, font: `33px ${SANS}`, color: "#c9cede", lh: 52, gap: 10 });
+    if (sec.body) blocks.push({ text: sec.body, font: `33px ${SANS}`, color: cssToken("--dim", "#b8b2a4"), lh: 52, gap: 10 });
     if (sec.evidence.length) blocks.push({
       text: `依据：${sec.evidence.join("；")}`,
       font: `27px ${SANS}`, color: DIM, lh: 40, gap: 30,
@@ -638,7 +645,7 @@ function drawLongImage(canvas: HTMLCanvasElement, question: string,
     blocks.push({ text: reasoning.conclusion, font: `34px ${SANS}`, color: INK, lh: 54, gap: 30 });
   }
   for (const c of reasoning.cautions) {
-    blocks.push({ text: `提醒：${c}`, font: `31px ${SANS}`, color: "#f0b48c", lh: 48, gap: 14 });
+    blocks.push({ text: `提醒：${c}`, font: `31px ${SANS}`, color: cssToken("--warn-text", "#f0b48c"), lh: 48, gap: 14 });
   }
   let height = 120;
   for (const b of blocks) {
@@ -851,7 +858,7 @@ function drawHemingPoster(canvas: HTMLCanvasElement, chartA: Chart, chartB: Char
   ctx.font = `34px ${SANS}`;
   ctx.fillStyle = DIM;
   ctx.fillText(compat.dims.map((d) => `${d.name} ${d.score}`).join("　"), W / 2, 720);
-  ctx.strokeStyle = "rgba(201,168,106,0.4)";
+  ctx.strokeStyle = cssTokenRgba("--gold", 0.4, "214,188,138");
   ctx.beginPath(); ctx.moveTo(160, 800); ctx.lineTo(W - 160, 800); ctx.stroke();
   ctx.fillStyle = GOLD_LT;
   ctx.font = `bold 42px ${SERIF}`;
@@ -907,7 +914,7 @@ const HEMING_CHIPS: { focus: HemingFocus; label: string }[] = [
   { focus: "yearly", label: "今年相处运势" },
 ];
 const LINE_COLOR: Record<CrossLine["kind"], string> = {
-  match: "#e8c87a", lu: "#57b58a", ji: "#e0685c", ke: "#57b58a", quan: "#6b93d6",
+  match: "var(--gold-bright)", lu: "var(--ke-bright)", ji: "var(--ji)", ke: "var(--ke-bright)", quan: "var(--quan)",
 };
 
 export function HemingCard({ chartA, chartB, pending, onAnalyze, onSelectPalaceA }: {

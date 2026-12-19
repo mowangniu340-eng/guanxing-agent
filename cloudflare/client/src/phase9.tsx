@@ -13,7 +13,7 @@ type AnnotateFn, type BirthInput
 } from "./phase8";
 export type { SavedQuote } from "./lecture-hall";
 
-const FIELDS = { forkSimulator: { matter: { name: "matter", maxLength: 60 }, pathA: { name: "pathA", maxLength: 40 }, pathB: { name: "pathB", maxLength: 40 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 type MentorResult = ApiResponse<typeof api, "mentorLesson">;
@@ -272,7 +272,7 @@ export function MentorPanel({ birth, onAnnotate, chart = null, instanceName = "�
                 <input type="checkbox" checked={!!practiceDone[i]}
                   onChange={(e) => setPracticeDone((p) => ({ ...p, [i]: e.target.checked }))}
                   aria-label={`练习任务：${task}`}
-                  className="mt-1.5 h-4 w-4 shrink-0 accent-[#c9a86a]" />
+                  className="mt-1.5 h-4 w-4 shrink-0 accent-[var(--gold)]" />
                 <span className={practiceDone[i] ? "text-[var(--dim)] line-through" : ""}>{task}</span>
               </label>
             </li>
@@ -436,7 +436,7 @@ export function MentorPanel({ birth, onAnnotate, chart = null, instanceName = "�
                         onClick={() => recordAnswer(qi, oi)}
                         aria-label={`选项：${opt}${revealed && oi === q.answer ? "，正确答案" : chosen ? "，你选的" : ""}`}
                         className={`rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-100 ${revealed && oi === q.answer
-                          ? "border-[#4d8a72] bg-[#4d8a72] font-bold text-white"
+                          ? "border-[var(--ke)] bg-[var(--ke)] font-bold text-white"
                           : chosen
                             ? "border-[var(--vermillion)] bg-[var(--vermillion)] font-bold text-white"
                             : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
@@ -635,7 +635,7 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
                 <span key={e.date} className="flex min-w-0 flex-1 flex-col items-center gap-0.5"
                   title={`${e.date} 运势${e.score}分 心情${MOODS[e.mood - 1]}`}>
                   <span className="text-[10px] font-bold text-[var(--gold)]">{e.mood}</span>
-                  <span className={`w-full rounded-t ${e.score >= 55 ? "bg-[#4d8a72]" : e.score < 45 ? "bg-[var(--vermillion)]/70" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}
+                  <span className={`w-full rounded-t ${e.score >= 55 ? "bg-[var(--ke)]" : e.score < 45 ? "bg-[var(--vermillion)]/70" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}
                     style={{ height: `${Math.max(8, e.score * 0.7)}px` }} />
                   <span className="text-[9px] text-[var(--dim)]">{e.date.slice(8)}日</span>
                 </span>
@@ -661,7 +661,7 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-bold">{e.date}</span>
                 <span className="text-[var(--dim)]">流日{e.stemBranch} · 命宫落{e.palace}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${e.score >= 55 ? "bg-[#4d8a72] text-white" : e.score < 45 ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${e.score >= 55 ? "bg-[var(--ke)] text-white" : e.score < 45 ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                   运势 {e.score} 分
                 </span>
                 <span className="rounded-full border border-[var(--gold)]/60 px-2 py-0.5 text-[11px] font-bold text-[var(--gold)]">
@@ -816,7 +816,7 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
                   <span className="flex w-full items-end justify-center gap-px">
                     <span className="w-[42%] rounded-t bg-[var(--gold)]" style={{ height: `${Math.max(6, y.scoreA * 0.75)}px` }} />
-                    <span className="w-[42%] rounded-t bg-[#4d8a72]" style={{ height: `${Math.max(6, y.scoreB * 0.75)}px` }} />
+                    <span className="w-[42%] rounded-t bg-[var(--ke)]" style={{ height: `${Math.max(6, y.scoreB * 0.75)}px` }} />
                   </span>
                   <span className="text-[9px] leading-3 text-[var(--dim)]">{String(y.year).slice(2)}年</span>
                 </button>
@@ -830,7 +830,7 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                       <span className="font-bold">{y.year}年</span>
                       <span className="text-[var(--dim)]"> {y.stemBranch} · {y.age}岁 · {y.decadePalace}大限</span>
                       <span className="ml-2 font-bold text-[var(--gold)]">A {y.scoreA}</span>
-                      <span className="ml-1.5 font-bold text-[#7fbfa5]">B {y.scoreB}</span>
+                      <span className="ml-1.5 font-bold text-[var(--ke-bright)]">B {y.scoreB}</span>
                       <span className="ml-2 text-[var(--dim)]">{y.lead === "持平" ? "持平" : `路径${y.lead}占优`}</span>
                     </summary>
                     <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
@@ -854,11 +854,11 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
 /* ================= 4. 流年放映厅（专业版） ================= */
 const theaterCache = new Map<string, TheaterResult>();
 const TAG_STYLE: Record<string, string> = {
-  "进取年": "bg-[#4d8a72] text-white",
+  "进取年": "bg-[var(--ke)] text-white",
   "蓄力年": "bg-[var(--vermillion)] text-white",
   "大限交接": "bg-[var(--gold)] text-[var(--on-accent)]",
   "化忌入命": "bg-[var(--vermillion)] text-white",
-  "化禄入关键宫": "bg-[#4d8a72] text-white",
+  "化禄入关键宫": "bg-[var(--ke)] text-white",
 };
 
 export function TheaterPanel({ birth, pending, onAnnotate, onPushReasoning }: {

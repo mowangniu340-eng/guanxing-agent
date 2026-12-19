@@ -1,10 +1,11 @@
 import {
 useEffect, useLayoutEffect, useRef, useState,
-type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
+type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject,
 } from "react";
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard } from "./conclusion-card";
+import { CardSectionLabel, ConclusionCard } from "./conclusion-card";
+import { AgentAvatar, AvatarView, MyAvatar } from "./avatar";
 import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 import {
 DualChartCard, HeatLegend, KLineCard, TimelineCard,
@@ -38,6 +39,7 @@ import {
 ForkPanel, MoodDiaryPanel, TheaterPanel,
 } from "./phase9";
 import { MentorSpace } from "./mentor";
+import { DepthSky } from "./depth-sky";
 import {
 AccountPanel, LoginScreen, SavedChartsSection, UserChip,
 type AuthUser, type BirthLike,
@@ -53,11 +55,15 @@ TOUR_STEPS, TourOverlay, TourWaitingChip,
 guestTourDone, guestTourDoneInSession, markGuestTourDone,
 } from "./onboarding";
 
-const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 type Topic = "overview" | "yearly" | "career" | "love" | "health" | "decadal" | "pattern";
-interface Birth { date: string; time: string; gender: "male" | "female"; city?: string }
+interface Birth {
+  date: string; time: string; gender: "male" | "female"; city?: string;
+  /** 排盘人姓名（可选）：标题显示「姓名 · 日期 · 五行局」；只在本机展示，不发往服务端。 */
+  name?: string;
+}
 /** 方案一「对话即界面」：工具结果以卡片嵌入对话流，不再有底部抽屉 */
 type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" | "ji"
   | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning"
@@ -91,7 +97,7 @@ interface Msg {
   compare?: { question: string; plain: Reasoning; brain: Reasoning };
 }
 
-const EXAMPLE: Required<Birth> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
+const EXAMPLE: Required<Omit<Birth, "name">> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
 const CITIES = ["北京", "上海", "广州", "深圳", "成都", "西安", "武汉", "杭州", "南京", "重庆",
   "天津", "长沙", "郑州", "沈阳", "哈尔滨", "乌鲁木齐", "拉萨", "昆明", "台北", "香港"];
 const SHICHEN: { name: string; range: string; time: string }[] = [
@@ -122,8 +128,8 @@ const HEMING_TOPICS: { focus: HemingFocus; label: string; ask: string }[] = [
 ];
 const GRID_BRANCHES = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
 const MUTAGEN_STYLE: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
-  "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
+  "禄": "bg-[var(--lu)] text-[var(--on-lu)]", "权": "bg-[var(--quan)] text-[var(--on-quan)]",
+  "科": "bg-[var(--ke)] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const TYPE_LABELS: Record<string, string> = {
   major_star: "主星", minor_star: "辅星", palace: "宫位", sihua: "四化",
@@ -141,9 +147,22 @@ const nextId = () => ++msgSeq;
    （化禄/科=吉化、化权、化忌=阻力），提到三方四正画会照虚线。 */
 type RelationKind = "lu" | "quan" | "ke" | "ji" | "trine";
 interface ChartRelation { from: string; to: string; kind: RelationKind; label: string }
+/** 盘面标注徽标：回答里提到的每一层信号都落到宫位上明示（如「限忌·贪狼」
+    「大限命」），不依赖当前时间层叠加——叠加只显示一层时，
+    其它层的四化（大限化忌等）也必须在盘面上看得见，否则用户莫名其妙。 */
+interface ChartMark { palace: string; label: string; mutagen?: string }
 interface ChartAnnotation {
   section: number; heading: string;
   palaces: string[]; stars: string[]; relations: ChartRelation[];
+  marks?: ChartMark[];
+  /** 本宫：该要点的主讲宫位，三方四正光网以它为焦点（不是上次点选的宫位） */
+  focus?: string;
+}
+/** 一层运限的四化落点（生年/大限/流年/流月/流日/流时），供标注解析逐层核对。 */
+interface AnnotationLayer {
+  label: string; short: string; words: string[];
+  mingPalace: string | null;
+  landings: { star: string; mutagen: string; palace: string }[];
 }
 const BRANCH_ORDER = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
 const PALACE_ALIASES: Record<string, string> = {
@@ -162,7 +181,7 @@ const MUTAGEN_EFFECT: Record<string, (theme: string) => string> = {
   "忌": (t) => `${t}易有阻力、需留意课题`,
 };
 const RELATION_COLOR: Record<RelationKind, string> = {
-  lu: "#d9b45c", ke: "#57b58a", quan: "#6b93d6", ji: "#e0685c", trine: "#c9a86a",
+  lu: "var(--lu)", ke: "var(--ke-bright)", quan: "var(--quan)", ji: "var(--ji)", trine: "var(--chart-line)",
 };
 
 /** 十天干四化表（禄权科忌序，通识；与服务端飞星派飞化口径一致） */
@@ -178,6 +197,82 @@ const MUTAGEN_SEQ = ["禄", "权", "科", "忌"] as const;
 function starPalaceOf(chart: Chart, star: string): string | null {
   return chart.palaces.find((p) =>
     [...p.majorStars, ...p.minorStars].some((s) => s.name === star))?.name ?? null;
+}
+
+/** 标注解析用的各层四化落点：生年恒有；大限/流年优先取与当前选中年份一致的
+    时间层结果（与盘面叠加、流派取干口径一致），其次时间轴所选大限/流年，
+    再退回排盘时当前大限/流年；流月/流日/流时只在时间层结果同年时取。 */
+function buildAnnotationLayers(
+  chart: Chart, timeline: Timeline | null, selectedYear: number,
+  layerResult: TimeLayersResult | null,
+): AnnotationLayer[] {
+  const layers: AnnotationLayer[] = [{
+    label: "生年", short: "生", words: ["生年", "本命"], mingPalace: "命宫",
+    landings: chart.sihua.map((s) => ({
+      star: s.star, mutagen: s.mutagen.replace(/^化/, ""), palace: s.palace,
+    })),
+  }];
+  const layerMatches = !!layerResult
+    && Number.parseInt(layerResult.dateLabel, 10) === selectedYear;
+  const horo = chart.horoscope && !("error" in chart.horoscope) ? chart.horoscope : null;
+  const decade = timeline?.decades.find(
+    (d) => selectedYear >= d.startYear && selectedYear <= d.endYear) ?? null;
+  const yearEntry = timeline?.years.find((y) => y.year === selectedYear) ?? null;
+  const mingByBranch = (stemBranch?: string) => stemBranch
+    ? chart.palaces.find((p) => p.branch === stemBranch.slice(-1))?.name ?? null : null;
+
+  const decLayer = layerMatches ? layerResult?.layers.decadal : null;
+  if (decLayer) {
+    layers.push({
+      label: "大限", short: "限", words: ["大限"], mingPalace: decLayer.palace,
+      landings: decLayer.mutagen,
+    });
+  } else if (decade) {
+    layers.push({
+      label: "大限", short: "限", words: ["大限"], mingPalace: decade.palace,
+      landings: locateMutagen(chart, decade.mutagen),
+    });
+  } else if (horo?.decadal) {
+    layers.push({
+      label: "大限", short: "限", words: ["大限"],
+      mingPalace: chart.palaces.find(
+        (p) => p.decadal?.stemBranch === horo.decadal?.stemBranch)?.name ?? null,
+      landings: locateMutagen(chart, horo.decadal.mutagen),
+    });
+  }
+
+  const yearLayer = layerMatches ? layerResult?.layers.yearly : null;
+  if (yearLayer) {
+    layers.push({
+      label: "流年", short: "年", words: ["流年"], mingPalace: yearLayer.palace,
+      landings: yearLayer.mutagen,
+    });
+  } else if (yearEntry) {
+    layers.push({
+      label: "流年", short: "年", words: ["流年"],
+      mingPalace: mingByBranch(yearEntry.stemBranch),
+      landings: locateMutagen(chart, yearEntry.mutagen),
+    });
+  } else if (horo?.yearly) {
+    layers.push({
+      label: "流年", short: "年", words: ["流年"],
+      mingPalace: mingByBranch(horo.yearly.stemBranch),
+      landings: locateMutagen(chart, horo.yearly.mutagen),
+    });
+  }
+
+  if (layerMatches && layerResult) {
+    const extra: [keyof TimeLayersResult["layers"], string, string][] = [
+      ["monthly", "流月", "月"], ["daily", "流日", "日"], ["hourly", "流时", "时"],
+    ];
+    for (const [key, label, short] of extra) {
+      const l = layerResult.layers[key];
+      if (l) layers.push({
+        label, short, words: [label], mingPalace: l.palace, landings: l.mutagen,
+      });
+    }
+  }
+  return layers;
 }
 
 /** 多流派对照·盘面视角换算：切到某派时，盘面标注换成该派的看盘方式——
@@ -210,10 +305,15 @@ function schoolsPerspectiveAnnotation(
       });
     }
     return {
-      section, heading: `${schoolName}视角 · 宫干飞化`,
+      section, heading: `${schoolName}视角 · 宫干飞化`, focus: "命宫",
       palaces: palaces.slice(0, 6),
       stars: relations.map((r) => r.label.split("飞")[1]?.slice(0, 2) ?? "").filter(Boolean),
       relations: relations.slice(0, 6),
+      marks: relations.map((r) => ({
+        palace: r.to,
+        label: `飞${r.kind === "lu" ? "禄" : "忌"}·${r.label.split("飞")[1]?.slice(0, 2) ?? ""}`,
+        mutagen: r.kind === "lu" ? "禄" : "忌",
+      })),
     };
   }
   if (schoolIdx === 2) {
@@ -221,7 +321,7 @@ function schoolsPerspectiveAnnotation(
     const focus = "命宫";
     const trines = trinePalaces(chart, focus);
     return {
-      section, heading: `${schoolName}视角 · 三方四正`,
+      section, heading: `${schoolName}视角 · 三方四正`, focus,
       palaces: [focus, ...trines],
       stars: (chart.palaces.find((p) => p.name === focus)?.majorStars ?? []).map((s) => s.name),
       relations: trines.map((other) => ({
@@ -256,10 +356,15 @@ function schoolsPerspectiveAnnotation(
   }
   const merged = [...new Set([...palaces, ...schoolPalaces])];
   return {
-    section, heading: `${schoolName}视角 · 四化因果`,
+    section, heading: `${schoolName}视角 · 四化因果`, focus: merged[0],
     palaces: merged.slice(0, 6),
     stars: chart.sihua.map((s) => s.star),
     relations: relations.slice(0, 4),
+    marks: chart.sihua.map((s) => ({
+      palace: s.palace,
+      label: `生${s.mutagen.replace(/^化/, "")}·${s.star}`,
+      mutagen: s.mutagen.replace(/^化/, ""),
+    })),
   };
 }
 
@@ -274,7 +379,14 @@ function trinePalaces(chart: Chart, palaceName: string): string[] {
     .filter((n): n is string => !!n);
 }
 
-function deriveAnnotations(chart: Chart, reasoning: Reasoning): ChartAnnotation[] {
+function deriveAnnotations(
+  chart: Chart, reasoning: Reasoning, layers?: AnnotationLayer[],
+): ChartAnnotation[] {
+  // 各层四化落点：回答常跨层论断（流年层里谈大限化忌、禄权科叠加），
+  // 标注必须逐层核对并在盘面明示，不能只认生年四化、只靠当前层叠加徽标。
+  const annLayers = layers?.length
+    ? layers
+    : buildAnnotationLayers(chart, null, new Date().getFullYear(), null);
   const sections = reasoning.sections.length
     ? reasoning.sections
     : [{ heading: reasoning.title, body: reasoning.conclusion, evidence: [] as string[] }];
@@ -303,51 +415,216 @@ function deriveAnnotations(chart: Chart, reasoning: Reasoning): ChartAnnotation[
       const p = starPalace.get(s);
       if (p && !palaces.includes(p)) palaces.push(p);
     }
-
-    const relations: ChartRelation[] = [];
-    for (const s of chart.sihua) {
-      const mut = s.mutagen.replace(/^化/, ""); // sihua.mutagen 形如「化禄」
-      const hit = text.includes(`${s.star}化${mut}`)
-        || (text.includes(`化${mut}`) && (text.includes(s.star) || text.includes(s.palace)));
-      if (!hit) continue;
-      if (!palaces.includes(s.palace)) palaces.push(s.palace);
-      if (!stars.includes(s.star)) stars.push(s.star);
-      const theme = PALACE_THEME[s.palace] ?? s.palace;
-      const opposite = trinePalaces(chart, s.palace)[0];
-      // 四化本身标注在落宫（徽标+星曜高亮），不虚构来源宫位；
-      // 只有段落谈到对宫/相冲/相照时，才画落宫→对宫的因果箭头（如化忌冲命宫）。
-      if (opposite && (mentioned.some((m) => m.name === opposite) || /冲|照|对宫/.test(text))) {
-        if (!palaces.includes(opposite)) palaces.push(opposite);
-        const oppTheme = PALACE_THEME[opposite] ?? opposite;
-        relations.push({
-          from: s.palace, to: opposite, kind: MUTAGEN_KIND[mut] ?? "lu",
-          label: mut === "忌"
-            ? `${s.star}化忌在${s.palace}，冲${opposite} → ${oppTheme}易有阻力、需留意课题`
-            : `${s.star}化${mut}入${s.palace}，照${opposite} → ${MUTAGEN_EFFECT[mut]?.(oppTheme) ?? oppTheme}`,
-        });
-      } else {
-        relations.push({
-          from: s.palace, to: s.palace, kind: MUTAGEN_KIND[mut] ?? "lu",
-          label: `${s.star}化${mut}入${s.palace} → ${MUTAGEN_EFFECT[mut]?.(theme) ?? theme}`,
-        });
+    // 本宫 = 标题里最先点到的宫位（标题常省略「宫」字，如「大限田宅巨门旺」）；
+    // 标题没点宫时退回正文最先提到的宫位。光网以本宫为准，
+    // 不能停在上次点选的宫位上（点田宅要点却还画命宫三方四正即此病）。
+    let headingFocus: string | undefined;
+    let bestAt = Infinity, bestLen = -1;
+    for (const name of palaceNames) {
+      const terms = [name, name.replace(/宫$/, ""),
+        ...Object.entries(PALACE_ALIASES)
+          .filter(([, target]) => target === name)
+          .flatMap(([alias]) => [alias, alias.replace(/宫$/, "")])];
+      for (const term of terms) {
+        const at = sec.heading.indexOf(term);
+        if (at >= 0 && (at < bestAt || (at === bestAt && term.length > bestLen))) {
+          headingFocus = name; bestAt = at; bestLen = term.length;
+        }
       }
     }
+    const annFocus = headingFocus ?? mentioned[0]?.name ?? palaces[0];
+    if (annFocus) {
+      const at = palaces.indexOf(annFocus);
+      if (at > 0) palaces.splice(at, 1);
+      if (at !== 0) palaces.unshift(annFocus);
+    }
+
+    const relations: ChartRelation[] = [];
+    const marks: ChartMark[] = [];
+    const addMark = (palace: string, label: string, mutagen?: string) => {
+      if (!marks.some((m) => m.palace === palace && m.label === label))
+        marks.push({ palace, label, mutagen });
+      if (!palaces.includes(palace)) palaces.push(palace);
+    };
+    const addRelation = (r: ChartRelation) => {
+      if (!relations.some((x) => x.label === r.label)) relations.push(r);
+    };
+    // 逐层核对四化提及：带层名的（大限化忌/大限贪狼化忌/流年化忌入子女）、
+    // 不带层名但星+化对得上的（廉贞化忌）、化+落宫对得上的（化忌入子女），
+    // 命中即在落宫打层徽标（限忌·贪狼），盘面当前叠加哪一层都不影响标注完整。
+    for (const layer of annLayers) {
+      for (const l of layer.landings) {
+        const mut = l.mutagen;
+        const starMut = `${l.star}化${mut}`;
+        const nearLayer = (needle: string) => {
+          let at = text.indexOf(needle);
+          while (at >= 0) {
+            const win = text.slice(Math.max(0, at - 14), at);
+            if (layer.words.some((w) => win.includes(w))) return true;
+            at = text.indexOf(needle, at + 1);
+          }
+          return false;
+        };
+        const explicit = layer.words.some(
+          (w) => text.includes(`${w}化${mut}`) || text.includes(`${w}${starMut}`));
+        const qualified = explicit || nearLayer(starMut) || nearLayer(`化${mut}`);
+        const bare = text.includes(starMut)
+          || text.includes(`化${mut}入${l.palace}`)
+          || text.includes(`化${mut}在${l.palace}`)
+          || text.includes(`化${mut}落${l.palace}`)
+          || (text.includes(`化${mut}`) && text.includes(l.star)
+            && mentioned.some((m) => m.name === l.palace));
+        // 不带层名的提及若已被其它层名限定（如「流年廉贞化忌」），
+        // 不再误标到同星同化的其它层上。
+        const claimedByOther = annLayers.some((o) => o !== layer
+          && o.landings.some((x) => x.star === l.star && x.mutagen === mut)
+          && o.words.some((w) => text.includes(`${w}${starMut}`)
+            || text.includes(`${w}化${mut}`)));
+        const hit = qualified
+          ? explicit || text.includes(l.star)
+            || mentioned.some((m) => m.name === l.palace)
+          : bare && !claimedByOther;
+        if (!hit) continue;
+        addMark(l.palace, `${layer.short}${mut}·${l.star}`, mut);
+        if (!stars.includes(l.star)) stars.push(l.star);
+        const theme = PALACE_THEME[l.palace] ?? l.palace;
+        const opposite = trinePalaces(chart, l.palace)[0];
+        // 四化本身标注在落宫（徽标+星曜高亮），不虚构来源宫位；
+        // 只有段落谈到对宫/相冲/相照时，才画落宫→对宫的因果箭头（如化忌冲命宫）。
+        if (opposite && (mentioned.some((m) => m.name === opposite) || /冲|照|对宫/.test(text))) {
+          if (!palaces.includes(opposite)) palaces.push(opposite);
+          const oppTheme = PALACE_THEME[opposite] ?? opposite;
+          addRelation({
+            from: l.palace, to: opposite, kind: MUTAGEN_KIND[mut] ?? "lu",
+            label: mut === "忌"
+              ? `${layer.label}${l.star}化忌在${l.palace}，冲${opposite} → ${oppTheme}易有阻力、需留意课题`
+              : `${layer.label}${l.star}化${mut}入${l.palace}，照${opposite} → ${MUTAGEN_EFFECT[mut]?.(oppTheme) ?? oppTheme}`,
+          });
+        } else {
+          addRelation({
+            from: l.palace, to: l.palace, kind: MUTAGEN_KIND[mut] ?? "lu",
+            label: `${layer.label}${l.star}化${mut}入${l.palace} → ${MUTAGEN_EFFECT[mut]?.(theme) ?? theme}`,
+          });
+        }
+      }
+      // 各层命宫提及（大限行夫妻宫/流年命落田宅宫/大限命入官禄）：
+      // 在该层命宫落点打「大限命/流年命」徽标，与四化徽标同一套标注。
+      if (layer.mingPalace && layer.label !== "生年") {
+        const ming = layer.mingPalace;
+        const mingHit = layer.words.some((w) =>
+          text.includes(`${w}行${ming}`) || text.includes(`${w}行${ming.replace(/宫$/, "")}`)
+          || text.includes(`${w}命落${ming}`) || text.includes(`${w}命入${ming}`)
+          || text.includes(`${w}命在${ming}`) || text.includes(`${w}命宫在${ming}`)
+          || (text.includes(`${w}命`) && mentioned.some((m) => m.name === ming)));
+        if (mingHit) {
+          addMark(ming, `${layer.label}命`);
+          addRelation({
+            from: ming, to: ming, kind: "trine",
+            label: `${layer.label}命宫落本命${ming}`,
+          });
+        }
+      }
+    }
+    // 叠加/并见类论断（命宫禄权科叠加/官禄权科叠加/财帛权忌并见）：
+    // 把该宫实际叠到的各层四化逐个标出，用户才看得出是哪几层叠的。
+    for (const match of text.matchAll(/([禄权科忌]{2,4})(?:叠加|并见|同宫|会聚|交战|同见|叠|聚)/g)) {
+      const muts = [...new Set([...(match[1] ?? "")])];
+      const before = text.slice(Math.max(0, (match.index ?? 0) - 10), match.index ?? 0);
+      // 取离叠加词最近的宫名（全名或两字简称），避免窗口内先出现的宫位抢标
+      let stackPalace: string | undefined;
+      let bestEnd = -1;
+      for (const name of palaceNames) {
+        const terms = [name, name.replace(/宫$/, "")].filter((t) => t.length >= 2);
+        for (const term of terms) {
+          const at = before.lastIndexOf(term);
+          if (at >= 0 && at + term.length > bestEnd) {
+            bestEnd = at + term.length;
+            stackPalace = name;
+          }
+        }
+      }
+      stackPalace ??= annFocus;
+      if (!stackPalace) continue;
+      for (const layer of annLayers)
+        for (const l of layer.landings)
+          if (l.palace === stackPalace && muts.includes(l.mutagen)) {
+            addMark(l.palace, `${layer.short}${l.mutagen}·${l.star}`, l.mutagen);
+            if (!stars.includes(l.star)) stars.push(l.star);
+            addRelation({
+              from: l.palace, to: l.palace, kind: MUTAGEN_KIND[l.mutagen] ?? "lu",
+              label: `${layer.label}${l.star}化${l.mutagen}入${l.palace}（${stackPalace}${muts.join("")}叠加之一）`,
+            });
+          }
+    }
+    // 双忌/双禄类说法（廉贞双忌入疾厄）：同星同化在多层叠到同一宫，逐层标出
+    for (const match of text.matchAll(/双([禄权科忌])/g)) {
+      const mut = match[1] ?? "";
+      for (const layer of annLayers)
+        for (const l of layer.landings)
+          if (l.mutagen === mut
+            && (mentioned.some((m) => m.name === l.palace) || text.includes(l.star))) {
+            addMark(l.palace, `${layer.short}${mut}·${l.star}`, mut);
+            if (!stars.includes(l.star)) stars.push(l.star);
+            addRelation({
+              from: l.palace, to: l.palace, kind: MUTAGEN_KIND[mut] ?? "lu",
+              label: `${layer.label}${l.star}化${mut}入${l.palace}（双${mut}叠加之一）`,
+            });
+          }
+    }
     if (/三方四正|会照|对宫|三合/.test(text)) {
-      const focus = mentioned[0]?.name ?? "命宫";
+      const focus = annFocus ?? "命宫";
       for (const other of trinePalaces(chart, focus)) {
         if (!palaces.includes(other)) palaces.push(other);
-        relations.push({
+        addRelation({
           from: focus, to: other, kind: "trine",
           label: `${focus}三方四正会照${other}`,
         });
       }
     }
     return {
-      section: i + 1, heading: sec.heading,
-      palaces: palaces.slice(0, 6), stars: stars.slice(0, 8),
-      relations: relations.slice(0, 4),
+      section: i + 1, heading: sec.heading, focus: annFocus,
+      palaces: palaces.slice(0, 8), stars: stars.slice(0, 8),
+      relations: relations.slice(0, 6), marks: marks.slice(0, 10),
     };
   }).filter((a) => a.palaces.length > 0);
+}
+
+/* ---------- 答案年份 → 盘面同步 ----------
+   答案提到某一年（如「2026年天同化禄入子女」），盘面就必须标出该年
+   流年命宫与四化徽标、时间层同步切到该年流年，不能停在大限层让用户
+   对不上号。时机扫描答案以优选第一年为准；其余答案取结论/要点里
+   最先提到的近未来年份（出生年、久远年份不触发同步）。 */
+function mentionedYear(text: string): number | null {
+  const now = new Date().getFullYear();
+  // 覆盖「2026年」「2026流年命入官禄」「2032天梁化禄」等写法：
+  // 四位年份后跟年/流年，或直接跟汉字（干支/星曜），都算提到该年
+  for (const m of text.matchAll(/(20\d{2})(?!\d)(?:\s*(?:流年|年)|(?=[\u4e00-\u9fff]))/g)) {
+    const year = Number(m[1]);
+    if (year >= now - 1 && year <= now + 15) return year;
+  }
+  return null;
+}
+
+function pickAnswerYear(reasoning: Reasoning): number | null {
+  const best = reasoning.timing?.bestYears[0];
+  if (best) return best;
+  const texts = [
+    reasoning.summary,
+    ...reasoning.sections.map((s) => `${s.heading} ${s.verdict}`),
+    reasoning.summaryPlain,
+    reasoning.conclusion.slice(0, 400),
+  ];
+  for (const text of texts) {
+    const year = text ? mentionedYear(text) : null;
+    if (year) return year;
+  }
+  return null;
+}
+
+function sectionYear(reasoning: Reasoning, sectionIdx: number): number | null {
+  const sec = reasoning.sections[sectionIdx];
+  if (!sec) return null;
+  return mentionedYear(`${sec.heading} ${sec.verdict} ${sec.body}`);
 }
 
 /* 开场摘要：结论卡 + 要点 chips，不再整段文字墙（渲染见 OpeningCard） */
@@ -411,7 +688,7 @@ function AnimToggle({ animOn, onChange }: { animOn: boolean; onChange: (v: boole
   return (
     <button type="button" aria-pressed={animOn} onClick={() => onChange(!animOn)}
       aria-label={`动画${animOn ? "已开启，点击关闭" : "已关闭，点击开启"}`}
-      className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--dim)] hover:border-[var(--gold)]">
+      className="btn-ghost shrink-0 px-1.5 py-1.5 text-xs">
       动画 {animOn ? "开" : "关"}
     </button>
   );
@@ -569,7 +846,7 @@ function LinkOverlay({ link }: { link: { cardKey: string; palace: string } | nul
       <path d={path} fill="none" stroke="var(--gold)" strokeWidth="1.6" opacity="0.35" />
       <path d={path} fill="none" stroke="var(--gold-bright)" strokeWidth="2"
         strokeDasharray="3 9" strokeLinecap="round" className="fly-line" />
-      <circle r="3.5" fill="#f3d98b">
+      <circle r="3.5" fill="var(--gold-bright)">
         <animateMotion dur="1.1s" repeatCount="indefinite" path={path} />
       </circle>
     </svg>
@@ -667,6 +944,58 @@ export function App() {
   });
   const [layerResult, setLayerResult] = useState<TimeLayersResult | null>(null);
   const [layerLoading, setLayerLoading] = useState(false);
+  // 标注解析的各层四化落点（生年/大限/流年/流月/流日/流时）：
+  // 回答提到哪一层信号，盘面就标哪一层，不被当前叠加层遮住
+  const annLayers = () => chart
+    ? buildAnnotationLayers(chart, timeline, selectedYear, layerResult) : [];
+  // 时间层请求序号：答案年份同步与手动点选并发时，只认最后一次结果，
+  // 避免旧年份的叠加盖住新同步的流年标注
+  const layerFetchSeq = useRef(0);
+  /** 把盘面时间层同步到某一年流年：选中年、时间层页签、叠加开关一起切，
+      并拉该年五层数据，盘面随即标出该年流年命宫与四化徽标。 */
+  const applyYearToChart = (year: number) => {
+    setSelectedYear(year);
+    setOverlayOn(true);
+    const sel: LayerSelection = { ...layerSel, layer: "yearly", year };
+    setLayerSel(sel);
+    if (!birth) return;
+    const seq = ++layerFetchSeq.current;
+    setLayerLoading(true);
+    api.timeLayers({ ...birth, school, ...sel, interpret: false, history: [] })
+      .then((r) => { if (layerFetchSeq.current === seq) setLayerResult(r); })
+      .catch(() => { /* 拉取失败保留时间轴流年叠加兜底 */ })
+      .finally(() => { if (layerFetchSeq.current === seq) setLayerLoading(false); });
+  };
+  /** 按目标年份构建标注解析层：时机扫描自带该年流年命宫/四化落点，
+      优先于时间轴推算，保证徽标与答案说的年份严格一致。 */
+  const annotationLayersFor = (reasoning: Reasoning, year: number | null): AnnotationLayer[] => {
+    if (!chart) return [];
+    const layers = buildAnnotationLayers(chart, timeline, year ?? selectedYear, layerResult);
+    const scanYear = year
+      ? reasoning.timing?.years.find((y) => y.year === year) : undefined;
+    if (!scanYear) return layers;
+    return [
+      ...layers.filter((l) => l.label !== "流年"),
+      {
+        label: "流年", short: "年",
+        words: ["流年", `${scanYear.year}年`, `${scanYear.year}`],
+        mingPalace: scanYear.yearlyMingPalace || null,
+        landings: scanYear.mutagen,
+      },
+    ];
+  };
+  /** 新答案落地：先把盘面同步到答案提到的年份（时机答案=优选第一年），
+      再按该年份的各层落点解析标注，徽标与答案年份对得上。 */
+  const applyAnswerAnnotations = (msgId: number, reasoning: Reasoning) => {
+    if (!chart) return;
+    const year = pickAnswerYear(reasoning);
+    if (year) applyYearToChart(year);
+    const ann = deriveAnnotations(chart, reasoning, annotationLayersFor(reasoning, year));
+    setAnnotations(ann);
+    setActiveSection(ann[0]?.section ?? null);
+    setActiveMsgId(msgId);
+    setPulseKey((k) => k + 1);
+  };
   // 五期：飞星模拟器当前推演宫位（点宫位翻牌/对话按钮都可带入）
   const [flyPalace, setFlyPalace] = useState("命宫");
   // 输入框「+」工具菜单（分组选择，结果卡片进对话流）
@@ -730,10 +1059,10 @@ export function App() {
     return () => clearInterval(t);
   }, [pending]);
 
-  // 排盘入场动画约 2.6 秒，可跳过，不阻塞数据与对话
+  // ③ 排盘仪式约 3.4 秒（星尘汇聚→命盘凝聚→星曜落宫→四化光束），可跳过，不阻塞数据与对话
   useEffect(() => {
     if (!entering) return;
-    const t = setTimeout(() => setEntering(false), 2600);
+    const t = setTimeout(() => setEntering(false), 3400);
     return () => clearTimeout(t);
   }, [entering]);
 
@@ -981,11 +1310,7 @@ export function App() {
     try {
       const reasoning = await call(brainOn);
       const msgId = nextId();
-      const ann = deriveAnnotations(chart, reasoning);
-      setAnnotations(ann);
-      setActiveSection(ann[0]?.section ?? null);
-      setActiveMsgId(msgId);
-      setPulseKey((k) => k + 1);
+      applyAnswerAnnotations(msgId, reasoning);
       setMessages((prev) => [...prev, { id: msgId, role: "agent", reasoning }]);
       if (soundRef.current) playAnswerSound();
     } catch {
@@ -1023,7 +1348,7 @@ export function App() {
           initialChart={chart}
           instanceLabel={partner ? "甲方命盘" : "你的命盘"}
           exitLabel={birth ? "返回对话" : "返回入口"}
-          guest={guest}
+          guest={guest} animOn={animOn}
           guestTrialUsed={trialUsed}
           onExit={() => setMentorOpen(false)}
           onLogin={guest ? exitGuestToLogin : undefined} />
@@ -1070,6 +1395,17 @@ export function App() {
     setFlippedPalace(name);
     setFlipKey((k) => k + 1);
     setChartOpen(true);
+    // 手机端命盘区限高滚动、最下一排宫位常被切掉一半，且宫位菜单
+    // 渲染在盘面下方可视区外——点了像没反应。点中后把命盘区滚到
+    // 「被点宫位完整露出 + 菜单完整露出」的位置，反馈立刻可见。
+    setTimeout(() => {
+      const wrap = chartWrapRef.current;
+      const menu = wrap?.querySelector<HTMLElement>("[data-palace-menu]");
+      const cell = wrap?.querySelector<HTMLElement>(`[data-palace="${name}"]`);
+      (menu ?? cell)?.scrollIntoView({
+        behavior: animOn ? "smooth" : "auto", block: "nearest",
+      });
+    }, 80);
     const hit = annotations.find((a) => a.palaces.includes(name));
     if (hit && activeMsgId !== null) {
       setActiveSection(hit.section);
@@ -1105,11 +1441,7 @@ export function App() {
           ...birth, question: question?.trim() || undefined, history,
         });
         const msgId = nextId();
-        const ann = deriveAnnotations(chart, result.reasoning);
-        setAnnotations(ann);
-        setActiveSection(ann[0]?.section ?? null);
-        setActiveMsgId(msgId);
-        setPulseKey((k) => k + 1);
+        applyAnswerAnnotations(msgId, result.reasoning);
         setMessages((prev) => [...prev, {
           id: msgId, role: "agent", reasoning: result.reasoning, schools: result,
         }]);
@@ -1138,11 +1470,7 @@ export function App() {
           ...birth, matter: matter.trim(), horizonYears, history,
         });
         const msgId = nextId();
-        const ann = deriveAnnotations(chart, result.reasoning);
-        setAnnotations(ann);
-        setActiveSection(ann[0]?.section ?? null);
-        setActiveMsgId(msgId);
-        setPulseKey((k) => k + 1);
+        applyAnswerAnnotations(msgId, result.reasoning);
         setMessages((prev) => [...prev, {
           id: msgId, role: "agent", reasoning: result.reasoning, oneMatter: result,
         }]);
@@ -1172,11 +1500,7 @@ export function App() {
           ...birth, question: question?.trim() || undefined, history,
         });
         const msgId = nextId();
-        const ann = deriveAnnotations(chart, result.reasoning);
-        setAnnotations(ann);
-        setActiveSection(ann[0]?.section ?? null);
-        setActiveMsgId(msgId);
-        setPulseKey((k) => k + 1);
+        applyAnswerAnnotations(msgId, result.reasoning);
         setMessages((prev) => [...prev, {
           id: msgId, role: "agent", reasoning: result.reasoning, consult: result,
         }]);
@@ -1219,7 +1543,11 @@ export function App() {
     // 九期专业向子集其余工具：日记/分叉/放映厅，输入提到直接打开对应工具卡
     if (/情绪.*日记|心情日记|运势日记|记录心情|心情.*运势/.test(q)) { openFeature("mood"); return; }
     if (/人生分叉|分叉模拟|两条路|两个选择.*推演|抉择推演/.test(q)) { openFeature("fork"); return; }
-    if (/流年放映厅|未来10年|未来十年|逐年推演|关键年/.test(q)) { openFeature("theater"); return; }
+    // 时机类问题（未来10年哪年适合…）走对话逐年扫描排序，不被放映厅工具卡截走
+    if (/流年放映厅|逐年推演|关键年/.test(q)
+      || (/未来10年|未来十年/.test(q) && !/什么时候|哪年|哪一年|时机|适合/.test(q))) {
+      openFeature("theater"); return;
+    }
     // 八期实战与留存：输入提到直接打开对应工具卡
     if (/事业命盘地图|事业地图|适合什么行业|适合.*行业|事业高峰/.test(q)) { openFeature("career"); return; }
     if (/财运周期|进财窗口|破财.*年|财运.*曲线/.test(q)) { openFeature("wealth"); return; }
@@ -1311,11 +1639,7 @@ export function App() {
       try {
         const [plain, brain] = await Promise.all([turn.call(false), turn.call(true)]);
         const msgId = nextId();
-        const ann = deriveAnnotations(chart, brain.brain ? brain : plain);
-        setAnnotations(ann);
-        setActiveSection(ann[0]?.section ?? null);
-        setActiveMsgId(msgId);
-        setPulseKey((k) => k + 1);
+        applyAnswerAnnotations(msgId, brain.brain ? brain : plain);
         setMessages((prev) => [...prev, {
           id: msgId, role: "agent", reasoning: brain,
           compare: { question: turn.askText, plain, brain },
@@ -1329,9 +1653,16 @@ export function App() {
       } finally { setPending(""); }
     })();
   };
-  // 点关键点 → 盘面只标注该点涉及的宫位/因果（不抢滚动，用户想看再点「看盘面」）
+  // 点关键点 → 盘面只标注该点涉及的宫位/因果（不抢滚动，用户想看再点「看盘面」）；
+  // 该点提到某一年时，时间层同步切到该年流年，盘面标出该年流年命宫与四化
   const selectSection = (msgId: number, reasoning: Reasoning, sectionIdx: number) => {
-    setAnnotations(deriveAnnotations(chart, reasoning));
+    const year = sectionYear(reasoning, sectionIdx);
+    if (year) applyYearToChart(year);
+    const ann = deriveAnnotations(chart, reasoning, annotationLayersFor(reasoning, year));
+    setAnnotations(ann);
+    // 选中环同步移到该要点的本宫，与徽章/三方四正光网同一宫位，不再一盘两焦点
+    const focus = ann.find((a) => a.section === sectionIdx + 1)?.focus;
+    if (focus) setSelectedPalace(focus);
     setActiveSection(sectionIdx + 1);
     setActiveMsgId(msgId);
     setPulseKey((k) => k + 1);
@@ -1340,7 +1671,10 @@ export function App() {
   // hover/聚焦关键点卡 → 左侧宫位同步亮起 + 飞线连接；离开恢复点击选中的标注
   const hoverSection = (msgId: number, reasoning: Reasoning, sectionIdx: number | null) => {
     if (sectionIdx === null) { setHoverAnn(null); setHoverLink(null); return; }
-    const ann = deriveAnnotations(chart, reasoning).find((a) => a.section === sectionIdx + 1);
+    // hover 不切时间层（避免盘面被划过动作反复改年），但标注按该点年份解析
+    const ann = deriveAnnotations(chart, reasoning,
+      annotationLayersFor(reasoning, sectionYear(reasoning, sectionIdx)))
+      .find((a) => a.section === sectionIdx + 1);
     setHoverAnn(ann ?? null);
     const palace = ann?.palaces[0];
     setHoverLink(palace ? { cardKey: `${msgId}-${sectionIdx}`, palace } : null);
@@ -1392,11 +1726,7 @@ export function App() {
   const pushReasoning = (askText: string, reasoning: Reasoning) => {
     if (pending) return;
     const msgId = nextId();
-    const ann = deriveAnnotations(chart, reasoning);
-    setAnnotations(ann);
-    setActiveSection(ann[0]?.section ?? null);
-    setActiveMsgId(msgId);
-    setPulseKey((k) => k + 1);
+    applyAnswerAnnotations(msgId, reasoning);
     setMessages((prev) => [...prev,
       { id: nextId(), role: "user", text: askText },
       { id: msgId, role: "agent", reasoning }]);
@@ -1405,9 +1735,11 @@ export function App() {
   // 基础能力：时间层点选 → 拉五层数据叠加盘面；解读时推入对话（三层回答）
   const fetchLayer = async (sel: LayerSelection, sch: SchoolLens, interpret: boolean) => {
     if (interpret && blockGuestReading()) return;
+    const seq = ++layerFetchSeq.current;
     setLayerLoading(true);
     try {
       const r = await api.timeLayers({ ...birth, school: sch, ...sel, interpret, history });
+      if (layerFetchSeq.current !== seq) return; // 已有更新的时间层请求，旧结果不盖盘面
       setLayerResult(r);
       if (interpret) {
         const schoolLabel = sch === "feixing" ? "飞星" : sch === "sihua" ? "四化" : "三合";
@@ -1419,7 +1751,19 @@ export function App() {
         }
       }
     } catch { /* 叠加失败保留旧层，不打断对话 */ }
-    finally { setLayerLoading(false); }
+    finally { if (layerFetchSeq.current === seq) setLayerLoading(false); }
+  };
+  // 逐年扫描条点选某一年：时间层切到该年流年，盘面标出该年流年命宫与
+  // 四化徽标，标注按该年落点重解析（不留优选年份的旧徽标）
+  const pickTimingYear = (msgId: number, reasoning: Reasoning, year: number) => {
+    applyYearToChart(year);
+    const ann = deriveAnnotations(chart, reasoning, annotationLayersFor(reasoning, year));
+    setAnnotations(ann);
+    setActiveMsgId(msgId);
+    setActiveSection((prev) =>
+      ann.some((a) => a.section === prev) ? prev : ann[0]?.section ?? null);
+    setPulseKey((k) => k + 1);
+    setChartOpen(true);
   };
   const selectLayer = (sel: LayerSelection) => {
     setLayerSel(sel);
@@ -1441,7 +1785,14 @@ export function App() {
         kind: MUTAGEN_KIND[s.mutagen.slice(-1)] ?? "trine",
         label: `${s.star}${s.mutagen}入${s.palace}→${MUTAGEN_EFFECT[s.mutagen.slice(-1)]?.(PALACE_THEME[s.palace] ?? s.palace) ?? ""}`,
       }));
-    setAnnotations([{ section: 1, heading, palaces: valid, stars: [], relations }]);
+    setAnnotations([{
+      section: 1, heading, focus: valid[0], palaces: valid, stars: [], relations,
+      marks: chart.sihua.filter((s) => valid.includes(s.palace)).map((s) => ({
+        palace: s.palace,
+        label: `生${s.mutagen.slice(-1)}·${s.star}`,
+        mutagen: s.mutagen.slice(-1),
+      })),
+    }]);
     setActiveSection(1);
     setActiveMsgId(null);
     setSelectedPalace(valid[0]!);
@@ -1460,8 +1811,11 @@ export function App() {
     }));
     const palaces = [...new Set(flies.flatMap((f) => [f.fromPalace, f.toPalace]))];
     setAnnotations([{
-      section: 1, heading, palaces: palaces.slice(0, 6),
+      section: 1, heading, focus: flies[0]!.fromPalace, palaces: palaces.slice(0, 6),
       stars: flies.map((f) => f.star), relations,
+      marks: flies.map((f) => ({
+        palace: f.toPalace, label: `飞${f.mutagen}·${f.star}`, mutagen: f.mutagen,
+      })),
     }]);
     setActiveSection(1);
     setActiveMsgId(null);
@@ -1476,7 +1830,7 @@ export function App() {
   // 多流派对照·同题竞答：切派时盘面同步换该派标注视角；回「对照」恢复三派综合标注
   const applySchoolPerspective = (msgId: number, result: SchoolsResult, view: number | null) => {
     if (view === null) {
-      const ann = deriveAnnotations(chart, result.reasoning);
+      const ann = deriveAnnotations(chart, result.reasoning, annLayers());
       setAnnotations(ann);
       setActiveSection(ann[0]?.section ?? null);
       setActiveMsgId(msgId);
@@ -1639,33 +1993,50 @@ export function App() {
   return (
     <div data-anim={animOn ? "on" : "off"} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <Starfield animOn={animOn} soulStar={mingStar ?? chart.soulStar} />
+      <DepthSky animOn={animOn} soulStar={mingStar ?? chart.soulStar} />
       <LinkOverlay link={animOn ? hoverLink : null} />
-      <main className="relative z-10 mx-auto flex h-dvh w-full max-w-6xl flex-col px-3 pb-3 lg:px-5">
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3">
-          <p className="min-w-0 truncate text-sm text-[var(--dim)]">
+      <main className="relative z-10 mx-auto flex h-dvh w-full max-w-[1440px] flex-col px-4 pb-3 sm:px-6 lg:px-8">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] pb-2.5 pt-3.5 max-lg:flex-col max-lg:items-stretch">
+          {/* 标题处是排盘人的位置：排盘人头像 + 姓名为主标题，日期/五行局等作副信息；
+              未填姓名时主标题回退为日期 · 五行局（默认显示）。
+              平台 logo 只留对话命理师头像处（AgentAvatar），不在这里出现。 */}
+          <div className="flex min-w-0 items-center gap-2.5">
             {partner ? (
-              <>
-                <span className="font-ziwei-serif text-base font-bold text-[var(--text)]">
-                  双人合盘 · 甲方{chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命
-                  × 乙方{partner.chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命
-                </span>
-                <span className="ml-2 hidden sm:inline">
-                  甲方{chart.fiveElementsClass} · 乙方{partner.chart.fiveElementsClass} · 契合度参考分 {computeCompatibility(chart, partner.chart).overall}
-                </span>
-              </>
+              <span className="flex shrink-0 -space-x-2" aria-hidden="true">
+                <AvatarView name={birth?.name || "甲"} spec={null} size={34} />
+                <AvatarView name={partner.birth.name || "乙"} spec={null} size={34} />
+              </span>
+            ) : user && (!birth?.name || birth.name === user.displayName) ? (
+              <MyAvatar name={user.displayName} size={36} />
             ) : (
-              <>
-                <span className="font-ziwei-serif text-base font-bold text-[var(--text)]">
-                  {chart.lunarDate} · {chart.fiveElementsClass}
+              <AvatarView name={birth?.name || "命"} spec={null} size={36} />
+            )}
+            {partner ? (
+              <span className="min-w-0">
+                <span className="block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
+                  {birth?.name || partner.birth.name
+                    ? `${birth?.name || "甲方"} × ${partner.birth.name || "乙方"}`
+                    : "双人合盘"}
                 </span>
-                <span className="ml-2 hidden sm:inline">
+                <span className="block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
+                  {birth?.name || "甲方"}{chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命 · {chart.fiveElementsClass}
+                  {" × "}{partner.birth.name || "乙方"}{partner.chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命 · {partner.chart.fiveElementsClass}
+                  {" · "}契合度参考分 {computeCompatibility(chart, partner.chart).overall}
+                </span>
+              </span>
+            ) : (
+              <span className="min-w-0">
+                <span className="block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
+                  {birth?.name || `${chart.lunarDate} · ${chart.fiveElementsClass}`}
+                </span>
+                <span className="block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
+                  {birth?.name ? `${chart.lunarDate} · ${chart.fiveElementsClass} · ` : ""}
                   命宫在{chart.soulPalaceBranch} · 身宫在{chart.bodyPalaceBranch} · {chart.zodiac}／{chart.sign}
                 </span>
-              </>
+              </span>
             )}
-          </p>
-          <span className="flex flex-wrap items-center justify-end gap-2">
+          </div>
+          <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1 max-lg:justify-between">
             <ThemeSwitcher compact align="left" />
             {partner && (
               <span className="hidden rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)] sm:inline">
@@ -1676,25 +2047,20 @@ export function App() {
             <AnimToggle animOn={animOn} onChange={(v) => { setAnimOn(v); if (!v) setEntering(false); }} />
             <button type="button" onClick={replayTour} aria-label="重看功能引导"
               title="重看功能引导"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-sm font-bold text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+              className="btn-ghost flex h-8 w-8 shrink-0 items-center justify-center text-sm font-bold">
               ?
             </button>
+            <span aria-hidden="true" className="basis-full lg:hidden" />
             <UserChip user={user}
               onClick={() => user ? setAccountOpen(true) : exitGuestToLogin()} />
-            <button type="button" onClick={enterMentor}
-              aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度"
-              title="师承模式 · 独立教学空间"
-              className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
-              师承
-            </button>
             {guest && trialUsed ? (
               <button type="button" onClick={exitGuestToLogin}
-                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
+                className="btn-primary rounded-full px-4 py-1.5 text-sm font-bold">
                 登录 / 注册
               </button>
             ) : (
               <button type="button" onClick={reset} data-tour="cast-form"
-                className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm hover:border-[var(--gold)]">
+                className="btn-ghost px-2 py-1.5 text-sm font-bold">
                 重新排盘
               </button>
             )}
@@ -1702,13 +2068,13 @@ export function App() {
         </header>
         {accountPanel}
 
-        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-cols-[400px_minmax(0,1fr)]">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4 lg:grid lg:grid-cols-[470px_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[520px_minmax(0,1fr)]">
           <section aria-label="命盘" ref={chartWrapRef} data-tour="chart"
-            className="chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[54dvh] lg:pr-1 lg:pb-2">
+            className="chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[54dvh] lg:pb-4 lg:pr-2">
             {/* 命盘区：盘面 + 点宫位菜单 + 时间层横条，徽章/详解在下方滚动 */}
-            <div className="bg-[var(--bg)] pb-1">
+            <div className="pb-1">
             <button type="button" onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen}
-              className="flex w-full items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm lg:hidden">
+              className="flex w-full items-center justify-between py-1 text-sm lg:hidden">
               <span className="font-ziwei-serif font-bold">
                 {partner ? `双人命盘 · ${sideLabel}盘` : "十二宫命盘"}{activeSection !== null && annotations.length > 0 && (
                   <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
@@ -1719,10 +2085,10 @@ export function App() {
               <span className="text-[var(--dim)]">{chartOpen ? "收起 ▲" : "展开看标注 ▼"}</span>
             </button>
             <div className={chartOpen ? "mt-2 lg:mt-0" : "hidden lg:block"}>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-[var(--gold)]">
-                  {partner ? "双人命盘" : "十二宫命盘"}{!partner && yearOverlay && (
-                    <span className="ml-1.5 font-normal text-[var(--dim)]">
+              <div className="mb-2 flex items-baseline justify-between gap-2 max-lg:hidden">
+                <span className="font-ziwei-serif text-[16px] font-black tracking-[0.18em] text-[var(--text)] max-lg:hidden">
+                  {partner ? "双人命盘" : "十二宫命盘"}{(!partner || hemingSide === "a") && yearOverlay && (
+                    <span className="ml-2 font-sans text-[11px] font-normal tracking-normal text-[var(--dim)]">
                       · 已叠加 {yearOverlay.label ? `${layerResult?.dateLabel ?? ""} ${yearOverlay.label}` : `${selectedYear} 流年`}
                     </span>
                   )}
@@ -1734,7 +2100,7 @@ export function App() {
                         onClick={() => { setHemingSide(side); setFlippedPalace(null); }}
                         className={`rounded-full px-3 py-1 text-[12px] font-bold ${hemingSide === side
                           ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
-                        {side === "a" ? "甲方盘" : "乙方盘"}
+                        {side === "a" ? `${birth?.name || "甲方"}盘` : `${partner.birth.name || "乙方"}盘`}
                       </button>
                     ))}
                   </span>
@@ -1752,8 +2118,18 @@ export function App() {
                 )}
               </div>
               {!partner && (
-                <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
                   <SchoolSwitch school={school} onChange={changeSchool} />
+                  <button type="button" role="switch" aria-checked={heatOn}
+                    aria-label="吉凶热力图开关（手机端），十二宫按吉凶强弱上色"
+                    onClick={() => setHeatOn((v) => !v)}
+                    className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--dim)] lg:hidden">
+                    <span aria-hidden="true"
+                      className={`relative inline-block h-5 w-9 rounded-full transition-colors ${heatOn ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${heatOn ? "left-[18px] bg-[var(--on-accent)]" : "left-0.5 bg-[var(--dim)]"}`} />
+                    </span>
+                    吉凶热力
+                  </button>
                   <span className="hidden text-[11px] text-[var(--dim)] sm:inline">
                     {school === "feixing" ? "飞星：流年/流月取命宫宫干飞化"
                       : school === "sihua" ? "四化：流年取太岁干、流月取月干"
@@ -1769,7 +2145,7 @@ export function App() {
                   entering={entering && animOn} animOn={animOn} hoverAnn={hoverAnn}
                   flippedPalace={flippedPalace} flipKey={flipKey}
                   heatOn={!partner && heatOn} palaceScores={palaceScores}
-                  yearOverlay={partner ? null : yearOverlay} compact
+                  yearOverlay={partner && hemingSide === "b" ? null : yearOverlay} compact
                   patternPalaces={partner ? new Set<string>() : new Set(litConditions.map((c) => c.palace))}
                   patternStars={partner ? new Set<string>() : new Set(litConditions.flatMap((c) => c.star ? [c.star] : []))} />
                 {entering && animOn && (
@@ -1780,16 +2156,25 @@ export function App() {
                 )}
               </div>
 
-              {/* 点宫位菜单：直接解读此宫 / 飞星模拟 / 追踪因果链 */}
+              {/* 点宫位菜单：直接解读此宫 / 飞星模拟 / 追踪因果链。
+                  命盘区限高滚动时菜单在盘面下方可视区外，点宫位后
+                  flipPalace 会把命盘区滚到菜单完整露出（此前点击
+                  最下一排宫位看起来没反应）。 */}
               {flipped && (
-                <div className="flip-in mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                <div data-palace-menu=""
+                  className="flip-in relative z-30 mt-2 flex items-center gap-1.5 overflow-x-auto rounded-full border border-[var(--gold)]/45 bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-2.5 py-1.5 shadow-[0_14px_34px_-12px_rgba(0,0,0,0.75)] backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="group" aria-label={`${flipped.name}菜单`}>
-                  <span className="shrink-0 font-ziwei-serif text-[13px] font-black text-[var(--gold)]">
-                    {partner ? `${sideLabel}·` : ""}{flipped.name}
-                  </span>
+                  <button type="button"
+                    onClick={() => chartWrapRef.current
+                      ?.querySelector<HTMLElement>("[data-palace-detail]")
+                      ?.scrollIntoView({ behavior: animOn ? "smooth" : "auto", block: "nearest" })}
+                    aria-label={`查看${flipped.name}详解`}
+                    className="shrink-0 whitespace-nowrap font-ziwei-serif text-[13px] font-black text-[var(--gold)]">
+                    {partner ? `${sideLabel}·` : ""}{flipped.name}详解↓
+                  </button>
                   <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
                     aria-label={partner ? `结合双盘解读${sideLabel}${flipped.name}` : `解读${flipped.name}`}
-                    className="shrink-0 whitespace-nowrap rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--on-accent)] disabled:opacity-50">
+                    className="btn-primary shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 font-ziwei-serif text-[13px] font-black disabled:opacity-50">
                     {partner ? "结合双盘解读此宫" : "解读此宫"}
                   </button>
                   {!partner && (
@@ -1851,9 +2236,9 @@ export function App() {
 
               {/* 格局徽章墙：点徽章逐项点亮成立条件（单人模式） */}
               {!partner && (
-              <div className="mt-2.5" aria-label="格局徽章">
-                <p className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[12px] font-bold text-[var(--gold)]">格局徽章</span>
+              <div className="mt-5 border-t border-[var(--border)] pt-4" aria-label="格局徽章">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">格局</span>
                   {chart.patterns.length === 0 && (
                     <span className="text-[11px] text-[var(--dim)]">未命中显性格局，以三方四正与四化论</span>
                   )}
@@ -1911,8 +2296,8 @@ export function App() {
 
               {/* 宫位翻牌详解 */}
               {flipped && (
-                <div key={`${flipped.name}-${flipKey}`}
-                  className="flip-in mt-2.5 rounded-lg border border-[var(--gold)]/50 bg-[var(--surface)] px-3 py-2.5"
+                <div key={`${flipped.name}-${flipKey}`} data-palace-detail=""
+                  className="flip-in mt-2.5 scroll-mt-2 rounded-lg border border-[var(--gold)]/50 bg-[var(--surface)] px-3 py-2.5"
                   aria-label={`${flipped.name}详解`}>
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-ziwei-serif text-base font-black">{partner ? `${sideLabel}·` : ""}{flipped.name}</span>
@@ -1963,12 +2348,12 @@ export function App() {
                 </div>
               )}
 
-              <div className="mt-2.5 space-y-1 text-[13px] leading-5">
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-bold text-[var(--gold)]">{partner ? `${sideLabel}生年四化` : "四化"}</span>
+              <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4 text-[13px] leading-5">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <span className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">{partner ? `${sideLabel}生年四化` : "生年四化"}</span>
                   {sideChart.sihua.map((s) => (
-                    <span key={s.star + s.mutagen} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px]">
-                      {s.star}{s.mutagen}→{s.palace}
+                    <span key={s.star + s.mutagen} className="rounded-full border border-[var(--border)] px-2.5 py-1 font-ziwei-serif text-[12px]">
+                      {s.star}{s.mutagen} → {s.palace}
                     </span>
                   ))}
                 </p>
@@ -1980,6 +2365,10 @@ export function App() {
                       : "点宫位翻牌看详解；划过或点回答里的关键点，盘面同步亮起对应宫位与因果光流。"}</p>
                   );
                   const labels = ann.relations.map((r) => r.label);
+                  // 与盘面光网同一焦点口径，写明本宫，免得连线看着像画错宫
+                  const trineFocus = ann.relations.find((r) => r.kind === "trine")?.from
+                    ?? ann.focus ?? ann.palaces[0];
+                  const trines = trineFocus ? trinePalaces(sideChart, trineFocus) : [];
                   return (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
                       <p className="text-[12px] leading-5">
@@ -1991,6 +2380,11 @@ export function App() {
                       </p>
                       {labels.length > 0 && (
                         <p className="mt-0.5 text-[11px] leading-4 text-[var(--dim)]">{labels.join("；")}</p>
+                      )}
+                      {trineFocus && trines.length === 3 && (
+                        <p className="mt-0.5 text-[11px] leading-4 text-[var(--dim)]">
+                          三方四正以<span className="font-bold text-[var(--gold)]">{trineFocus}</span>为本宫：对宫{trines[0]} · 三合{trines[1]}、{trines[2]}
+                        </p>
                       )}
                       <p className="mt-1 flex flex-wrap gap-x-2.5 text-[10px] text-[var(--dim)]" aria-label="标注图例">
                         <span><span aria-hidden="true" className="mr-0.5 inline-block w-3 border-t-2 align-middle" style={{ borderColor: RELATION_COLOR.lu }} />化禄</span>
@@ -2009,14 +2403,15 @@ export function App() {
 
           {/* 右栏对话为主区：回答与工具卡都在这条流里 */}
           <section aria-label="与 Agent 对话" data-tour="chat"
-            className="flex min-h-0 min-w-0 flex-1 flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
-            <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4 sm:px-5">
+            className="flex min-h-0 min-w-0 flex-1 flex-col lg:border-l lg:border-[var(--border)] lg:pl-8">
+            <div ref={scrollRef} className="min-h-0 flex-1 space-y-7 overflow-y-auto px-0.5 py-2 lg:pr-2">
               {messages.map((m, mi) => m.tool ? (
                 <ToolCard key={m.id} label={TOOL_LABELS[m.tool]}>
                   {renderTool(m.tool)}
                 </ToolCard>
               ) : (
                 <MessageBubble key={m.id} msg={m} pending={!!pending}
+                  userName={user?.displayName ?? "客"}
                   chart={chart} partner={!!partner} partnerChart={partner?.chart}
                   question={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text ?? ""}
                   onFollowUp={askFree} onShowChart={showChart}
@@ -2033,6 +2428,9 @@ export function App() {
                     : undefined}
                   onSectionHover={m.reasoning
                     ? (idx) => hoverSection(m.id, m.reasoning as Reasoning, idx)
+                    : undefined}
+                  onPickYear={m.reasoning
+                    ? (year) => pickTimingYear(m.id, m.reasoning as Reasoning, year)
                     : undefined}
                   onRetry={m.error ? () => retryRef.current?.() : undefined} />
               ))}
@@ -2055,16 +2453,17 @@ export function App() {
               )}
             </div>
 
-            <div className="border-t border-[var(--border)] px-3.5 pb-safe pt-3 sm:px-5">
+            <div className="border-t border-[var(--border)] px-0.5 pb-safe pt-3 lg:pr-2">
               <p className="mb-1 hidden items-center gap-1.5 truncate text-[11px] text-[var(--dim)] sm:flex">
-                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#4d8a72]" />
+                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ke)]" />
                 {partner
                   ? "双人合盘 AI 分析已启用 · 双盘 + 合盘图谱为推理依据"
                   : "AI 综合分析已启用 · 知识图谱为推理依据"}
               </p>
               {guest && !trialUsed && (
-                <p role="status" className="mb-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] leading-5 text-[var(--dim)]">
-                  游客体验一次：盘面可先慢慢看，完成一次完整解读后需注册或登录继续使用；游客数据不保存。
+                <p role="status" className="mb-2 truncate text-[12px] leading-5 text-[var(--dim)]">
+                  <span className="mr-2 font-bold tracking-[0.2em] text-[var(--gold)]">游客体验</span>
+                  一次完整解读后需注册或登录继续 · 数据不保存
                 </p>
               )}
               {guest && trialUsed && (
@@ -2103,7 +2502,7 @@ export function App() {
                 </span>
                 <button type="button" disabled={!!pending} onClick={compareBrain}
                   aria-label="一键双版对比：同一问题生成原模式与大脑模式两版并排，判断哪版更好"
-                  className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
+                  className="btn-ghost shrink-0 px-1 py-1 text-[12px] font-bold disabled:opacity-50">
                   双版对比
                 </button>
               </div>
@@ -2126,23 +2525,23 @@ export function App() {
                   role="group" aria-label="常用入口">
                   <button type="button" disabled={!!pending}
                     onClick={() => askFree("结合我的命盘，详细说说我今天的运势和注意事项")}
-                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--gold)] bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--gold)]/60 px-4 py-1.5 font-ziwei-serif text-[14px] font-bold text-[var(--gold-bright)] disabled:opacity-50">
                     今日运势
                   </button>
                   {TOPICS.filter((t) => t.topic === "overview" || t.topic === "yearly").map((t) => (
                     <button key={t.topic} type="button" disabled={!!pending} onClick={() => askTopic(t)}
-                      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+                      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] px-4 py-1.5 font-ziwei-serif text-[14px] text-[var(--dim)] transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold-bright)] disabled:opacity-50">
                       {t.label}
                     </button>
                   ))}
                   <button type="button" disabled={!!pending} onClick={() => askConsult()}
                     aria-label="命理师会诊，天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文"
-                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] px-4 py-1.5 font-ziwei-serif text-[14px] text-[var(--dim)] transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold-bright)] disabled:opacity-50">
                     命理师会诊
                   </button>
                   <button type="button" onClick={enterLinked}
                     aria-label="时间轴与人生K线联动卡片进对话流，拖年份看流年四化叠加左栏主命盘"
-                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] px-4 py-1.5 font-ziwei-serif text-[14px] text-[var(--dim)] transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold-bright)]">
                     时间轴+K线
                   </button>
                 </div>
@@ -2226,13 +2625,13 @@ export function App() {
                   </p>
                 </div>
               )}
-              <div className="mt-2.5 flex items-start gap-2">
+              <div className="mt-3 flex items-start gap-2.5">
                 <button type="button" aria-expanded={plusOpen} data-tour="tools"
                   aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、实战、留存、研习分组工具"}
                   onClick={() => setPlusOpen((v) => !v)}
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xl font-bold leading-none ${plusOpen
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-xl font-light leading-none transition-colors ${plusOpen
                     ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
-                    : "border-[var(--gold)]/70 bg-[var(--bg)] text-[var(--gold)]"}`}>
+                    : "border-[var(--border)] text-[var(--gold)] hover:border-[var(--gold)]/70"}`}>
                   {plusOpen ? "×" : "+"}
                 </button>
                 <div className="min-w-0 flex-1">
@@ -2292,8 +2691,8 @@ function dateIssue(yS: string, mS: string, dS: string): { date: string; issue: s
 }
 
 const segmentInputCls =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-2.5 text-center text-xl font-bold tabular-nums outline-none focus:border-[var(--gold)]";
-const segmentLabelCls = "mb-1 block text-center text-[11px] text-[var(--dim)]";
+  "input-numeral w-full rounded-xl border border-[var(--border)] bg-[var(--deep)] px-2 py-3 text-center text-[26px] leading-none outline-none transition-colors placeholder:text-[var(--dim)]/40 focus:border-[var(--gold)]/80";
+const segmentLabelCls = "mb-1.5 block text-center text-[11px] font-bold tracking-[0.3em] text-[var(--dim)]";
 
 function BirthDatePicker({ onChange }: { onChange: (date: string, issue: string) => void }) {
   const [yS, setYS] = useState("");
@@ -2451,13 +2850,13 @@ function BirthDatePicker({ onChange }: { onChange: (date: string, issue: string)
           可连续输入 19900520，或粘贴 1990-05-20
         </p>
         <button type="button" onClick={togglePanel} aria-expanded={open}
-          className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--gold)]">
+          className="btn-ghost shrink-0 px-1 py-1.5 text-xs font-bold">
           {open ? "收起选择器 ▲" : "点选年月日 ▼"}
         </button>
       </div>
 
       {open && (
-        <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
+        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 p-3.5">
           <div className="flex gap-1.5" role="group" aria-label="选择步骤">
             {stepTab("year", yS.length === 4 ? `${yS} 年` : "选年份")}
             {stepTab("month", mS ? `${Number(mS)} 月` : "选月份")}
@@ -2629,14 +3028,14 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
         <div className="flex-1 pt-5">
           <button type="button" aria-expanded={open}
             onClick={() => { if (!open) setStep(hS ? "minute" : "hour"); setOpen((v) => !v); }}
-            className="h-12 w-full rounded-lg border border-[var(--border)] text-sm text-[var(--gold)]">
+            className="h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--deep)] text-sm font-bold text-[var(--gold)] transition-colors hover:border-[var(--gold)]/70">
             {open ? "收起 ▲" : "点选时间 ▼"}
           </button>
         </div>
       </div>
 
       {open && (
-        <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
+        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 p-3.5">
           <div className="flex gap-1.5" role="group" aria-label="选择步骤">
             <button type="button" aria-pressed={step === "hour"} onClick={() => setStep("hour")}
               className={`flex-1 rounded-lg px-2 py-2 text-sm ${step === "hour"
@@ -2688,7 +3087,7 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
   );
 }
 
-const EXAMPLE_B: Required<Birth> = { date: "1990-05-20", time: "09:30", gender: "female", city: "北京" };
+const EXAMPLE_B: Required<Omit<Birth, "name">> = { date: "1990-05-20", time: "09:30", gender: "female", city: "北京" };
 
 function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSoundChange,
   user, notice, onOpenAccount, onBackToLogin, onReplayTour, savedCharts }: {
@@ -2716,13 +3115,14 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
   const [shichen, setShichen] = useState("午时");
   const [gender, setGender] = useState<"male" | "female" | "">("");
   const [city, setCity] = useState("");
+  const [ownerLabel, setOwnerLabel] = useState(""); // 排盘人姓名（可选，标题展示）
   const [error, setError] = useState("");
   const [casting, setCasting] = useState(false);
 
   const resetFields = () => {
     setDate(""); setDateIssueText("请先选择出生日期（公历）。");
     setTime(""); setTimeIssueText("请填写出生时间；不确定就切到「只知时辰」。");
-    setGender(""); setCity(""); setError("");
+    setGender(""); setCity(""); setOwnerLabel(""); setError("");
   };
   const cast = async (b: Birth) => {
     setCasting(true); setError("");
@@ -2766,103 +3166,91 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
     }
     const t = timeMode === "exact" ? time : SHICHEN.find((s) => s.name === shichen)?.time ?? "11:30";
     if (!t) { setError(timeIssueText); return; }
-    void cast({ date, time: t, gender, city: city || undefined });
+    void cast({ date, time: t, gender, city: city || undefined, name: ownerLabel.trim() || undefined });
   };
 
-  const inputCls = "mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base";
+  const inputCls = "mt-2.5 w-full rounded-xl border border-[var(--border)] bg-[var(--deep)] px-3.5 py-3 text-[15px] outline-none transition-colors focus:border-[var(--gold)]/80";
   return (
     <div data-anim={animOn ? "on" : "off"} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <Starfield animOn={animOn} />
-      <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-md flex-col justify-center px-5 py-6 pb-safe">
+      <DepthSky animOn={animOn} />
+      <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-[560px] flex-col px-6 py-6 pb-safe sm:justify-center sm:py-10">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <UserChip user={user} onClick={user ? onOpenAccount : onBackToLogin} />
           <span className="flex flex-wrap items-center justify-end gap-2">
           <ThemeSwitcher compact />
           <button type="button" onClick={onReplayTour} aria-label="重看功能引导"
-            className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[13px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+            className="btn-ghost px-1.5 py-1.5 text-[13px]">
             功能引导
           </button>
           {user ? (
             <button type="button" onClick={onOpenAccount}
-              className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+              className="btn-ghost px-1.5 py-1.5 text-sm">
               账号管理{user.role === "admin" ? " · 用户管理" : ""}
             </button>
           ) : (
             <button type="button" onClick={onBackToLogin}
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
+              className="btn-primary rounded-full px-4 py-1.5 text-sm font-bold">
               登录 / 注册
             </button>
           )}
           </span>
         </div>
         {notice && (
-          <p role="status" className="mb-4 rounded-lg border border-[#4d8a72] bg-[#4d8a72]/15 px-3 py-2 text-sm leading-5">
+          <p role="status" className="mb-5 text-center text-sm leading-6 text-[var(--ke-bright)]">
             {notice}
           </p>
         )}
         {!user && (
-          <p className="mb-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px] leading-5 text-[var(--dim)]">
-            当前是游客体验：可排盘并完成一次完整解读，游客数据不保存。解读后注册或登录，数据保存在自己的账号下，换设备也能继续。
+          <p className="mb-6 text-center text-[12px] leading-5 text-[var(--dim)]">
+            <span className="mr-2 font-bold tracking-[0.2em] text-[var(--gold)]">游客体验</span>
+            可排盘并完成一次完整解读，数据不保存
           </p>
         )}
         <div className="text-center">
-          <div aria-hidden="true" className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[var(--gold)] font-ziwei-serif text-2xl font-black text-[var(--gold)]">
-            紫微
+          <p className="eyebrow">观 星 阁 · 紫 微 斗 数</p>
+          <div className="mb-5 mt-6 flex justify-center">
+            <span aria-hidden="true" className="seal h-12 w-16 text-[22px] leading-none" style={{ borderRadius: 10 }}>
+              紫微
+            </span>
           </div>
-          <h1 className="font-ziwei-serif text-2xl font-bold leading-snug">
+          <h1 className="font-ziwei-serif text-[32px] font-black leading-[1.35] tracking-wide sm:text-[36px]">
             {mode === "dual"
               ? (first ? "再输入乙方的生日" : "双人合盘，先输入甲方生日")
               : user ? `${user.displayName}，先排一张属于你的命盘` : "先排一张属于你的命盘"}
           </h1>
-          <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
+          <p className="mx-auto mt-4 max-w-[440px] text-[14px] leading-7 text-[var(--dim)]">
             {mode === "dual"
               ? "两人各排一张盘，看夫妻宫互照、四化互入与契合度，再对着双盘和 Agent 对话分析。"
               : themeDef(theme).copy.entryIntro}
           </p>
-          <div className="mt-4 flex justify-center" role="group" aria-label="选择模式：单人排盘、双人合盘或师承模式">
-            <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 text-sm">
-              {([["single", "单人排盘"], ["dual", "双人合盘"]] as const).map(([m, label]) => (
-                <button key={m} type="button" aria-pressed={mode === m}
-                  onClick={() => { setMode(m); setFirst(null); resetFields(); }}
-                  className={`rounded-full px-3.5 py-1.5 sm:px-4 ${mode === m
-                    ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
-                  {label}
-                </button>
-              ))}
-              <button type="button" onClick={onEnterMentor}
-                aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
-                className="rounded-full px-3.5 py-1.5 font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] sm:px-4">
-                师承模式
+          <div className="mt-8 flex items-center justify-center gap-7 border-b border-[var(--border)]" role="group" aria-label="选择模式：单人排盘、双人合盘或师承模式">
+            {([["single", "单人排盘"], ["dual", "双人合盘"]] as const).map(([m, label]) => (
+              <button key={m} type="button" aria-pressed={mode === m}
+                onClick={() => { setMode(m); setFirst(null); resetFields(); }}
+                className={`relative pb-3 font-ziwei-serif text-[16px] font-bold tracking-[0.14em] transition-colors ${mode === m
+                  ? "text-[var(--gold-bright)] after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--gold)]"
+                  : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
+                {label}
               </button>
-            </div>
-          </div>
-          <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
-            师承模式是独立教学空间：进来先看案例库（名人盘 · 课堂命例 · 格局案例），
-            再上基础、进阶、专题课程，做实例对照练习与测验，无需先排盘。
-          </p>
-          <ol className="mt-4 flex items-center justify-center gap-2 text-xs text-[var(--dim)]">
-            {(mode === "dual" ? ["甲方生日", "乙方生日", "合盘对话"] : ["输入生日", "生成命盘", "对话解读"]).map((s, i) => (
-              <li key={s} className="flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">→</span>}
-                <span>
-                  <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--gold)] text-[10px] font-bold text-[var(--on-accent)]">{i + 1}</span>
-                  {s}
-                </span>
-              </li>
             ))}
-          </ol>
+            <button type="button" onClick={onEnterMentor}
+              aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
+              className="relative pb-3 font-ziwei-serif text-[16px] font-bold tracking-[0.14em] text-[var(--dim)] transition-colors hover:text-[var(--gold-bright)]">
+              师承模式
+            </button>
+          </div>
         </div>
 
         {mode === "single" && savedCharts}
         {showCalibrate && date && gender && (
           <CalibrateFlow date={date} gender={gender} city={city || undefined}
             startHourIndex={calStart} endHourIndex={calEnd}
-            onCast={(b, c) => onCast(b, c)}
+            onCast={(b, c) => onCast({ ...b, name: ownerLabel.trim() || undefined }, c)}
             onBack={() => setShowCalibrate(false)} />
         )}
         <form key={`${mode}-${first ? "b" : "a"}`} onSubmit={submit} data-tour="cast-form"
-          className={`mt-5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 ${showCalibrate ? "hidden" : ""}`}>
+          className={`mt-8 ${showCalibrate ? "hidden" : ""}`}>
           {mode === "dual" && (
             <p className="mb-3 flex items-center justify-between text-sm">
               <span className="font-bold text-[var(--gold)]">
@@ -2876,20 +3264,32 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               )}
             </p>
           )}
-          <span className="text-sm font-bold">出生日期（公历）</span>
+          <div className="mb-7">
+            <label htmlFor="chart-owner" className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">
+              {mode === "dual" ? (first ? "乙方姓名" : "甲方姓名") : "姓名"}
+              <span className="ml-2 font-normal tracking-normal text-[var(--dim)]">可选 · 显示在命盘标题处</span>
+            </label>
+            {/* 姓名只在本机标题展示、不进请求；借同为 12 字上限的字段限长，必填关掉（可选填） */}
+            <input id="chart-owner" type="text" value={ownerLabel}
+              {...FIELDS.familyTree.members.name} required={false}
+              aria-label={mode === "dual" ? (first ? "乙方姓名（可选）" : "甲方姓名（可选）") : "排盘人姓名（可选）"}
+              placeholder={mode === "dual" ? "如：李四，不填显示乙方" : "如：张三，不填则只显示日期与五行局"}
+              onChange={(e) => setOwnerLabel(e.target.value)} className={inputCls} />
+          </div>
+          <span className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">出生日期 · 公历</span>
           <BirthDatePicker onChange={(d, issue) => {
             setDate(d); setDateIssueText(issue);
             if (d) setError("");
           }} />
 
-          <div className="mt-4 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between">
-            <span className="shrink-0 text-sm font-bold">出生时间</span>
-            <div className="flex flex-wrap rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="时间输入方式">
+          <div className="mt-7 flex flex-col items-start gap-2 border-t border-[var(--border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <span className="shrink-0 text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">出生时间</span>
+            <div className="flex flex-wrap items-center gap-x-4 text-[13px]" role="group" aria-label="时间输入方式">
               {([["exact", "精确时间"], ["shichen", "只知时辰"],
                 ...(mode === "single" ? [["calibrate", "时辰不确定？定盘校正"]] as const : []),
               ] as const).map(([mode, label]) => (
                 <button key={mode} type="button" aria-pressed={timeMode === mode} onClick={() => setTimeMode(mode)}
-                  className={`rounded-full px-2.5 py-1 ${timeMode === mode ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
+                  className={`relative py-1 font-ziwei-serif font-bold transition-colors ${timeMode === mode ? "text-[var(--gold-bright)] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[var(--gold)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
                   {label}
                 </button>
               ))}
@@ -2949,20 +3349,20 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               : "会按出生城市做真太阳时校正，晚子时按次日。"}
           </p>
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-7 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-6">
             <div>
-              <span className="text-sm font-bold">性别</span>
-              <div className="mt-1 grid grid-cols-2 gap-1.5" role="group" aria-label="性别">
+              <span className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">性别</span>
+              <div className="mt-2.5 grid grid-cols-2 gap-2" role="group" aria-label="性别">
                 {(["male", "female"] as const).map((g) => (
                   <button key={g} type="button" aria-pressed={gender === g} onClick={() => setGender(g)}
-                    className={`rounded-lg border py-2.5 ${gender === g
-                      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
-                      : "border-[var(--border)] bg-[var(--bg)]"}`}>{g === "male" ? "男" : "女"}</button>
+                    className={`rounded-xl border py-3 font-ziwei-serif text-[17px] transition-colors ${gender === g
+                      ? "border-[var(--gold)] bg-[var(--gold)] font-black text-[var(--on-accent)] shadow-[0_12px_28px_-14px_color-mix(in_srgb,var(--gold)_85%,transparent)]"
+                      : "border-[var(--border)] bg-[var(--deep)] text-[var(--dim)] hover:border-[var(--gold)]/60 hover:text-[var(--text)]"}`}>{g === "male" ? "男" : "女"}</button>
                 ))}
               </div>
             </div>
             <div>
-              <label htmlFor="birth-city" className="text-sm font-bold">出生城市</label>
+              <label htmlFor="birth-city" className="text-[11px] font-bold tracking-[0.34em] text-[var(--gold)]">出生城市</label>
               <select id="birth-city" aria-label="出生城市" className={inputCls}
                 value={city} onChange={(e) => setCity(e.target.value)}>
                 <option value="">不指定</option>
@@ -2973,7 +3373,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
 
           {error && <p role="alert" className="mt-3 text-sm text-[var(--vermillion)]">{error}</p>}
           <button type="submit" disabled={casting}
-            className="mt-5 w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[var(--on-accent)] disabled:opacity-60">
+            className="btn-primary mt-9 w-full rounded-2xl px-4 py-4 font-ziwei-serif text-[18px] font-black tracking-[0.34em] disabled:opacity-60">
             {casting ? "排盘中…安星布宫"
               : mode === "dual" ? (first ? "生成双盘，开始合盘" : "下一步：输入乙方生日")
               : timeMode === "calibrate" ? "开始定盘校正（逐轮提问）"
@@ -2981,17 +3381,19 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
           </button>
           {mode === "single" ? (
             <button type="button" disabled={casting} onClick={() => void cast(EXAMPLE)}
-              className="mt-2 w-full rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-60">
+              className="btn-ghost mt-3 w-full px-4 py-2 text-[13px] underline decoration-[var(--gold)]/40 underline-offset-4 disabled:opacity-60">
               先用示例盘体验（1985-07-04 上海 男）
             </button>
           ) : (
             <button type="button" disabled={casting} onClick={() => void castExampleDual()}
-              className="mt-2 w-full rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-60">
+              className="btn-ghost mt-3 w-full px-4 py-2 text-[13px] underline decoration-[var(--gold)]/40 underline-offset-4 disabled:opacity-60">
               先用示例双人体验合盘（甲方上海男 × 乙方北京女）
             </button>
           )}
-          <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-center text-[11px] leading-4 text-[var(--dim)]">
+          <p className="mt-6 text-center text-[11px] leading-5 text-[var(--dim)]/85">
             出生信息只用于本次排盘计算，默认不保存；登录后可主动保存命盘到自己账号。
+          </p>
+          <p className="mt-2 flex items-center justify-center gap-4">
             <AnimToggle animOn={animOn} onChange={onAnimChange} />
             <SoundToggle soundOn={soundOn} onChange={onSoundChange} />
           </p>
@@ -3036,15 +3438,19 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
     const box = containerRef.current;
     if (!box) return;
     const measure = () => {
-      const br = box.getBoundingClientRect();
-      if (br.width === 0) return;
+      if (box.offsetWidth === 0) return;
       const next: Record<string, { x: number; y: number; w: number; h: number }> = {};
       palaceRefs.current.forEach((el, name) => {
-        const r = el.getBoundingClientRect();
-        next[name] = {
-          x: r.left - br.left + r.width / 2, y: r.top - br.top + r.height / 2,
-          w: r.width, h: r.height,
-        };
+        // 沿 offsetParent 链累加到舞台的未变换布局坐标：
+        // 舞台 3D 倾斜后 getBoundingClientRect 是投影值，
+        // 光流/徽标与宫位同在舞台内，必须用布局坐标才对齐。
+        let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
+        let node: HTMLElement | null = el;
+        while (node && node !== box) {
+          x += node.offsetLeft; y += node.offsetTop;
+          node = node.offsetParent as HTMLElement | null;
+        }
+        next[name] = { x, y, w: el.offsetWidth, h: el.offsetHeight };
       });
       setCenters(next);
     };
@@ -3054,7 +3460,9 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
     return () => ro.disconnect();
   }, [chart]);
 
-  // 入场动画：星曜按盘面顺序逐颗落入的延迟表
+  // ③ 仪式时序：星尘汇聚 0–0.95s → 命盘凝聚 0.18–1.33s →
+  // 宫位格 0.3s 起依次浮现 → 星曜 0.7s 起逐颗飞入落宫 →
+  // 四化光束 1.7s 起逐道射入（见 sihuaFlights），全程约 3.4s。
   const starDelay = new Map<string, number>();
   {
     let order = 0;
@@ -3062,9 +3470,24 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
       const p = byBranch.get(branch);
       if (!p) continue;
       for (const s of [...p.majorStars, ...p.minorStars])
-        starDelay.set(`${p.name}|${s.name}`, 150 + order++ * 55);
+        starDelay.set(`${p.name}|${s.name}`, 700 + order++ * 32);
     }
   }
+  // 星尘汇聚粒子：确定性伪随机分布（同盘每次一致），自盘面四周向盘心收束
+  const ritualParticles = entering ? Array.from({ length: 72 }, (_, i) => {
+    const seed = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+    const frac = seed - Math.floor(seed);
+    const seed2 = Math.sin(i * 269.5 + 183.3) * 28001.8384;
+    const frac2 = seed2 - Math.floor(seed2);
+    const angle = frac * Math.PI * 2;
+    const radius = 130 + frac2 * 240;
+    return {
+      dx: Math.cos(angle) * radius,
+      dy: Math.sin(angle) * radius * 0.82,
+      size: 2 + frac2 * 3.2,
+      delay: frac * 0.22,
+    };
+  }) : [];
 
   // 减负：盘面只标注当前选中的一个关键点；hover 关键点时临时覆盖
   const activeAnn = hoverAnn ?? annotations.find((a) => a.section === activeSection);
@@ -3086,8 +3509,14 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
     return l ? `M ${l.x1} ${l.y1} L ${l.x2} ${l.y2}` : null;
   };
 
-  // 三方四正光网：标注涉及三方四正时以该焦点为准，否则以选中宫位为准
-  const trineFocus = activeAnn?.relations.find((r) => r.kind === "trine")?.from ?? selected;
+  // 三方四正光网焦点：有标注时以该要点的本宫为准（点/划过要点即跟随，
+  // 如点「大限田宅巨门旺」光网须移到田宅宫：对宫子女、三合疾厄与兄弟）；
+  // 无标注时才以点选的宫位为准。旧逻辑只认 selected，点要点不更新它，
+  // 光网便停在命宫，与徽章标注的宫位对不上。
+  const annFocus = activeAnn?.relations.find((r) => r.kind === "trine")?.from
+    ?? activeAnn?.focus ?? activeAnn?.palaces[0];
+  const trineFocus = annFocus && chart.palaces.some((p) => p.name === annFocus)
+    ? annFocus : selected;
   const trineNames = trinePalaces(chart, trineFocus); // [对宫, 三合, 三合]
   const triPoints = [trineFocus, trineNames[1], trineNames[2]]
     .map((n) => (n ? centers[n] : undefined))
@@ -3110,20 +3539,65 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
       key: `${s.star}${s.mutagen}`,
       path: `M ${cx} ${cy} Q ${mx} ${my} ${target.x} ${target.y}`,
       color: RELATION_COLOR[MUTAGEN_KIND[mut] ?? "lu"],
-      begin: 0.9 + i * 0.28, target,
+      begin: 1.7 + i * 0.26, target,
     };
   }).filter((f): f is NonNullable<typeof f> => !!f) : [];
 
+  // 命盘3D：指针在盘上移动时舞台微倾（透视），离开回正；触摸不倾斜防误触
+  const tilt = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const stage = containerRef.current;
+    if (!stage || !animOn || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+    stage.style.setProperty("--tilt-y", `${(nx * 4.5).toFixed(2)}deg`);
+    stage.style.setProperty("--tilt-x", `${(-ny * 3).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty("--tilt-y", `${(nx * 4.5).toFixed(2)}deg`);
+    stage.classList.add("is-tilting");
+  };
+  const untilt = () => {
+    const stage = containerRef.current;
+    if (!stage) return;
+    stage.style.removeProperty("--tilt-y");
+    stage.style.removeProperty("--tilt-x");
+    stage.classList.remove("is-tilting");
+  };
   return (
-    <div ref={containerRef} className="relative">
-    <div className="grid grid-cols-4 gap-1" role="grid" aria-label="十二宫命盘盘面">
-      <div className={`col-span-2 col-start-2 row-span-2 row-start-2 flex flex-col items-center justify-center rounded-lg border border-[var(--gold)] bg-[var(--surface-2)] p-2 text-center ${entering ? "cell-in" : ""}`}>
-        <p className="font-ziwei-serif text-sm font-bold leading-5">{chart.lunarDate}</p>
-        <p className="mt-0.5 text-[11px] leading-4 text-[var(--dim)]">{chart.chineseDate}</p>
-        <p className="font-ziwei-serif mt-1 text-lg font-black text-[var(--gold)]">{chart.fiveElementsClass}</p>
-        <p className="text-[11px] leading-4 text-[var(--dim)]">
-          命主{chart.soulStar} · 身主{chart.bodyStar}<br />
-          {chart.trueSolar.hourName}（真太阳时 {chart.trueSolar.offsetMinutes > 0 ? "+" : ""}{chart.trueSolar.offsetMinutes} 分钟）
+    <div className="chart-3d-wrap mb-4" onPointerMove={tilt} onPointerLeave={untilt}>
+    <div ref={containerRef} className="chart-3d-stage">
+    {/* ③ 星尘汇聚：粒子自四周向盘心收束，随后盘心光晕爆发 */}
+    {ritualParticles.length > 0 && (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+        {ritualParticles.map((pt, i) => (
+          <span key={i} className="ritual-particle"
+            style={{
+              width: pt.size, height: pt.size,
+              marginLeft: -pt.size / 2, marginTop: -pt.size / 2,
+              animationDelay: `${pt.delay}s`,
+              ["--dx" as string]: `${pt.dx}px`,
+              ["--dy" as string]: `${pt.dy}px`,
+            }} />
+        ))}
+        <span className="ritual-core-burst" />
+      </div>
+    )}
+    <div className={`grid grid-cols-4 gap-1.5 ${entering ? "chart-condense" : ""}`} role="grid"
+      data-trine-focus={trineFocus} data-trine-palaces={trineNames.join("、")}
+      aria-label={`十二宫命盘盘面，三方四正以${trineFocus}为本宫，对宫${trineNames[0] ?? ""}，三合${trineNames[1] ?? ""}与${trineNames[2] ?? ""}`}>
+      <div className={`chart-center-3d relative col-span-2 col-start-2 row-span-2 row-start-2 flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] p-3 text-center bg-[var(--surface-2)] ${entering ? "cell-in" : ""}`}
+        style={entering ? { animationDelay: "300ms" } : undefined}>
+        <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[150%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--text)]/8" />
+        <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[108%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[var(--text)]/12" />
+        <p className="relative font-ziwei-serif text-[15px] font-bold tracking-[0.12em] leading-6 sm:text-base">{chart.lunarDate}</p>
+        <p className="relative mt-0.5 text-[11px] tracking-[0.3em] leading-4 text-[var(--dim)]">{chart.chineseDate}</p>
+        <p className="font-ziwei-serif relative mt-2 text-[30px] font-black leading-none tracking-[0.22em] text-[var(--gold-bright)] [text-shadow:0_0_26px_color-mix(in_srgb,var(--gold)_55%,transparent)] sm:text-[34px]">{chart.fiveElementsClass}</p>
+        <p className="relative mt-2.5 text-[12px] leading-5 text-[var(--dim)]">
+          命主 <span className="font-ziwei-serif font-bold text-[var(--text)]">{chart.soulStar}</span>
+          <span aria-hidden="true" className="mx-1.5 text-[var(--dim)]">·</span>
+          身主 <span className="font-ziwei-serif font-bold text-[var(--text)]">{chart.bodyStar}</span>
+        </p>
+        <p className="relative text-[10px] tracking-wide leading-4 text-[var(--dim)]/80">
+          {chart.trueSolar.hourName} · 真太阳时 {chart.trueSolar.offsetMinutes > 0 ? "+" : ""}{chart.trueSolar.offsetMinutes} 分钟
         </p>
       </div>
       {GRID_BRANCHES.map((branch, cellIdx) => {
@@ -3134,37 +3608,46 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
         const isPatternPalace = patternPalaces.has(p.name);
         const heat = palaceScores.get(p.name);
         const yearBadges = yearOverlay?.badges.filter((b) => b.palace === p.name) ?? [];
+        // 标注徽标：回答提到的各层信号（限忌·贪狼/大限命等）一律标到宫位上；
+        // 与当前层叠加徽标同名时不重复打，只给叠加徽标加金环强调
+        const annMarks = activeAnn?.marks?.filter((m) => m.palace === p.name) ?? [];
+        const overlayLabels = new Set(yearBadges.map(
+          (b) => `${yearOverlay?.short ?? "年"}${b.mutagen}·${b.star}`));
+        const extraMarks = annMarks.filter((m) => !overlayLabels.has(m.label));
         const isYearlyMing = yearOverlay?.yearlyMingPalace === p.name;
         const isDecadePalace = yearOverlay?.decadePalace === p.name;
         const layerPalaceName = yearOverlay?.rearranged?.[p.name];
         const starCls = (_name: string) =>
           entering ? "star-drop" : "";
         const starStyle = (name: string) =>
-          entering ? { animationDelay: `${starDelay.get(`${p.name}|${name}`) ?? 150}ms` } : undefined;
+          entering ? { animationDelay: `${starDelay.get(`${p.name}|${name}`) ?? 700}ms` } : undefined;
         return (
           <button key={`${branch}-${isActivePalace ? pulseKey : 0}`} type="button"
             ref={(el) => { if (el) palaceRefs.current.set(p.name, el); }}
             data-palace={p.name}
             onClick={() => onSelect(p.name)} aria-pressed={isSelected}
             aria-label={`${p.name} ${p.stemBranch}${heatOn && heat ? `，吉凶热力${heat.score}分${heat.level}` : ""}${yearOverlay && yearBadges.length ? `，${yearOverlay.year}年流年${yearBadges.map((b) => `${b.star}化${b.mutagen}`).join("、")}落此宫` : ""}${isYearlyMing ? `，${yearOverlay?.year}年流年命宫` : ""}${isDecadePalace ? "，所处大限宫" : ""}${isActivePalace && activeAnn
-              ? `，当前关键点「${activeAnn.heading}」标注此宫` : ""}，点击翻牌看详解`}
+              ? `，当前关键点「${activeAnn.heading}」标注此宫` : ""}${annMarks.length
+              ? `，标注${annMarks.map((m) => m.label).join("、")}` : ""}，点击翻牌看详解`}
             style={{
-              ...(entering ? { animationDelay: `${cellIdx * 60}ms` } : {}),
+              ...(entering ? { animationDelay: `${300 + cellIdx * 50}ms` } : {}),
               ...(heatOn && heat && !isActivePalace && !isPatternPalace
                 ? { backgroundColor: heatTint(heat.score) } : {}),
             }}
-            className={`heat-fade relative min-h-[104px] ${compact ? "max-lg:min-h-[70px]" : ""} rounded-lg border p-1.5 text-left align-top transition-shadow ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
-              ? "palace-active border-[var(--gold)] bg-[var(--surface-2)] ring-2 ring-[var(--gold)]"
+            className={`palace-3d heat-fade relative min-h-[124px] ${isActivePalace || isSelected || isYearlyMing || isPatternPalace ? "palace-raised" : ""} ${compact ? "max-lg:min-h-[96px]" : ""} rounded-xl border p-2 text-left align-top transition-shadow sm:p-2.5 ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
+              ? "palace-active border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_18%,var(--surface))] ring-2 ring-[var(--gold)]"
               : isPatternPalace
-                ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_color-mix(in_srgb,var(--gold)_45%,transparent)] ring-1 ring-[var(--gold)]"
+                ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_13%,var(--surface))] ring-1 ring-[var(--gold)]"
                 : isYearlyMing
-                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_35%,transparent)] ring-2 ring-[var(--gold)]"
+                  ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_13%,var(--surface))] ring-1 ring-[var(--gold)]"
                   : isSelected
-                  ? "border-[var(--gold)] bg-[var(--surface-2)] ring-1 ring-[var(--gold)]"
-                  : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]"}`}>
+                  ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_10%,var(--surface))] ring-1 ring-[var(--gold)]/70"
+                  : p.name === "命宫"
+                    ? "border-[var(--gold)]/55 bg-[var(--surface)] hover:border-[var(--gold)]"
+                    : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--text)]/35"}`}>
             <span className="flex items-baseline justify-between">
-              <span className={`font-ziwei-serif whitespace-nowrap text-[13px] font-bold ${p.name === "命宫" ? "text-[var(--vermillion)]" : ""}`}>
-                {p.name}{p.isBodyPalace ? <span className="ml-0.5 rounded bg-[var(--gold)] px-0.5 text-[9px] text-[var(--on-accent)]">身</span> : null}
+              <span className={`font-ziwei-serif whitespace-nowrap text-[13px] font-black tracking-[0.08em] ${p.name === "命宫" ? "text-[var(--gold-bright)]" : "text-[var(--text)]/90"}`}>
+                {p.name}{p.isBodyPalace ? <span className="seal ml-1 align-middle text-[9px]" style={{ width: 15, height: 15, borderRadius: 4 }}>身</span> : null}
               </span>
               <span className="flex items-center gap-1">
                 {heatOn && heat && (
@@ -3172,23 +3655,23 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
                     {heat.score}
                   </span>
                 )}
-                <span className="text-[10px] text-[var(--dim)]">{p.stemBranch}</span>
+                <span className="text-[10px] tracking-wider text-[var(--dim)]/85">{p.stemBranch}</span>
               </span>
             </span>
-            <span className="mt-0.5 block">
+            <span className="mt-1.5 block leading-snug">
               {p.majorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)}`} style={starStyle(s.name)}>
-                  <span className={`font-ziwei-serif text-[13px] font-bold ${highlightedStars.has(s.name) || patternStars.has(s.name)
+                  <span className={`font-ziwei-serif text-[15px] font-black tracking-wide sm:text-[16px] ${highlightedStars.has(s.name) || patternStars.has(s.name)
                     ? "rounded bg-[var(--gold)] px-0.5 text-[var(--on-accent)]" : ""}`}>{s.name}</span>
-                  {s.brightness && <span className="text-[9px] text-[var(--dim)]">{s.brightness}</span>}
+                  {s.brightness && <span className="align-super text-[9px] text-[var(--dim)]">{s.brightness}</span>}
                   {s.mutagen && (
                     <span className={`ml-0.5 rounded px-0.5 text-[9px] font-bold ${MUTAGEN_STYLE[s.mutagen] ?? ""}`}>{s.mutagen}</span>
                   )}
                 </span>
               ))}
-              {p.majorStars.length === 0 && <span className="text-[10px] text-[var(--dim)]">无主星</span>}
+              {p.majorStars.length === 0 && <span className="font-ziwei-serif text-[12px] tracking-[0.2em] text-[var(--dim)]/75">无主星</span>}
             </span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-[var(--dim)]">
+            <span className="mt-1 block text-[11px] leading-[1.55] text-[var(--dim)]">
               {p.minorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)} ${highlightedStars.has(s.name) || patternStars.has(s.name)
                   ? "rounded bg-[var(--gold)] px-0.5 font-bold text-[var(--on-accent)]" : ""}`}
@@ -3198,29 +3681,46 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
               ))}
             </span>
             {p.decadal && (
-              <span className={`mt-0.5 text-[9px] text-[var(--dim)] ${compact ? "hidden lg:block" : "block"}`}>大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
+              <span className={`mt-1 text-[9px] tracking-wider text-[var(--dim)]/75 ${compact ? "hidden lg:block" : "block"}`}>大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
             )}
-            {yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace || layerPalaceName) && (
+            {((yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace || layerPalaceName))
+              || extraMarks.length > 0) && (
               <span className="mt-1 flex flex-wrap gap-0.5">
-                {layerPalaceName && (
-                  <span className={`rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--gold)] ${compact ? "hidden lg:inline-block" : ""}`}>
+                {yearOverlay && layerPalaceName && (
+                  <span className={`rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--dim)] ${compact ? "hidden lg:inline-block" : ""}`}>
                     {yearOverlay.label ?? "流年"}·{layerPalaceName.replace("宫", "")}
                   </span>
                 )}
-                {isYearlyMing && (
-                  <span className="rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--on-accent)]">
-                    {yearOverlay.label ?? "流年"}命
+                {yearOverlay && isYearlyMing && (
+                  <span className="rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--on-accent)]"
+                    data-yearly-ming={`${yearOverlay.year}${yearOverlay.label ?? "流年"}命`}>
+                    {/* 流年命徽标带年份：答案说哪一年，盘面就明示哪一年流年命 */}
+                    {(!yearOverlay.label || yearOverlay.label === "流年")
+                      ? `${yearOverlay.year}流年命`
+                      : `${yearOverlay.label}命`}
                   </span>
                 )}
-                {isDecadePalace && (
+                {yearOverlay && isDecadePalace && (
                   <span className="rounded border border-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--gold)]">
                     大限
                   </span>
                 )}
-                {yearBadges.map((b) => (
-                  <span key={`${b.star}${b.mutagen}`}
-                    className={`rounded px-1 text-[9px] font-bold leading-3.5 ${MUTAGEN_STYLE[b.mutagen] ?? ""}`}>
-                    {yearOverlay.short ?? "年"}{b.mutagen}·{b.star}
+                {yearOverlay && yearBadges.map((b) => {
+                  const label = `${yearOverlay.short ?? "年"}${b.mutagen}·${b.star}`;
+                  const marked = annMarks.some((m) => m.label === label);
+                  return (
+                    <span key={`${b.star}${b.mutagen}`} data-annotation-mark={marked ? label : undefined}
+                      className={`rounded px-1 text-[9px] font-bold leading-3.5 ${MUTAGEN_STYLE[b.mutagen] ?? ""} ${marked ? "ring-2 ring-[var(--gold-bright)]" : ""}`}>
+                      {label}
+                    </span>
+                  );
+                })}
+                {extraMarks.map((m) => (
+                  <span key={m.label} data-annotation-mark={m.label}
+                    className={`rounded px-1 text-[9px] font-bold leading-3.5 ring-2 ring-[var(--gold-bright)] ${m.mutagen
+                      ? MUTAGEN_STYLE[m.mutagen] ?? ""
+                      : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>
+                    {m.label}
                   </span>
                 ))}
               </span>
@@ -3236,14 +3736,23 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 h-full w-full">
           {sihuaFlights.map((f) => (
             <g key={f.key}>
-              <path d={f.path} fill="none" stroke={f.color} strokeWidth="1.6"
-                strokeDasharray="4 7" strokeLinecap="round" opacity="0.75" className="flow-line" />
-              <circle r="7" fill={f.color} opacity="0.3">
+              {/* 光束：宽辉光 + 亮芯虚线流，射入后渐隐 */}
+              <path d={f.path} fill="none" stroke={f.color} strokeWidth="7"
+                strokeLinecap="round" opacity="0">
+                <animate attributeName="opacity" values="0;0.32;0.32;0" keyTimes="0;0.18;0.8;1"
+                  dur="1.05s" begin={`${f.begin}s`} fill="freeze" />
+              </path>
+              <path d={f.path} fill="none" stroke={f.color} strokeWidth="2.2"
+                strokeDasharray="4 7" strokeLinecap="round" opacity="0" className="flow-line">
+                <animate attributeName="opacity" values="0;0.95;0.95;0" keyTimes="0;0.15;0.82;1"
+                  dur="1.05s" begin={`${f.begin}s`} fill="freeze" />
+              </path>
+              <circle r="10" fill={f.color} opacity="0.3">
                 <animateMotion dur="0.85s" begin={`${f.begin}s`} fill="freeze" path={f.path} />
-                <animate attributeName="opacity" values="0;0.3;0.3;0" keyTimes="0;0.15;0.85;1"
+                <animate attributeName="opacity" values="0;0.35;0.35;0" keyTimes="0;0.15;0.85;1"
                   dur="0.85s" begin={`${f.begin}s`} fill="freeze" />
               </circle>
-              <circle r="3.4" fill={f.color}>
+              <circle r="4" fill={f.color}>
                 <animateMotion dur="0.85s" begin={`${f.begin}s`} fill="freeze" path={f.path} />
                 <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.85;1"
                   dur="0.85s" begin={`${f.begin}s`} fill="freeze" />
@@ -3279,33 +3788,79 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
           <g className={animOn ? "trine-net" : undefined}>
             <polygon
               points={triPoints.map((c) => `${c.x},${c.y}`).join(" ")}
-              fill="color-mix(in srgb, var(--gold) 7%, transparent)" stroke="var(--gold)" strokeWidth="1.4"
-              strokeDasharray="5 4" />
+              fill="color-mix(in srgb, var(--gold) 5%, transparent)" stroke="var(--chart-halo)" strokeWidth="4"
+              strokeDasharray="6 6" strokeLinecap="round" opacity="0.8" />
+            {/* 能量沿三合边循环流动（dash 周期 12，flow-line 位移 24 恰为两周期） */}
+            <polygon
+              points={triPoints.map((c) => `${c.x},${c.y}`).join(" ")}
+              fill="none" stroke="var(--chart-line)" strokeWidth="1.5"
+              strokeDasharray="6 6" strokeLinecap="round"
+              className={animOn ? "flow-line" : undefined} />
             {focusCenter && oppCenter && (
-              <line x1={focusCenter.x} y1={focusCenter.y} x2={oppCenter.x} y2={oppCenter.y}
-                stroke="var(--gold)" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.7" />
+              <>
+                <line x1={focusCenter.x} y1={focusCenter.y} x2={oppCenter.x} y2={oppCenter.y}
+                  stroke="var(--chart-halo)" strokeWidth="3.6" strokeDasharray="6 6" strokeLinecap="round" opacity="0.8" />
+                <line x1={focusCenter.x} y1={focusCenter.y} x2={oppCenter.x} y2={oppCenter.y}
+                  stroke="var(--chart-line)" strokeWidth="1.3" strokeDasharray="6 6" strokeLinecap="round"
+                  className={animOn ? "flow-line" : undefined} />
+              </>
             )}
             {triPoints.map((c, i) => (
-              <circle key={i} cx={c.x} cy={c.y} r="3" fill="var(--gold)" opacity="0.8" />
+              <circle key={i} cx={c.x} cy={c.y} r="3" fill="var(--chart-line)" stroke="var(--chart-halo)" strokeWidth="1.4" />
             ))}
           </g>
         )}
+        {/* 被标注宫位的能量帧：金虚线沿宫边流动，讲到哪亮到哪 */}
+        {animOn && activeAnn?.palaces.map((name) => {
+          const c = centers[name];
+          if (!c) return null;
+          return (
+            <rect key={`frame-${name}`} x={c.x - c.w / 2 + 1.5} y={c.y - c.h / 2 + 1.5}
+              width={c.w - 3} height={c.h - 3} rx="11" fill="none"
+              stroke="var(--gold-bright)" strokeWidth="1.6" opacity="0.85"
+              className="causal-frame" />
+          );
+        })}
         {activeAnn?.relations.map((r, j) => {
           const d = pathFor(r);
           if (!d) return null;
           const color = RELATION_COLOR[r.kind];
+          const from = centers[r.from], to = centers[r.to];
           return (
             <g key={`${activeAnn.section}-${j}`}>
-              <path d={d} fill="none" stroke={color} strokeWidth="2.2"
-                strokeDasharray={r.kind === "trine" ? "5 4" : undefined}
-                opacity="0.55" markerEnd={`url(#ann-arrow-${r.kind})`} />
+              <path d={d} fill="none" stroke="var(--chart-halo)" strokeWidth="5.5"
+                strokeDasharray={r.kind === "trine" ? "6 6" : undefined} opacity="0.8" />
+              {/* 箭头生长描绘：自源宫向目标宫长出（pathLength 归一化） */}
+              <path d={d} fill="none" stroke={color} strokeWidth="2.4"
+                pathLength={r.kind === "trine" ? undefined : 100}
+                strokeDasharray={r.kind === "trine" ? "6 6" : undefined}
+                opacity="0.95" markerEnd={`url(#ann-arrow-${r.kind})`}
+                className={animOn && r.kind !== "trine" ? "causal-draw" : undefined}
+                style={animOn && r.kind !== "trine" ? { animationDelay: `${j * 0.16}s` } : undefined} />
               {animOn && r.kind !== "trine" && (
                 <>
                   <path d={d} fill="none" stroke={color} strokeWidth="2.6"
                     strokeDasharray="2 11" strokeLinecap="round" className="flow-line" />
-                  <circle r="3.2" fill={color}>
-                    <animateMotion dur="1.4s" repeatCount="indefinite" path={d} />
-                  </circle>
+                  {/* 三颗粒子沿箭头流动（负 begin 错开相位） */}
+                  {[{ r: 3.4, o: 0.95, begin: "0s" }, { r: 2.3, o: 0.7, begin: "-0.53s" },
+                    { r: 1.6, o: 0.45, begin: "-1.06s" }].map((pt, k) => (
+                    <circle key={k} r={pt.r} fill={color} opacity={pt.o}>
+                      <animateMotion dur="1.6s" begin={pt.begin} repeatCount="indefinite" path={d} />
+                    </circle>
+                  ))}
+                  {/* 源宫能量点呼吸 + 落点能量环扩散 */}
+                  {from && (
+                    <circle cx={from.x} cy={from.y} r="4" fill={color} opacity="0.8">
+                      <animate attributeName="r" values="3;5.5;3" dur="1.6s" repeatCount="indefinite" />
+                      <animate attributeName="opacity" values="0.85;0.4;0.85" dur="1.6s" repeatCount="indefinite" />
+                    </circle>
+                  )}
+                  {to && (
+                    <circle cx={to.x} cy={to.y} r="6" fill="none" stroke={color} strokeWidth="1.8">
+                      <animate attributeName="r" values="5;17" dur="1.6s" repeatCount="indefinite" />
+                      <animate attributeName="opacity" values="0.85;0" dur="1.6s" repeatCount="indefinite" />
+                    </circle>
+                  )}
                 </>
               )}
             </g>
@@ -3333,24 +3888,16 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
       </div>
     )}
     </div>
+    </div>
   );
 }
 
 /* ---------- 对话消息 ---------- */
 
-function AgentAvatar() {
-  return (
-    <div aria-hidden="true"
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--gold)] font-ziwei-serif text-xs font-black text-[var(--gold)]">
-      紫
-    </div>
-  );
-}
-
 const TONE_STYLE: Record<string, string> = {
-  "吉": "bg-[#2e4a3a] text-[#9fd3ae]",
+  "吉": "bg-[var(--good-bg)] text-[var(--good-text)]",
   "平": "bg-[var(--surface-2)] text-[var(--dim)]",
-  "慎": "bg-[#4a2e2a] text-[#f0a49c]",
+  "慎": "bg-[var(--bad-bg)] text-[var(--bad)]",
 };
 
 function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
@@ -3372,31 +3919,32 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
         "我的事业适合什么方向？",
       ];
   return (
-    <div>
-      <p className="text-[11px] tracking-wide text-[var(--dim)]">
-        {isHeming ? "双盘已排好 · 合盘核心一眼看" : "命盘已排好 · 核心一眼看"}
+    <div className="max-w-[720px]">
+      <p className="flex items-center gap-3 text-[11px] font-bold tracking-[0.42em] text-[var(--gold)]">
+        {isHeming ? "双盘已排好 · 合盘核心" : "命盘已排好 · 核心一眼看"}
+        <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-[var(--gold)]/50 to-transparent" />
       </p>
-      <p className="font-ziwei-serif mt-1 text-lg font-bold leading-snug">{headline}</p>
-      <dl className="mt-2.5 space-y-1.5">
+      <p className="font-ziwei-serif mt-4 text-[26px] font-black leading-[1.45] tracking-wide sm:text-[30px]">{headline}</p>
+      <dl className="mt-6">
         {points.map((p) => (
-          <div key={p.label} className="flex gap-2 text-[13px] leading-5">
-            <dt className="w-14 shrink-0 font-bold text-[var(--gold)]">{p.label}</dt>
-            <dd className="min-w-0">{p.value}</dd>
+          <div key={p.label} className="flex gap-4 border-t border-[var(--border)] py-3 text-[14px] leading-6 last:border-b">
+            <dt className="w-16 shrink-0 pt-0.5 text-[11px] font-bold tracking-[0.3em] text-[var(--gold)]">{p.label}</dt>
+            <dd className="min-w-0 font-ziwei-serif text-[15px]">{p.value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-2.5 text-[13px] leading-5 text-[var(--dim)]">
+      <p className="mt-5 text-[13px] leading-6 text-[var(--dim)]">
         {isHeming
           ? "直接问我们两个人的事，或点下方合盘解读；点命盘任意宫位出菜单结合双盘讲解，合盘雷达卡就在下方对话流里。"
           : "对着命盘直接问我，或点下方常用入口；点命盘任意宫位出菜单解读此宫，更多工具点输入框「+」或打字触发（如「格局图鉴」），结果都以卡片出在这条对话流里。"}
       </p>
       {onAsk && (
-        <div className="mt-3">
-          <p className="text-[11px] tracking-wide text-[var(--dim)]">试试这样问</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="示例问题">
+        <div className="mt-6">
+          <p className="text-[11px] font-bold tracking-[0.3em] text-[var(--dim)]">试试这样问</p>
+          <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="示例问题">
             {examples.map((q) => (
               <button key={q} type="button" disabled={pending} onClick={() => onAsk(q)}
-                className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
+                className="rounded-full border border-[var(--border)] bg-[var(--surface)]/60 px-4 py-2 font-ziwei-serif text-[14px] transition-colors hover:border-[var(--gold)] hover:text-[var(--gold-bright)] disabled:opacity-50">
                 {q}
               </button>
             ))}
@@ -3407,10 +3955,11 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
   );
 }
 
-function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
+function MessageBubble({ msg, pending, userName, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
   onSectionHover, syncSection, chart, question, partner, partnerChart,
-  onAnnotatePalaces, onSchoolsPreset, onSchoolsView, onConsultPreset }: {
-  msg: Msg; pending?: boolean; onFollowUp?: (q: string) => void; onRetry?: () => void;
+  onAnnotatePalaces, onSchoolsPreset, onSchoolsView, onConsultPreset, onPickYear }: {
+  msg: Msg; pending?: boolean; userName: string;
+  onFollowUp?: (q: string) => void; onRetry?: () => void;
   activeSection?: number | null; onSectionSelect?: (sectionIdx: number) => void;
   onShowChart?: () => void;
   onSectionHover?: (sectionIdx: number | null) => void;
@@ -3420,18 +3969,20 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
   onSchoolsPreset?: (question: string) => void;
   onSchoolsView?: (view: number | null) => void;
   onConsultPreset?: (question: string) => void;
+  onPickYear?: (year: number) => void;
 }) {
   if (msg.role === "user") {
     return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--gold)] px-3.5 py-2 text-sm font-medium leading-6 text-[var(--on-accent)]">
+      <div className="flex items-start justify-end gap-2.5">
+        <div className="max-w-[82%] rounded-[20px] rounded-tr-md border border-[var(--gold)]/35 bg-[var(--surface-2)] px-4 py-2.5 font-ziwei-serif text-[15px] font-medium leading-6">
           {msg.text}
         </div>
+        <MyAvatar name={userName} size={32} />
       </div>
     );
   }
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="flex items-start gap-3.5">
       <AgentAvatar />
       <div className="min-w-0 flex-1">
         {msg.opening ? (
@@ -3476,7 +4027,7 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
             activeSection={activeSection} onSectionSelect={onSectionSelect}
             onSectionHover={onSectionHover} syncSection={syncSection} msgId={msg.id}
             chart={chart} question={question} partner={partner} partnerChart={partnerChart}
-            onShowChart={onShowChart} />
+            onShowChart={onShowChart} onPickYear={onPickYear} />
           </>
         ) : (
           <>
@@ -3504,16 +4055,98 @@ function numberedCitations(reasoning: Reasoning) {
   ];
 }
 
-/** 三层渐进披露：①核心结论+关键点卡（一屏看完）②点卡展开简要分析+盘面标注
-    ③再点「依据」看图谱原文出处。 */
+/** 时机逐年扫描条：未来 10 年逐年参考分与排序一眼看完，
+    点任意一年把盘面时间层同步到该年流年（流年命宫+四化徽标上盘）。 */
+function TimingStrip({ timing, onPickYear }: {
+  timing: NonNullable<Reasoning["timing"]>;
+  onPickYear?: (year: number) => void;
+}) {
+  const [picked, setPicked] = useState<number>(timing.bestYears[0] ?? timing.startYear);
+  const pickedYear = timing.years.find((y) => y.year === picked) ?? timing.years[0];
+  const gradeCls = (grade: string) =>
+    grade === "优选窗口" ? "text-[var(--gold-bright)]"
+      : grade === "较顺" ? "text-[var(--good-text)]"
+      : grade === "谨慎" || grade === "需留意" ? "text-[var(--vermillion)]"
+      : "text-[var(--dim)]";
+  const barCls = (grade: string) =>
+    grade === "优选窗口" ? "bg-[var(--gold)]"
+      : grade === "较顺" ? "bg-[var(--ke)]"
+      : grade === "谨慎" || grade === "需留意" ? "bg-[var(--vermillion)]"
+      : "bg-[var(--dim)]";
+  return (
+    <div className="mt-1 border-t border-[var(--border)]/70 pt-4" aria-label={`${timing.topicLabel}时机未来10年逐年扫描`}>
+      <CardSectionLabel label="逐年扫描" note={`${timing.startYear}–${timing.endYear} · 以${timing.palace}为靶`} />
+      <p className="mt-2.5 text-[13px] leading-6">
+        <span className="font-bold text-[var(--gold)]">优选窗口</span>{" "}
+        {timing.bestYears.map((year) => {
+          const y = timing.years.find((v) => v.year === year);
+          return `${year}年${y ? `（${y.score}分）` : ""}`;
+        }).join("、")}
+        <span className="mx-2 text-[var(--dim)]">·</span>
+        <span className="font-bold text-[var(--vermillion)]">相对谨慎</span>{" "}
+        {timing.cautiousYears.map((year) => {
+          const y = timing.years.find((v) => v.year === year);
+          return `${year}年${y ? `（${y.score}分）` : ""}`;
+        }).join("、")}
+      </p>
+      <div className="mt-2.5 grid grid-cols-5 gap-1.5 sm:grid-cols-10" role="group"
+        aria-label="未来10年逐年参考分，点选年份在盘面标注该年流年">
+        {timing.years.map((y) => {
+          const isBest = timing.bestYears.includes(y.year);
+          const isCautious = timing.cautiousYears.includes(y.year);
+          const on = picked === y.year;
+          return (
+            <button key={y.year} type="button" aria-pressed={on}
+              aria-label={`${y.year}年${y.stemBranch}，参考分${y.score}，${y.grade}，10年内第${y.rank}名${isBest ? "，优选窗口" : ""}${isCautious ? "，相对谨慎" : ""}，点选在盘面标注${y.year}流年命宫与四化`}
+              onClick={() => { setPicked(y.year); onPickYear?.(y.year); }}
+              className={`rounded-lg border px-1 py-1.5 text-center transition-colors ${on
+                ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
+                : isBest
+                  ? "border-[var(--gold)]/70 bg-[color-mix(in_srgb,var(--gold)_12%,transparent)] hover:border-[var(--gold)]"
+                  : isCautious
+                    ? "border-[var(--vermillion)]/50 hover:border-[var(--vermillion)]"
+                    : "border-[var(--border)] hover:border-[var(--gold)]/60"}`}>
+              <span className="block text-[11px] font-bold tabular-nums leading-4">{y.year}</span>
+              <span className={`block font-ziwei-serif text-[15px] font-black tabular-nums leading-5 ${on ? "" : gradeCls(y.grade)}`}>
+                {y.score}
+              </span>
+              <span aria-hidden="true" className={`mx-auto mt-0.5 block h-1 w-full overflow-hidden rounded-full ${on ? "bg-[var(--on-accent)]/25" : "bg-[var(--surface-2)]"}`}>
+                <span className={`block h-full rounded-full ${on ? "bg-[var(--on-accent)]" : barCls(y.grade)}`}
+                  style={{ width: `${y.score}%` }} />
+              </span>
+              <span className={`mt-0.5 block text-[9px] leading-3.5 ${on ? "" : "text-[var(--dim)]"}`}>
+                {isBest ? "优选" : isCautious ? "谨慎" : y.grade}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {pickedYear && (
+        <p className="mt-2.5 text-[12.5px] leading-6 text-[var(--dim)]" aria-live="polite">
+          <span className="font-bold text-[var(--text)]">
+            {pickedYear.year}年{pickedYear.stemBranch} · {pickedYear.score}分{pickedYear.grade}
+          </span>
+          {" · "}流年命落{pickedYear.yearlyMingPalace}
+          {pickedYear.decadalPalace ? ` · 大限行${pickedYear.decadalPalace}` : ""}
+          {pickedYear.reasons.length > 0 && <> · {pickedYear.reasons.join("；")}</>}
+          <span className="block text-[11px]">点任意年份，盘面同步标注该年流年命宫与四化徽标；参考分只排窗口先后，不作事件断言。</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 一张解读卡渐进披露：①结论总结→直白讲解→要点讲解（条数按实际情况）
+    ②点要点展开简要分析+盘面标注 ③再点「依据」看图谱原文出处。 */
 function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSectionSelect, onShowChart,
-  onSectionHover, syncSection, msgId, chart, question, partner, partnerChart }: {
+  onSectionHover, syncSection, msgId, chart, question, partner, partnerChart, onPickYear }: {
   reasoning: Reasoning; pending?: boolean; onFollowUp?: (q: string) => void;
   activeSection?: number | null; onSectionSelect?: (sectionIdx: number) => void;
   onShowChart?: () => void;
   onSectionHover?: (sectionIdx: number | null) => void;
   syncSection?: number | null; msgId?: number;
   chart?: Chart; question?: string; partner?: boolean; partnerChart?: Chart;
+  onPickYear?: (year: number) => void;
 }) {
   const isAi = reasoning.mode === "ai" && reasoning.sections.length > 0;
   const [openIdx, setOpenIdx] = useState<number | null>(null);
@@ -3556,6 +4189,11 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
             </button>
           </>
         )}
+        {reasoning.timing && (
+          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-1 pb-3">
+            <TimingStrip timing={reasoning.timing} onPickYear={onPickYear} />
+          </div>
+        )}
         {chart && (
           <div className="mt-3">
             <LongImageButton question={question ?? ""} reasoning={reasoning} chart={chart} chartB={partnerChart} />
@@ -3568,28 +4206,27 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">{reasoning.title}</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h3 className="font-ziwei-serif text-[15px] font-bold tracking-[0.18em] text-[var(--gold)]">{reasoning.title}</h3>
+        <span className="rounded-full border border-[var(--gold)]/45 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-[var(--gold)]">
           AI 综合分析
         </span>
         {reasoning.brain ? (
-          <span className="rounded-full border border-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--gold)]">
+          <span className="text-[11px] tracking-[0.08em] text-[var(--dim)]">
             大脑模式 · 置信度 {reasoning.brain.confidence}%
           </span>
         ) : (
-          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--dim)]">
+          <span className="text-[11px] tracking-[0.08em] text-[var(--dim)]">
             原模式
           </span>
         )}
       </div>
 
-      {/* 第一层：核心结论——专业判语分行+星曜四化金色标签，说人话小字注脚 */}
+      {/* 一张解读卡：①结论总结 ②直白讲解 ③要点讲解（条数按实际情况，不固定三条） */}
       <ConclusionCard className="mt-2.5" summary={reasoning.summary}
-        summaryPlain={reasoning.summaryPlain} />
-
-      {/* 第一层：关键点卡（点开进入第二层） */}
-      <div className="mt-2 space-y-2">
+        summaryPlain={reasoning.summaryPlain}>
+        <CardSectionLabel label="要点讲解" note={`${reasoning.sections.length} 条`} />
+        <div className="mt-2">
         {reasoning.sections.map((s, i) => {
           const open = openIdx === i;
           const selected = activeSection === i + 1;
@@ -3605,37 +4242,39 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
               onMouseLeave={() => onSectionHover?.(null)}
               onFocus={() => onSectionHover?.(i)}
               onBlur={() => onSectionHover?.(null)}
-              className={`rounded-xl border bg-[var(--bg)] transition-all ${selected
-                ? "border-[var(--gold)] shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_25%,transparent)]" : "border-[var(--border)]"} ${syncSection === i + 1
+              style={{ "--d": `${420 + i * 110}ms` } as CSSProperties}
+              className={`answer-point -mx-2 rounded-lg px-2 transition-colors ${i > 0
+                ? "border-t border-[var(--border)]/60" : ""} ${selected || open
+                ? "bg-[var(--gold)]/[0.06]" : ""} ${syncSection === i + 1
                 ? "ring-2 ring-[var(--gold)]" : ""}`}>
               <button type="button" onClick={() => togglePoint(i)} aria-expanded={open}
-                aria-label={`关键点${i + 1}：${s.heading}，${open ? "收起" : "展开"}分析并在盘面标注`}
-                className="flex w-full items-start gap-2.5 px-3.5 py-3 text-left">
+                aria-label={`要点${i + 1}：${s.heading}，${open ? "收起" : "展开"}分析并在盘面标注`}
+                className="flex w-full items-start gap-3.5 py-3.5 text-left">
                 <span aria-hidden="true"
-                  className={`mt-0.5 flex shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${selected
-                    ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}
-                  style={{ height: 20, width: 20 }}>
+                  className={`font-ziwei-serif mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold tabular-nums transition-colors ${selected
+                    ? "bg-[var(--gold)] text-[var(--on-accent)]" : "border border-[var(--gold)]/45 text-[var(--gold)]"}`}>
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-ziwei-serif text-[15px] font-bold">{s.heading}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-ziwei-serif text-base font-bold leading-7 tracking-[0.02em]">{s.heading}</span>
                     <span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${TONE_STYLE[s.tone] ?? ""}`}>
                       {s.tone}
                     </span>
                   </span>
                   {/* 通俗结论：常规色、比标题小一号，与专业词标题成对 */}
-                  <span className="mt-0.5 block text-sm leading-5 opacity-85">{s.verdict}</span>
+                  <span className="mt-0.5 block text-sm leading-7 text-[var(--text)]/88">{s.verdict}</span>
                 </span>
-                <span aria-hidden="true" className="mt-1 shrink-0 text-xs text-[var(--dim)]">
-                  {open ? "▲" : "▼"}
+                <span aria-hidden="true"
+                  className={`mt-1.5 shrink-0 text-[10px] text-[var(--dim)] transition-transform duration-300 ${open ? "rotate-180" : ""}`}>
+                  ▼
                 </span>
               </button>
 
-              {/* 第二层：简要分析 */}
+              {/* 展开：简要分析（与标题左对齐缩进，仍在同一张卡内；一道光扫过） */}
               {open && (
-                <div className="border-t border-[var(--border)] px-3.5 py-3">
-                  <p className="text-sm leading-6">{s.body}</p>
+                <div className="answer-expand pb-4 pl-[38px] pr-1">
+                  <p className="text-sm leading-7 text-[var(--text)]/90">{s.body}</p>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     <button type="button" onClick={onShowChart}
                       className="rounded-full border border-[var(--gold)] px-2.5 py-1 text-[12px] font-bold text-[var(--gold)]">
@@ -3669,15 +4308,20 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
             </div>
           );
         })}
-      </div>
+        </div>
+
+        {reasoning.timing && (
+          <TimingStrip timing={reasoning.timing} onPickYear={onPickYear} />
+        )}
+
+        {reasoning.cautions.length > 0 && (
+          <p className="mt-1 border-t border-[var(--border)]/70 pt-3 text-[12px] leading-5 text-[var(--dim)]">
+            <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
+          </p>
+        )}
+      </ConclusionCard>
 
       {reasoning.brain && <BrainTraceView brain={reasoning.brain} defaultOpen />}
-
-      {reasoning.cautions.length > 0 && (
-        <p className="mt-2.5 text-[12px] leading-5 text-[var(--dim)]">
-          <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
-        </p>
-      )}
 
       {onFollowUp && (partner || reasoning.followUps.length > 0) && (
         <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="继续追问">
@@ -3709,7 +4353,7 @@ function BrainTraceView({ brain, defaultOpen }: {
   brain: NonNullable<Reasoning["brain"]>; defaultOpen?: boolean;
 }) {
   const dirStyle: Record<string, string> = {
-    "利好": "bg-[#4d8a72] text-white", "阻力": "bg-[var(--vermillion)] text-white",
+    "利好": "bg-[var(--ke)] text-white", "阻力": "bg-[var(--vermillion)] text-white",
     "中性": "bg-[var(--surface-2)] text-[var(--dim)]",
   };
   return (
@@ -3790,7 +4434,7 @@ function BrainCompareView({ compare }: { compare: NonNullable<Msg["compare"]> })
       {r.mode === "ai" && r.summary ? (
         <>
           <p className="font-ziwei-serif mt-2 text-[15px] font-bold leading-snug text-[var(--gold)]">{r.summary}</p>
-          {r.summaryPlain && <p className="mt-1.5 text-[13px] leading-5 opacity-90">说人话：{r.summaryPlain}</p>}
+          {r.summaryPlain && <p className="mt-1.5 text-[13px] leading-5 opacity-90"><span className="font-bold text-[var(--gold)]">直白讲解</span>　{r.summaryPlain}</p>}
           <ul className="mt-2 space-y-1.5">
             {r.sections.map((sec, i) => (
               <li key={i} className="text-[13px] leading-5">
@@ -3925,18 +4569,18 @@ function ToolCard({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <article aria-label={`${label}工具卡`}
-      className="rounded-xl border border-[var(--gold)]/40 bg-[var(--bg)]/70 px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="text-[var(--gold)]">✦</span>
-        <h3 className="min-w-0 flex-1 truncate font-ziwei-serif text-[15px] font-bold">{label}</h3>
+      className="max-w-[760px] rounded-[20px] border border-[var(--border)] bg-[var(--surface)]/70 px-5 py-5 shadow-[0_28px_56px_-36px_rgba(0,0,0,0.9)]">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--gold)]" />
+        <h3 className="min-w-0 flex-1 truncate font-ziwei-serif text-[17px] font-black tracking-wide">{label}</h3>
         <button type="button" aria-expanded={open}
           aria-label={open ? `收起${label}工具卡` : `展开${label}工具卡`}
           onClick={() => setOpen((v) => !v)}
-          className="shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+          className="btn-ghost shrink-0 px-1 py-1 text-[12px]">
           {open ? "收起 ▴" : "展开 ▾"}
         </button>
       </div>
-      {open && <div className="mt-2.5">{children}</div>}
+      {open && <div className="mt-4">{children}</div>}
     </article>
   );
 }
@@ -3957,12 +4601,12 @@ function AskForm({ pending, onAsk, partner }: {
       }}>
       <div className="flex gap-2">
         <input aria-label={partner ? "向 Agent 提问我们两个人的事" : "向 Agent 提问"}
-          placeholder={partner ? "问问我们两个人，如：我们适合一起创业吗" : "对着这张盘问我，如：我的事业宫怎么样"}
+          placeholder={partner ? "问问我们两个人…" : "问这张盘，如：事业宫怎么样"}
           {...FIELDS.askAgent.question}
-          className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm"
+          className="min-h-12 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--deep)] px-5 py-3 text-[15px] placeholder:text-[var(--dim)]/70 focus:border-[var(--gold)]/70"
           value={question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={pending}
-          className="shrink-0 rounded-full bg-[var(--gold)] px-5 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50">
+          className="btn-primary min-h-12 shrink-0 rounded-full px-6 py-3 font-ziwei-serif text-[15px] font-black tracking-[0.2em] disabled:opacity-50">
           {pending ? "思考中" : "发送"}
         </button>
       </div>

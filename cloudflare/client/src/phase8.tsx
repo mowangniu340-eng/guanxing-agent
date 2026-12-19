@@ -3,8 +3,9 @@
 // 全部以工具卡嵌入对话流（方案一），盘面同步标注；预测账本与档案馆
 // 按当前账号隔离存储（登录同步到账号下，游客数据不保存、只放内存），不含出生信息原文，家人出生信息不保存。
 import { useEffect, useRef, useState } from "react";
+import { cssToken } from "./theme";
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard } from "./conclusion-card";
+import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 import { readData, writeData } from "./storage";
 
@@ -23,7 +24,7 @@ const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const birthKey = (b: BirthInput) => `${b.date}|${b.time}|${b.gender}|${b.city ?? ""}`;
 const TONE_PILL: Record<string, string> = {
-  "吉": "bg-[#4d8a72] text-white", "平": "bg-[var(--surface-2)] text-[var(--dim)]",
+  "吉": "bg-[var(--ke)] text-white", "平": "bg-[var(--surface-2)] text-[var(--dim)]",
   "慎": "bg-[var(--vermillion)] text-white",
 };
 
@@ -52,32 +53,9 @@ export function DualSummary({ reasoning }: { reasoning: Reasoning }) {
   }
   return (
     <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
-      {reasoning.sections.length > 0 && (
-        <ul className="mt-2.5 space-y-2">
-          {reasoning.sections.map((s, i) => (
-            <li key={i} className="rounded-lg bg-[var(--bg)] px-3 py-2.5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                {s.heading}
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TONE_PILL[s.tone] ?? ""}`}>{s.tone}</span>
-              </p>
-              <p className="mt-0.5 text-sm leading-5 opacity-85">{s.verdict}</p>
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] font-bold text-[var(--gold)]">展开分析</summary>
-                <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{s.body}</p>
-                {s.evidence.length > 0 && (
-                  <p className="mt-1 flex flex-wrap gap-1">
-                    {s.evidence.map((e) => (
-                      <span key={e} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--dim)]">{e}</span>
-                    ))}
-                  </p>
-                )}
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
+      <KeyPointRows sections={reasoning.sections} showEvidence />
       {reasoning.cautions.length > 0 && (
-        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+        <p className="mt-1 border-t border-[var(--border)]/70 pt-3 text-[12px] leading-5 text-[var(--dim)]">
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
@@ -200,7 +178,7 @@ function DecadeCurve({ decades, label, onAnnotate }: {
             aria-label={`${d.range[0]}到${d.range[1]}岁行${d.palace}大限，${d.startYear}到${d.endYear}年，参考分${d.score}${d.isCurrent ? "，当前大限" : ""}`}
             className="group flex min-w-0 flex-1 flex-col items-center gap-1">
             <span className={`text-[10px] font-bold tabular-nums ${d.isCurrent ? "text-[var(--gold)]" : "text-[var(--dim)]"}`}>{d.score}</span>
-            <span className={`w-full rounded-t ${d.isCurrent ? "bg-[var(--gold)]" : d.score >= 62 ? "bg-[#4d8a72]" : d.score < 42 ? "bg-[var(--vermillion)]/70" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"} group-hover:opacity-80`}
+            <span className={`w-full rounded-t ${d.isCurrent ? "bg-[var(--gold)]" : d.score >= 62 ? "bg-[var(--ke)]" : d.score < 42 ? "bg-[var(--vermillion)]/70" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"} group-hover:opacity-80`}
               style={{ height: `${Math.max(10, (d.score / max) * 72)}px` }} />
             <span className={`text-[10px] leading-3 ${d.isCurrent ? "font-bold text-[var(--gold)]" : "text-[var(--dim)]"}`}>
               {d.range[0]}–{d.range[1]}岁
@@ -290,7 +268,7 @@ export function WealthCyclePanel({ birth, pending, onAnnotate, onPushReasoning }
   const { result, loading, error, retry } = usePanel(wealthCache, birthKey(birth),
     () => api.wealthCycle({ ...birth }), "财运周期表生成失败（可能是图谱首次加载较慢），请重试。");
   const windowStyle: Record<string, string> = {
-    "进财窗口": "bg-[#4d8a72] text-white", "破财留意": "bg-[var(--vermillion)] text-white",
+    "进财窗口": "bg-[var(--ke)] text-white", "破财留意": "bg-[var(--vermillion)] text-white",
     "禄忌交战": "bg-[var(--gold)] text-[var(--on-accent)]", "平稳": "bg-[var(--surface-2)] text-[var(--dim)]",
   };
   return (
@@ -669,7 +647,7 @@ export function LedgerPanel() {
   };
   const statusStyle: Record<LedgerEntry["status"], string> = {
     pending: "bg-[var(--surface-2)] text-[var(--dim)]",
-    hit: "bg-[#4d8a72] text-white", partial: "bg-[var(--gold)] text-[var(--on-accent)]",
+    hit: "bg-[var(--ke)] text-white", partial: "bg-[var(--gold)] text-[var(--on-accent)]",
     miss: "bg-[var(--vermillion)] text-white",
   };
   return (
@@ -773,79 +751,83 @@ function drawAnnual(canvas: HTMLCanvasElement, r: AnnualResult) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.fillStyle = "#0d111d"; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#c9a86a"; ctx.lineWidth = 3;
+  const BG = cssToken("--bg", "#14100b"), GOLD = cssToken("--gold", "#d6bc8a"),
+    INK = cssToken("--text", "#f3ecdc"), DIM = cssToken("--dim", "#b8b2a4"),
+    TRACK = cssToken("--border", "#2c2a24"), PANEL = cssToken("--surface-2", "#2d2417"),
+    KE = cssToken("--ke", "#4d8a72"), JI = cssToken("--vermillion", "#d4655a");
+  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
   ctx.strokeRect(36, 36, W - 72, H - 72);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#c9a86a";
+  ctx.fillStyle = GOLD;
   ctx.font = "700 34px 'Noto Serif SC', 'Songti SC', serif";
   ctx.fillText("观 星 阁 · 年 度 报 告", W / 2, 120);
-  ctx.fillStyle = "#ece5d3";
+  ctx.fillStyle = INK;
   ctx.font = "900 92px 'Noto Serif SC', 'Songti SC', serif";
   ctx.fillText(`${r.year} ${r.yearlyStemBranch}`, W / 2, 235);
-  ctx.font = "400 32px sans-serif"; ctx.fillStyle = "#98a1ba";
+  ctx.font = "400 32px sans-serif"; ctx.fillStyle = DIM;
   ctx.fillText(`流年命宫落${r.yearlyMing} · 大限${r.decadalRange[0]}–${r.decadalRange[1]}岁行${r.decadalPalace}`, W / 2, 295);
   // 综合分圆环
   const cx = W / 2, cy = 470, rad = 105;
   ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-  ctx.strokeStyle = "#2e3a5c"; ctx.lineWidth = 20; ctx.stroke();
+  ctx.strokeStyle = TRACK; ctx.lineWidth = 20; ctx.stroke();
   ctx.beginPath();
   ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + (r.overall / 100) * Math.PI * 2);
-  ctx.strokeStyle = "#c9a86a"; ctx.stroke();
-  ctx.fillStyle = "#ece5d3";
+  ctx.strokeStyle = GOLD; ctx.stroke();
+  ctx.fillStyle = INK;
   ctx.font = "900 84px 'Noto Serif SC', serif";
   ctx.fillText(String(r.overall), cx, cy + 30);
-  ctx.font = "400 26px sans-serif"; ctx.fillStyle = "#98a1ba";
+  ctx.font = "400 26px sans-serif"; ctx.fillStyle = DIM;
   ctx.fillText("综合参考分", cx, cy + 155);
   // 四领域
   let y = 690;
   ctx.textAlign = "left";
   for (const d of r.domains) {
-    ctx.fillStyle = "#ece5d3"; ctx.font = "700 34px sans-serif";
+    ctx.fillStyle = INK; ctx.font = "700 34px sans-serif";
     ctx.fillText(d.name, 110, y);
-    ctx.fillStyle = "#1e2742";
+    ctx.fillStyle = PANEL;
     ctx.beginPath(); ctx.roundRect(210, y - 26, 620, 26, 13); ctx.fill();
-    ctx.fillStyle = d.score >= 62 ? "#4d8a72" : d.score < 42 ? "#d4655a" : "#c9a86a";
+    ctx.fillStyle = d.score >= 62 ? KE : d.score < 42 ? JI : GOLD;
     ctx.beginPath(); ctx.roundRect(210, y - 26, Math.max(26, 620 * d.score / 100), 26, 13); ctx.fill();
-    ctx.fillStyle = "#c9a86a"; ctx.font = "700 34px sans-serif";
+    ctx.fillStyle = GOLD; ctx.font = "700 34px sans-serif";
     ctx.fillText(String(d.score), 860, y);
     y += 62;
   }
   // 逐月曲线
   y += 26;
-  ctx.fillStyle = "#98a1ba"; ctx.font = "400 26px sans-serif";
+  ctx.fillStyle = DIM; ctx.font = "400 26px sans-serif";
   ctx.fillText("逐月运势曲线（流月参考分）", 110, y);
   y += 24;
   const chartH = 150, chartW = W - 220;
   const pts = r.months.map((m, i) => ({
     x: 110 + (chartW / 11) * i, y: y + chartH - (m.score / 100) * chartH, m,
   }));
-  ctx.strokeStyle = "#c9a86a"; ctx.lineWidth = 4; ctx.beginPath();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 4; ctx.beginPath();
   pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
   ctx.stroke();
   ctx.textAlign = "center";
   for (const p of pts) {
     ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
-    ctx.fillStyle = r.bestMonths.includes(p.m.month) ? "#4d8a72"
-      : r.carefulMonths.includes(p.m.month) ? "#d4655a" : "#c9a86a";
+    ctx.fillStyle = r.bestMonths.includes(p.m.month) ? KE
+      : r.carefulMonths.includes(p.m.month) ? JI : GOLD;
     ctx.fill();
-    ctx.fillStyle = "#98a1ba"; ctx.font = "400 22px sans-serif";
+    ctx.fillStyle = DIM; ctx.font = "400 22px sans-serif";
     ctx.fillText(`${p.m.month}月`, p.x, y + chartH + 36);
   }
   y += chartH + 92;
   ctx.textAlign = "left";
   const summary = r.reasoning.summary || r.reasoning.conclusion.split("\n")[0] || "";
-  ctx.fillStyle = "#c9a86a"; ctx.font = "700 32px 'Noto Serif SC', serif";
+  ctx.fillStyle = GOLD; ctx.font = "700 32px 'Noto Serif SC', serif";
   for (const line of wrapText(ctx, summary, W - 220).slice(0, 3)) {
     ctx.fillText(line, 110, y); y += 46;
   }
   if (r.reasoning.summaryPlain) {
-    ctx.fillStyle = "#ece5d3"; ctx.font = "400 28px sans-serif";
+    ctx.fillStyle = INK; ctx.font = "400 28px sans-serif";
     for (const line of wrapText(ctx, `说人话：${r.reasoning.summaryPlain}`, W - 220).slice(0, 3)) {
       ctx.fillText(line, 110, y); y += 42;
     }
   }
-  ctx.fillStyle = "#98a1ba"; ctx.font = "400 23px sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = DIM; ctx.font = "400 23px sans-serif"; ctx.textAlign = "center";
   ctx.fillText("传统文化参考 · 只谈倾向 · 健康投资婚嫁不作确定性断言", W / 2, H - 76);
 }
 
@@ -907,7 +889,7 @@ export function AnnualReportPanel({ birth, pending, onAnnotate, onPushReasoning 
                 aria-label={`${m.label}流月${m.stemBranch}，参考分${m.score}${result.bestMonths.includes(m.month) ? "，顺势月" : result.carefulMonths.includes(m.month) ? "，留意月" : ""}`}
                 className="flex min-w-0 flex-1 flex-col items-center gap-1">
                 <span className="text-[10px] font-bold tabular-nums text-[var(--dim)]">{m.score}</span>
-                <span className={`w-full rounded-t ${result.bestMonths.includes(m.month) ? "bg-[#4d8a72]"
+                <span className={`w-full rounded-t ${result.bestMonths.includes(m.month) ? "bg-[var(--ke)]"
                   : result.carefulMonths.includes(m.month) ? "bg-[var(--vermillion)]/80"
                   : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}
                   style={{ height: `${Math.max(10, m.score * 0.72)}px` }} />
@@ -917,7 +899,7 @@ export function AnnualReportPanel({ birth, pending, onAnnotate, onPushReasoning 
           </div>
           {(result.yi.length > 0 || result.shen.length > 0) && (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#4d8a72]/60 bg-[var(--bg)] px-3.5 py-2.5">
+              <div className="rounded-xl border border-[var(--ke)]/60 bg-[var(--bg)] px-3.5 py-2.5">
                 <p className="text-sm font-bold text-[var(--good)]">今年宜借势</p>
                 <ul className="mt-1 space-y-0.5 text-[13px] leading-5 text-[var(--dim)]">
                   {result.yi.map((t) => <li key={t}>· {t}</li>)}
