@@ -304,14 +304,16 @@ async function attachedEvidence(ctx, coreIds, type, lim) {
   const db = dbOf(ctx);
   if (!coreIds.length) return { total: 0, items: [] };
   const phx = sql.join(coreIds.map((id) => sql`${id}`), sql`, `);
-  const totalRows = await db.all(sql`
-    SELECT COUNT(DISTINCT e.source_id) AS c
-    FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-    WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})`);
-  const itemRows = await db.all(sql`
-    SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-    WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})
-    LIMIT ${lim}`);
+  const [totalRows, itemRows] = await Promise.all([
+    db.all(sql`
+      SELECT COUNT(DISTINCT e.source_id) AS c
+      FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
+      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})`),
+    db.all(sql`
+      SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
+      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})
+      LIMIT ${lim}`)
+  ]);
   return {
     total: totalRows[0]?.c ?? 0,
     items: itemRows.map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }))
@@ -379,8 +381,10 @@ async function palaceReasoning(ctx, chart, palaceName) {
     steps.push(`\u6CBF\u8FB9\u904D\u5386\u4E09\u65B9\u56DB\u6B63\uFF1A${connections.map((c) => `${c.relation}\u2192${c.label}`).join("\uFF1B")}`);
   }
   const coreIds = nodes.filter((n) => n.type === "major_star").map((n) => n.id);
-  const ancient = await attachedEvidence(ctx, coreIds, "ancient_text", 10);
-  const classNotes = await attachedEvidence(ctx, coreIds, "class_note", 10);
+  const [ancient, classNotes] = await Promise.all([
+    attachedEvidence(ctx, coreIds, "ancient_text", 10),
+    attachedEvidence(ctx, coreIds, "class_note", 10)
+  ]);
   steps.push(`\u53E4\u7C4D\u6302\u8F7D\u547D\u4E2D ${ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0\u6302\u8F7D\u547D\u4E2D ${classNotes.total} \u6761\uFF08\u5404\u53D6\u524D 10\uFF09`);
   const conclusion = citations.length > 1 ? citations.slice(1).map((c) => c.text).join(" ") : palaceNode ? `${palaceNode.desc}\u672C\u5BAB\u65E0\u4E3B\u661F\uFF0C\u4F20\u7EDF\u4E0A\u501F\u5BF9\u5BAB\u661F\u66DC\u540C\u770B\uFF1B\u56FE\u8C31\u4E2D\u6682\u65E0\u66F4\u5177\u4F53\u7684\u843D\u5BAB\u65AD\u8BED\u3002` : "\u4F9D\u636E\u4E0D\u8DB3\uFF1A\u56FE\u8C31\u4E2D\u672A\u547D\u4E2D\u8BE5\u5BAB\u65AD\u8BED\uFF0C\u4E0D\u7F16\u9020\u3002";
   return {
@@ -587,8 +591,10 @@ async function periodReasoning(ctx, chart, intent, today) {
     steps.push(`\u6CBF\u8FB9\u904D\u5386${layerName}\u547D\u5BAB\u4E09\u65B9\u56DB\u6B63\uFF1A${connections.map((c) => `${c.relation}\u2192${c.label}`).join("\uFF1B")}`);
   }
   const coreIds = nodes.filter((n) => n.type === "major_star").map((n) => n.id);
-  const ancient = await attachedEvidence(ctx, coreIds, "ancient_text", 10);
-  const classNotes = await attachedEvidence(ctx, coreIds, "class_note", 10);
+  const [ancient, classNotes] = await Promise.all([
+    attachedEvidence(ctx, coreIds, "ancient_text", 10),
+    attachedEvidence(ctx, coreIds, "class_note", 10)
+  ]);
   steps.push(
     `\u5B9E\u4F53\u68C0\u7D22\u6C47\u603B\uFF1A\u65AD\u8BED ${citations.length} \u6761\u3001\u53E4\u7C4D\u6302\u8F7D ${ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0\u6302\u8F7D ${classNotes.total} \u6761\uFF08\u5404\u53D6\u524D 10\uFF09`
   );
@@ -796,8 +802,10 @@ async function askReasoning(ctx, question, chart, today) {
   const connections = matchedNodes[0] ? (await directNeighbors(ctx, matchedNodes[0].id)).filter((c) => c.type !== "class_note").slice(0, 30) : [];
   if (connections.length) steps.push(`\u300C${matchedNodes[0]?.label}\u300D\u76F4\u63A5\u5173\u7CFB ${connections.length} \u6761\uFF08\u5DF2\u6309\u7C7B\u578B\u4F18\u5148\u7EA7\u622A\u53D6\uFF09`);
   const coreIds = matchedNodes.filter((n) => ["major_star", "pattern", "palace"].includes(n.type)).map((n) => n.id);
-  const ancient = await attachedEvidence(ctx, coreIds, "ancient_text", 10);
-  const classNotes = await attachedEvidence(ctx, coreIds, "class_note", 10);
+  const [ancient, classNotes] = await Promise.all([
+    attachedEvidence(ctx, coreIds, "ancient_text", 10),
+    attachedEvidence(ctx, coreIds, "class_note", 10)
+  ]);
   steps.push(`\u53E4\u7C4D\u6302\u8F7D\u547D\u4E2D ${ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0\u6302\u8F7D\u547D\u4E2D ${classNotes.total} \u6761\uFF08\u5404\u53D6\u524D 10\uFF09`);
   const citations = matchedNodes.map((n) => ({
     label: n.label,
@@ -905,8 +913,9 @@ async function topicReasoning(ctx, chart, topic) {
       facts.push("\u672C\u76D8\u672A\u547D\u4E2D\u5DF2\u6536\u5F55\u7684\u683C\u5C40\u5224\u5B9A\u89C4\u5219\uFF08\u53EF\u6267\u884C\u7B80\u5316\u5224\u5B9A\uFF09\u3002");
     }
   }
-  const parts = [];
-  for (const name of palaceNames) parts.push(await palaceReasoning(ctx, chart, name));
+  const parts = await Promise.all(
+    palaceNames.map((name) => palaceReasoning(ctx, chart, name))
+  );
   const dedupe = (items, key) => {
     const seen = /* @__PURE__ */ new Set();
     return items.filter((x) => {
