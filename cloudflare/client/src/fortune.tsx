@@ -260,7 +260,7 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
 
   return (
     <section aria-label="大限流年时间轴"
-      className="mt-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
+      className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-ziwei-serif text-sm font-bold">
           人生时间轴 <span className="ml-1 text-[11px] font-normal text-[var(--dim)]">大限分段 · 拖动看流年</span>
@@ -350,8 +350,8 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
               </div>
               <p className="mt-1.5 text-[11px] leading-4 text-[var(--dim)]">
                 {overlayOn
-                  ? "上方盘面已叠加该年流年四化（年禄/年权/年科/年忌）、流年命宫与大限宫标记。"
-                  : "开启「盘面叠加流年四化」后，上方盘面会标出该年四化落宫。"}
+                  ? "上方主命盘已叠加该年流年四化（年禄/年权/年科/年忌）、流年命宫金框与大限徽章，拖动年份实时同步。"
+                  : "开启「盘面叠加流年四化」后，上方主命盘会标出该年四化落宫。"}
                 流年以农历年计，年份指公历年份对应的流年。
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -386,7 +386,9 @@ export function KLineCard({ chart, timeline, selectedYear, onSelectDecade, pendi
   onAnalyzeDecade, onShowChart, palaceScores }: {
   chart: Chart; timeline: Timeline | null; selectedYear: number;
   onSelectDecade: (d: FortuneDecade) => void; pending: boolean;
-  onAnalyzeDecade: (d: FortuneDecade) => void; onShowChart: () => void;
+  onAnalyzeDecade: (d: FortuneDecade) => void;
+  /** 三联动舞台里主命盘已同屏常驻，不传则不显示「在盘面看标注」 */
+  onShowChart?: () => void;
   palaceScores: Map<string, PalaceScore>;
 }) {
   const scores = timeline ? scoreDecades(chart, timeline, palaceScores) : [];
@@ -477,10 +479,12 @@ export function KLineCard({ chart, timeline, selectedYear, onSelectDecade, pendi
                 className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
                 让 Agent 分析这步大限
               </button>
-              <button type="button" onClick={onShowChart}
-                className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
-                在盘面看标注
-              </button>
+              {onShowChart && (
+                <button type="button" onClick={onShowChart}
+                  className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
+                  在盘面看标注
+                </button>
+              )}
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-[var(--dim)]">{SCORE_DISCLAIMER}</p>
@@ -511,13 +515,15 @@ export function yearlyPalaceName(yearBranch: string, palaceBranch: string): stri
 }
 
 export function MiniChart({ title, subtitle, chart, mode, yearEntry, heatOn, palaceScores, onSelectPalace,
-  dataPrefix, highlightPalaces }: {
+  dataPrefix, highlightPalaces, decadePalace }: {
   title: string; subtitle: string; chart: Chart; mode: "natal" | "yearly" | "overlay";
   yearEntry: FortuneYear | null; heatOn: boolean;
   palaceScores: Map<string, PalaceScore>; onSelectPalace: (name: string) => void;
   /** 合盘连线定位：宫位格带 data-hemin="{prefix}-{宫名}" */
   dataPrefix?: string;
   highlightPalaces?: Set<string>;
+  /** 当前选中年份所处大限宫：格内标「大限」徽章，随时间轴/K线联动移动 */
+  decadePalace?: string | null;
 }) {
   const byBranch = new Map(chart.palaces.map((p) => [p.branch, p]));
   const yearBranch = yearEntry?.stemBranch.slice(-1) ?? "";
@@ -567,7 +573,7 @@ export function MiniChart({ title, subtitle, chart, mode, yearEntry, heatOn, pal
             return (
               <button key={branch} type="button" onClick={() => onSelectPalace(p.name)}
                 data-hemin={dataPrefix ? `${dataPrefix}-${p.name}` : undefined}
-                aria-label={`${displayName}，本命${p.name}${heatOn && score ? `，热力${score.score}分${score.level}` : ""}，点击在主盘翻牌详解`}
+                aria-label={`${displayName}，本命${p.name}${decadePalace === p.name ? "，当前大限宫" : ""}${yearlyMing?.name === p.name ? "，流年命宫" : ""}${cellBadges.length ? `，${cellBadges.map((b) => b.label).join("、")}` : ""}${heatOn && score ? `，热力${score.score}分${score.level}` : ""}，点击在主盘翻牌详解`}
                 style={heatOn && score ? { backgroundColor: heatTint(score.score) } : undefined}
                 className={`heat-fade relative overflow-hidden rounded-lg border p-1 text-left align-top ${yearlyMing?.name === p.name || highlightPalaces?.has(p.name)
                   ? "border-[var(--gold)] ring-1 ring-[var(--gold)]"
@@ -594,6 +600,11 @@ export function MiniChart({ title, subtitle, chart, mode, yearEntry, heatOn, pal
                         {b.label}
                       </span>
                     ))}
+                  </span>
+                )}
+                {decadePalace === p.name && (
+                  <span className="absolute right-0.5 top-0.5 rounded-full border border-[var(--gold)] bg-[var(--bg)]/85 px-1 text-[9px] font-bold leading-3.5 text-[var(--gold)]">
+                    大限
                   </span>
                 )}
                 {heatOn && score && (

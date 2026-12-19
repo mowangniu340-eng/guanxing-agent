@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
 import { downloadCanvas } from "./phase3";
 
-const FIELDS = { oneMatter: { matter: { name: "matter", maxLength: 120 } }, verifyDuanyu: { claim: { name: "claim", maxLength: 120 } } };
+const FIELDS = { oneMatter: { matter: { name: "matter", maxLength: 80 } }, verifyDuanyu: { claim: { name: "claim", maxLength: 80 } } };
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -155,24 +155,34 @@ export function AgeRecommendations({ birthDate, pending, onAsk }: {
   birthDate: string; pending: boolean; onAsk: (q: string) => void;
 }) {
   const band = ageBandOf(birthDate);
+  // 默认只留一行摘要，推荐问题点开再看，不挤占对话区
+  const [open, setOpen] = useState(false);
   return (
-    <div className="mb-2 rounded-lg border border-[var(--gold)]/40 bg-[var(--bg)] px-3 py-2"
-      aria-label={`年龄段智能推荐，${band.label}`}>
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+    <div className="mb-1.5" aria-label={`年龄段智能推荐，${band.label}`}>
+      <button type="button" aria-expanded={open}
+        aria-label={`${band.label}推荐解读重点：${band.focus}。${open ? "收起" : "展开"}推荐问题`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left text-[12px] hover:bg-[var(--bg)]">
+        <span className="shrink-0 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
           {band.label}
         </span>
-        <span className="font-bold text-[var(--gold)]">为你推荐的解读重点</span>
-        <span className="text-[var(--dim)]">{band.focus}</span>
-      </p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="年龄段推荐问题">
-        {band.questions.map((q) => (
-          <button key={q} type="button" disabled={pending} onClick={() => onAsk(q)}
-            className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
-            {q}
-          </button>
-        ))}
-      </div>
+        <span className="min-w-0 flex-1 truncate text-[var(--dim)]">
+          <span className="font-bold text-[var(--gold)]">推荐重点</span> {band.focus}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-[11px] text-[var(--dim)]">
+          {open ? "收起 ▴" : "推荐问题 ▾"}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-1 flex flex-wrap gap-1.5 px-1" role="group" aria-label="年龄段推荐问题">
+          {band.questions.map((q) => (
+            <button key={q} type="button" disabled={pending} onClick={() => onAsk(q)}
+              className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
