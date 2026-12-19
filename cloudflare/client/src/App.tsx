@@ -27,6 +27,10 @@ ConsultView, DecadeHandoverPanel, PatternAtlasPanel, SchoolSwitch, SihuaChainPan
 TimeLayerSelector, YingqiMonthlyPanel, type ConsultResult, type LayerSelection,
 type SchoolLens, type TimeLayersResult,
 } from "./phase7";
+import {
+AnnualReportPanel, ArchivePanel, CareerMapPanel, FamilyTreePanel, HealthMapPanel,
+LedgerPanel, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
+} from "./phase8";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
@@ -37,7 +41,8 @@ interface Birth { date: string; time: string; gender: "male" | "female"; city?: 
 /** 方案一「对话即界面」：工具结果以卡片嵌入对话流，不再有底部抽屉 */
 type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" | "ji"
   | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning"
-  | "yingqi" | "dual" | "heming" | "reltime" | "more";
+  | "yingqi" | "dual" | "heming" | "reltime" | "more"
+  | "career" | "wealth" | "healthmap" | "family" | "noble" | "ledger" | "annual" | "archive";
 const TOOL_LABELS: Record<ToolKey, string> = {
   fortune: "时间轴 + 人生K线联动", daily: "每日运势卡", atlas: "格局图鉴",
   chain: "四化因果链", monthly: "应期到月", handover: "大限交接", ji: "化忌溯源",
@@ -45,6 +50,9 @@ const TOOL_LABELS: Record<ToolKey, string> = {
   decision: "决策沙盘", zeri: "择日助手", warning: "运势预警", yingqi: "应期推演",
   dual: "本命 × 流年双盘对照", heming: "合盘雷达与互照", reltime: "关系时间线",
   more: "命盘海报",
+  career: "事业命盘地图", wealth: "财运周期表", healthmap: "健康宫位图",
+  family: "家族命盘树", noble: "贵人雷达", ledger: "预测账本",
+  annual: "年度报告", archive: "命理档案馆",
 };
 interface Msg {
   id: number; role: "user" | "agent"; text?: string;
@@ -621,6 +629,17 @@ export function App() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
+  // 八期命理档案馆：历次解读结论自动本地归档（不含出生信息原文）
+  const archivedRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    for (const m of messages) {
+      if (m.reasoning && !archivedRef.current.has(m.id)) {
+        archivedRef.current.add(m.id);
+        archiveReasoning(m.reasoning);
+      }
+    }
+  }, [messages]);
+
   // 真实分析过程感知：查图谱 → 看结构 → AI 推理成文
   useEffect(() => {
     if (!pending) { setPhase(0); return; }
@@ -894,6 +913,15 @@ export function App() {
       analyzeHeming(focus, "合盘追问", q);
       return;
     }
+    // 八期实战与留存：输入提到直接打开对应工具卡
+    if (/事业命盘地图|事业地图|适合什么行业|适合.*行业|事业高峰/.test(q)) { openFeature("career"); return; }
+    if (/财运周期|进财窗口|破财.*年|财运.*曲线/.test(q)) { openFeature("wealth"); return; }
+    if (/健康宫位图|疾厄宫.*部位|身体部位.*提醒/.test(q)) { openFeature("healthmap"); return; }
+    if (/家族命盘树|家族树|家人.*命盘/.test(q)) { openFeature("family"); return; }
+    if (/贵人雷达|贵人.*方位|贵人.*时机|我的贵人/.test(q)) { openFeature("noble"); return; }
+    if (/预测账本|断语账本|命中率/.test(q)) { openFeature("ledger"); return; }
+    if (/年度报告|流年全景|今年.*报告/.test(q)) { openFeature("annual"); return; }
+    if (/命理档案馆|档案馆|历次解读|解读档案/.test(q)) { openFeature("archive"); return; }
     // 输入里提到多流派/三派对照，直接在对话里出三派对照答案
     if (/多流派|流派对照|三派对照|天纪.*飞星|飞星.*三合/.test(q)) {
       askSchools(q, q);
@@ -1192,7 +1220,8 @@ export function App() {
 
   // 工具卡内容：与原底部抽屉同一批面板，全部保留，只是改在对话流里出卡
   const renderTool = (tool: ToolKey) => {
-    if (partner && tool !== "heming" && tool !== "reltime" && tool !== "more") return null;
+    if (partner && tool !== "heming" && tool !== "reltime" && tool !== "more"
+      && tool !== "ledger" && tool !== "archive") return null;
     switch (tool) {
       case "fortune": return (
         <div className="grid items-start gap-3">
@@ -1252,6 +1281,20 @@ export function App() {
       case "heming": return partner ? <HemingCard chartA={chart} chartB={partner.chart} pending={!!pending}
         onAnalyze={(focus, label) => analyzeHeming(focus, label)}
         onSelectPalaceA={(name) => { flipPalace(name); showChart(); }} /> : null;
+      case "career": return <CareerMapPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "wealth": return <WealthCyclePanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "healthmap": return <HealthMapPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "family": return <FamilyTreePanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "noble": return <NobleRadarPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "ledger": return <LedgerPanel />;
+      case "annual": return <AnnualReportPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "archive": return <ArchivePanel />;
       case "more": return (
         <div className="mx-auto max-w-xl">
           {partner ? (
@@ -1754,6 +1797,8 @@ export function App() {
                       { label: "合盘雷达与互照", hint: "合盘雷达与双盘互照连线，卡片进对话流", run: () => openFeature("heming") },
                       { label: "关系时间线", hint: "关系时间线，未来10年关系逐年曲线，哪年最甜哪年最需要经营", run: () => openFeature("reltime") },
                       { label: "合盘海报", hint: "合盘海报，生成可保存的双人海报卡", run: () => openFeature("more") },
+                      { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
+                      { label: "命理档案馆", hint: "命理档案馆，历次解读本地归档回看，不含出生信息原文", run: () => openFeature("archive") },
                     ] },
                   ] : [
                     { group: "解读", tools: TOPICS
@@ -1780,6 +1825,18 @@ export function App() {
                       { label: "择日助手", hint: "择日助手，按命盘逐日推算吉日排名，卡片进对话流", run: () => openFeature("zeri") },
                       { label: "断语鉴定", hint: "断语鉴定，输入别人给的断语核查图谱依据与盘面是否真有此象，卡片进对话流", run: () => openFeature("duanyu") },
                     ] },
+                    { group: "实战", tools: [
+                      { label: "事业命盘地图", hint: "事业命盘地图，官禄宫三方四正、适合行业方向与事业高峰期，卡片进对话流", run: () => openFeature("career") },
+                      { label: "财运周期表", hint: "财运周期表，财帛宫、大限财运曲线、进财与破财窗口，卡片进对话流", run: () => openFeature("wealth") },
+                      { label: "健康宫位图", hint: "健康宫位图，疾厄宫星曜传统部位提醒，只作体质倾向不确诊，卡片进对话流", run: () => openFeature("healthmap") },
+                      { label: "家族命盘树", hint: "家族命盘树，录入家人出生信息生成家族关系图，出生信息不保存", run: () => openFeature("family") },
+                      { label: "贵人雷达", hint: "贵人雷达，天魁天钺左辅右弼落宫、贵人类型方位与出现时机，卡片进对话流", run: () => openFeature("noble") },
+                      { label: "年度报告", hint: "年度报告，流年全景四领域、逐月曲线与可保存报告卡，卡片进对话流", run: () => openFeature("annual") },
+                    ] },
+                    { group: "留存", tools: [
+                      { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
+                      { label: "命理档案馆", hint: "命理档案馆，历次解读本地归档回看，不含出生信息原文", run: () => openFeature("archive") },
+                    ] },
                     { group: "研习", tools: [
                       { label: "格局图鉴", hint: "格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处，卡片进对话流", run: () => openFeature("atlas") },
                       { label: "四化因果链", hint: "四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份，卡片进对话流", run: () => openChain() },
@@ -1802,13 +1859,13 @@ export function App() {
                     </div>
                   ))}
                   <p className="text-[11px] text-[var(--dim)]">
-                    也可以直接打字触发，如「一事一断：今年换工作」「格局图鉴」「时间轴」。
+                    也可以直接打字触发，如「一事一断：今年换工作」「事业命盘地图」「贵人雷达」「年度报告」「预测账本」。
                   </p>
                 </div>
               )}
               <div className="mt-2.5 flex items-start gap-2">
                 <button type="button" aria-expanded={plusOpen}
-                  aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、研习分组工具"}
+                  aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、实战、留存、研习分组工具"}
                   onClick={() => setPlusOpen((v) => !v)}
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xl font-bold leading-none ${plusOpen
                     ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
