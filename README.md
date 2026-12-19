@@ -2,22 +2,25 @@
 
 # 🔭 观星阁 Guanxing
 
-**紫微斗数 AI 命理 Agent —— 排盘靠规则，断语靠出处，解读靠推理**
+### 紫微斗数 AI 命理 Agent · 紫微星图知识图谱
 
-[![License](https://img.shields.io/badge/License-MIT-c9a227?style=flat-square&labelColor=16162a)](LICENSE)
-[![Knowledge Graph](https://img.shields.io/badge/紫微星图-28%2C758_节点_·_35%2C242_边-c9a227?style=flat-square&labelColor=16162a)](docs/GRAPH-DB.md)
-[![MCP](https://img.shields.io/badge/MCP-数据服务-c9a227?style=flat-square&labelColor=16162a)](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-Worker_·_D1_·_Workers_AI-c9a227?style=flat-square&labelColor=16162a)](#-多端部署)
-[![Node](https://img.shields.io/badge/Node-%E2%89%A5_22.5-c9a227?style=flat-square&labelColor=16162a)](#-快速开始)
+**排盘靠确定性规则 · 断语靠知识图谱出处 · 解读靠大模型综合推理**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-gold.svg)](LICENSE)
+[![Knowledge Graph](https://img.shields.io/badge/紫微星图-28%2C758_节点_·_35%2C242_边-darkblue.svg)](docs/GRAPH-DB.md)
+[![MCP](https://img.shields.io/badge/MCP-数据服务-purple.svg)](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp)
+[![Cloudflare](https://img.shields.io/badge/Cloudflare-Worker_·_D1_·_Workers_AI-orange.svg)](#-多端部署)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A5_22.5-green.svg)](#-快速开始)
 
 [**在线体验**](https://guanxing.damengmeng.us.ci) · [备用地址](https://guanxing.mowangniu340.workers.dev) · [紫微星图 MCP](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp) · [方法论](docs/METHODOLOGY.md) · [路线图](#-路线图)
 
 </div>
 
-输入出生日期、时间、性别与城市即可排盘，然后**对着这张命盘对话问答**。每个结论先查「紫微星图」知识图谱，再由大模型综合三方四正、四化、格局与大限流年成文，并标注依据出处；图谱无依据时明说依据不足，不编造。
+> 观星阁是一个开源的紫微斗数 AI 命理 Agent：输入出生日期、时间、性别与城市即可排盘，然后**对着这张命盘对话问答**。每个结论都先查「紫微星图」知识图谱、再由大模型综合三方四正、四化、格局与大限流年成文，并标注依据出处；图谱无依据时明说依据不足，不编造。
+>
+> 定位为**专业命理工具**，传统文化学习与娱乐参考，不构成医疗、投资、婚嫁等重大决策依据。
 
-> [!NOTE]
-> 定位为**专业命理工具**，供传统文化学习与娱乐参考，不构成医疗、投资、婚嫁等重大决策依据。出生信息默认不落库。
+---
 
 ## ✨ 为什么不一样
 
