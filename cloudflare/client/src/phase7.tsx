@@ -18,11 +18,11 @@ type MonthlyResult = ApiResponse<typeof api, "yingqiMonthly">;
 type HandoverResult = ApiResponse<typeof api, "decadeHandover">;
 export type AnnotateFn = (heading: string, palaces: string[], silent?: boolean) => void;
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[#131a2c]", "权": "bg-[#5b7fb8] text-white",
+  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
   "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const TONE_PILL: Record<string, string> = {
@@ -129,7 +129,7 @@ function PanelShell({ title, badge, intro, loading, error, onRetry, children }: 
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">{title}</h3>
         {badge && (
-          <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">{badge}</span>
+          <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">{badge}</span>
         )}
         <button type="button" disabled={loading} onClick={onRetry}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
@@ -173,7 +173,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold text-[var(--gold)]">命理师会诊</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
           三位围桌 · 逐轮质证
         </span>
         <span className="text-[12px] text-[var(--dim)]">议题：{result.question}</span>
@@ -194,7 +194,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
               style={{ borderColor: `${style.color}88` }}>
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-ziwei-serif text-[11px] font-black text-[#131a2c]"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-ziwei-serif text-[11px] font-black text-[var(--on-accent)]"
                   style={{ backgroundColor: style.color }}>
                   {style.initial}
                 </span>
@@ -213,7 +213,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
           <button key={r.title} type="button" role="tab" aria-selected={roundIdx === i}
             onClick={() => setRoundIdx(i)}
             className={`flex-1 rounded-full px-2 py-1.5 text-[13px] ${roundIdx === i
-              ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+              ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
               : "border border-[var(--border)] text-[var(--dim)] hover:text-[var(--gold)]"}`}>
             {i + 1}. {r.title}
           </button>
@@ -221,7 +221,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
         <button type="button" role="tab" aria-selected={roundIdx === result.rounds.length}
           onClick={() => setRoundIdx(result.rounds.length)}
           className={`flex-1 rounded-full px-2 py-1.5 text-[13px] ${roundIdx === result.rounds.length
-            ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+            ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
             : "border border-[var(--gold)]/60 text-[var(--gold)]"}`}>
           共识结论
         </button>
@@ -235,7 +235,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
             return (
               <article key={i} className="flex items-start gap-2.5">
                 <span aria-hidden="true"
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-ziwei-serif text-xs font-black text-[#131a2c]"
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-ziwei-serif text-xs font-black text-[var(--on-accent)]"
                   style={{ backgroundColor: style.color }}>
                   {style.initial}
                 </span>
@@ -272,7 +272,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
               </button>
             )}
             <button type="button" onClick={() => setRoundIdx(roundIdx + 1)}
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
               {roundIdx === result.rounds.length - 1 ? "看共识结论 →" : "下一轮 →"}
             </button>
           </div>
@@ -297,7 +297,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
             {consensus.points.map((p, i) => (
               <li key={i} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                  <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[#131a2c]">
+                  <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[var(--on-accent)]">
                     {i + 1}
                   </span>
                   {p.heading}
@@ -336,7 +336,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="会诊预设议题">
             {CONSULT_PRESETS.map((q) => (
               <button key={q} type="button" disabled={pending} onClick={() => onPreset(q)}
-                className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+                className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
                 {q}
               </button>
             ))}
@@ -417,14 +417,14 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                       onClick={() => { setOpenName(active ? null : p.name); setLitStep(0); }}
                       aria-label={`格局卡牌${p.name}格，成格强度${p.score}分，${active ? "收起" : "点开"}看成格条件与破格点`}
                       className={`rounded-2xl border px-3.5 py-3 text-left transition-all ${active
-                        ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_rgba(201,168,106,0.3)]"
+                        ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_color-mix(in_srgb,var(--gold)_30%,transparent)]"
                         : "border-[var(--gold)]/40 bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-ziwei-serif text-lg font-black text-[var(--gold)]">
                           ✦ {p.name}格
                         </span>
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.score >= 72
-                          ? "bg-[var(--gold)] text-[#131a2c]"
+                          ? "bg-[var(--gold)] text-[var(--on-accent)]"
                           : p.score >= 55 ? "bg-[var(--surface-2)] text-[var(--gold)]"
                           : "bg-[#4a2e2a] text-[#f0a49c]"}`}>
                           {p.level} {p.score}分
@@ -435,7 +435,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                       <span className="mt-1.5 flex flex-wrap gap-1 text-[11px] text-[var(--dim)]">
                         <span className="rounded-full border border-[var(--border)] px-1.5 py-px">条件 {p.conditions.length} 项</span>
                         <span className={`rounded-full border px-1.5 py-px ${p.breakPoints.length
-                          ? "border-[var(--vermillion)]/60 text-[var(--vermillion)]" : "border-[#4d8a72]/60 text-[#57b58a]"}`}>
+                          ? "border-[var(--vermillion)]/60 text-[var(--vermillion)]" : "border-[#4d8a72]/60 text-[var(--good)]"}`}>
                           破格点 {p.breakPoints.length}
                         </span>
                         <span className="rounded-full border border-[var(--border)] px-1.5 py-px">古籍 {p.ancient.length} 段</span>
@@ -468,7 +468,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                             ? "bg-[var(--gold)]/15 ring-1 ring-[var(--gold)]/60" : "bg-[var(--surface)]"}`}>
                           <span aria-hidden="true"
                             className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${lit
-                              ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                              ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                             {i + 1}
                           </span>
                           <span className="min-w-0">
@@ -486,7 +486,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" onClick={lightNext} disabled={litStep >= open.conditions.length}
                       aria-label={`逐项点亮${open.name}格成格条件，下一步`}
-                      className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                      className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)] disabled:opacity-50">
                       {litStep === 0 ? "开始逐项点亮 →" : litStep >= open.conditions.length ? "条件已全部点亮" : `点亮第 ${litStep + 1} 项 →`}
                     </button>
                     {litStep > 0 && (
@@ -505,7 +505,7 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                     破格点（{open.breakPoints.length} 处减损）
                   </h4>
                   {open.breakPoints.length === 0 ? (
-                    <p className="mt-1 text-[13px] text-[#57b58a]">未见明显破格点，格局力量较完整。</p>
+                    <p className="mt-1 text-[13px] text-[var(--good)]">未见明显破格点，格局力量较完整。</p>
                   ) : (
                     <ul className="mt-1.5 space-y-1.5">
                       {open.breakPoints.map((b, i) => (
@@ -616,7 +616,7 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
                 onClick={() => onStarChange(s.name)}
                 aria-label={`追踪${s.name}因果链（在${s.palace}${s.mutagen ? `，生年化${s.mutagen}` : ""}）`}
                 className={`rounded-full px-2.5 py-1 text-[13px] ${result.star === s.name
-                  ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                  ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                   : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                 {s.name}
                 {s.mutagen && (
@@ -637,7 +637,7 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
                   onClick={() => onStarChange(s.name)}
                   aria-label={`追踪${s.name}因果链（在${s.palace}）`}
                   className={`rounded-full px-2.5 py-1 text-[12px] ${result.star === s.name
-                    ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                    ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                     : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                   {s.name}·{s.palace.replace("宫", "")}
                 </button>
@@ -674,7 +674,7 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
               </button>
               <button type="button" disabled={stepIdx >= result.steps.length - 1}
                 onClick={() => gotoStep(stepIdx + 1)}
-                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c] disabled:opacity-40">
+                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-40">
                 下一步追踪 →
               </button>
               {step && (
@@ -728,7 +728,7 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
                   {result.yingqiYears.map((y) => (
                     <span key={y.year} title={y.note}
                       className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${y.mutagen === "忌"
-                        ? "bg-[#4a2e2a] text-[#f0a49c]" : "bg-[var(--gold)] text-[#131a2c]"}`}>
+                        ? "bg-[#4a2e2a] text-[#f0a49c]" : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>
                       {y.year} 化{y.mutagen}
                     </span>
                   ))}
@@ -823,7 +823,7 @@ export function YingqiMonthlyPanel({ birth, pending, onAnnotate, onPushReasoning
     <div>
       <h3 className="font-ziwei-serif text-base font-bold">
         应期精确到月
-        <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 align-middle text-[11px] font-bold text-[#131a2c]">
+        <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 align-middle text-[11px] font-bold text-[var(--on-accent)]">
           流月应象 · 未来窗口月
         </span>
       </h3>
@@ -885,7 +885,7 @@ export function YingqiMonthlyPanel({ birth, pending, onAnnotate, onPushReasoning
                   虚岁 {ev.age} · 相关宫 {ev.targetPalaces.join("、")}
                 </span>
                 <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${ev.verdict.includes("强")
-                  ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                  ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                   {ev.verdict}
                 </span>
               </p>
@@ -1010,7 +1010,7 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
                     onClick={() => pickHandover(h.startYear)}
                     aria-label={`推演${h.startYear}年大限交接：${h.fromPalace}换${h.toPalace}${h.isNext ? "，下一次换大限" : ""}`}
                     className={`rounded-full px-3 py-1.5 text-[13px] disabled:opacity-50 ${active
-                      ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                      ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                       : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                     {h.startYear} {h.fromPalace.replace("宫", "")}→{h.toPalace.replace("宫", "")}
                     {h.isNext && <span className="ml-1 text-[10px] font-bold">下一次</span>}
@@ -1071,12 +1071,12 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
                 onClick={() => onAnnotate(`${y.year}年${y.phase}`, y.palaces)}
                 aria-label={`在盘面标注${y.year}年${y.phase}宫位`}
                 className={`rounded-xl border px-3.5 py-3 text-left hover:border-[var(--gold)] ${y.phase === "交接年"
-                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_rgba(201,168,106,0.25)]"
+                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
                   : "border-[var(--border)] bg-[var(--bg)]"}`}>
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-ziwei-serif text-lg font-bold">{y.year} 年</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${y.phase === "交接年"
-                    ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                    ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                     {y.phase}
                   </span>
                 </span>
@@ -1095,7 +1095,7 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
           </div>
 
           <div className="mt-3 rounded-xl border border-[#4d8a72]/60 bg-[var(--surface-2)] px-3.5 py-3">
-            <h4 className="text-sm font-bold text-[#57b58a]">交接建议</h4>
+            <h4 className="text-sm font-bold text-[var(--good)]">交接建议</h4>
             <ul className="mt-1 space-y-1">
               {result.advice.map((a, i) => (
                 <li key={i} className="text-[13px] leading-5">· {a}</li>
@@ -1108,7 +1108,7 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
             <button type="button"
               onClick={() => onAnnotate(`大限交接·${result.newDecade.startYear}年`, result.palaces)}
               aria-label="在主命盘标注新旧大限与新限化禄化忌落宫"
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
               在主盘标注交接宫位
             </button>
             <button type="button" disabled={pending}
@@ -1165,7 +1165,7 @@ export function SchoolSwitch({ school, onChange }: {
           aria-label={`${s.label}派视角，${s.hint}`}
           onClick={() => onChange(s.key)}
           className={`rounded-full px-3.5 py-1 font-ziwei-serif text-[13px] font-bold ${
-            school === s.key ? "bg-[var(--gold)] text-[#131a2c]" : "text-[var(--dim)]"}`}>
+            school === s.key ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
           {s.label}
         </button>
       ))}
@@ -1225,7 +1225,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
     Math.min(day, lunarMonthLength(year, month));
   const chip = (on: boolean, ctx = false) =>
     `shrink-0 rounded-lg border px-2 py-1.5 text-center transition-colors ${
-      on ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+      on ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
         : ctx ? "border-[var(--gold)]/70 bg-[var(--surface-2)] font-bold text-[var(--gold)]"
         : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--gold)]"}`;
   const rowContext: Record<TimeLayerKey, string> = {
@@ -1258,7 +1258,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
             onClick={() => onSelect({ ...sel, layer: m.key })}
             className={`min-w-0 flex-1 rounded-full px-1 py-1 font-ziwei-serif text-[13px] font-bold ${
               sel.layer === m.key
-                ? "bg-[var(--gold)] text-[#131a2c]"
+                ? "bg-[var(--gold)] text-[var(--on-accent)]"
                 : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
             {m.label}
           </button>
@@ -1351,7 +1351,7 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
 
       <button type="button" onClick={onInterpret} disabled={loading}
         aria-label={`解读此层，按${schoolLabel}派视角解读选中的${selMeta.label}${selDetail}，在对话里生成分析`}
-        className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--gold)] px-3 py-2 font-ziwei-serif text-[14px] font-black tracking-wide text-[#131a2c] transition-transform active:scale-[0.99] disabled:opacity-60">
+        className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--gold)] px-3 py-2 font-ziwei-serif text-[14px] font-black tracking-wide text-[var(--on-accent)] transition-transform active:scale-[0.99] disabled:opacity-60">
         <span aria-hidden="true">✦</span>
         {loading ? "正在解读这一层…"
           : `解读此层 · ${schoolLabel}视角 · ${selMeta.label}${selDetail ? ` ${selDetail}` : ""}${selData ? `（${selData.stemBranch}）` : ""}`}

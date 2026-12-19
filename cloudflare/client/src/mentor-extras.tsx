@@ -263,7 +263,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
               setPendingKey(null);
               setPlaying((v) => !v);
             }}
-            className="rounded-full bg-[var(--gold)] px-5 py-2.5 text-sm font-black text-[#131a2c] hover:brightness-110">
+            className="rounded-full bg-[var(--gold)] px-5 py-2.5 text-sm font-black text-[var(--on-accent)] hover:brightness-110">
             {playing ? "❚❚ 暂停" : year >= maxYear ? "↺ 从头演" : "▶ 逐年推进"}
           </button>
           <button type="button" onClick={() => jump(year - 1)} disabled={year <= minYear}
@@ -281,7 +281,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
               <button key={s} type="button" aria-pressed={speed === s}
                 aria-label={`播放速度 ${s} 倍`} onClick={() => setSpeed(s)}
                 className={`rounded-full border px-2.5 py-1 text-[12px] font-bold ${speed === s
-                  ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                  ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                   : "border-[var(--border)] text-[var(--dim)]"}`}>
                 {s}×
               </button>
@@ -321,7 +321,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                 aria-pressed={active}
                 aria-label={`${d.palace}大限，${d.range[0]}到${d.range[1]}岁，${d.startYear}到${d.endYear}年${active ? "，当前幕" : ""}`}
                 className={`min-w-0 flex-1 rounded-lg border px-1 py-1.5 text-center transition-colors ${active
-                  ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                  ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--bg)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                 <span className="block truncate text-[11px] font-black">{d.palace.replace("宫", "")}</span>
                 <span className="block text-[9.5px] leading-3 opacity-80">{d.range[0]}–{d.range[1]}岁</span>
@@ -356,9 +356,9 @@ export function ChartTheater({ birth, chart, instanceName }: {
                   <div key={branch}
                     className={`relative flex h-full min-h-[68px] flex-col rounded-lg border px-1.5 py-1.5 transition-all duration-500 lg:min-h-[80px] ${
                       isDecade && isYearly
-                        ? "palace-active z-[6] border-[#f0dfba] bg-[var(--gold)]/32 shadow-[0_0_0_2px_var(--gold),0_0_26px_rgba(201,168,106,0.6)]"
+                        ? "palace-active z-[6] border-[var(--gold-bright)] bg-[var(--gold)]/32 shadow-[0_0_0_2px_var(--gold),0_0_26px_color-mix(in_srgb,var(--gold)_60%,transparent)]"
                         : isDecade
-                          ? "border-[var(--gold)] bg-[var(--gold)]/18 shadow-[0_0_0_1px_rgba(201,168,106,0.7)]"
+                          ? "border-[var(--gold)] bg-[var(--gold)]/18 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold)_70%,transparent)]"
                           : isYearly
                             ? "border-[var(--vermillion)] bg-[var(--vermillion)]/16 shadow-[0_0_0_1px_rgba(212,101,90,0.7)]"
                             : "border-[var(--border)] bg-[var(--bg)]/80 opacity-75"}`}>
@@ -381,7 +381,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                       <span className="mt-auto flex flex-wrap gap-0.5 pt-0.5">
                         {muts.map((m) => (
                           <span key={m.mut}
-                            className="rounded-sm px-1 py-px text-[9.5px] font-black text-[#131a2c]"
+                            className="rounded-sm px-1 py-px text-[9.5px] font-black text-[var(--on-accent)]"
                             style={{ background: MUT_COLOR[m.mut] }}>
                             {m.star}{m.mut}
                           </span>
@@ -458,10 +458,10 @@ export function ChartTheater({ birth, chart, instanceName }: {
                     aria-pressed={pendingChoice === c.id}
                     aria-label={`选择${c.label}，${c.hint}`}
                     className={`rounded-xl border px-2 py-3 text-center transition-colors ${pendingChoice === c.id
-                      ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                      ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                       : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
                     <span className="block text-[15px] font-black">{c.label}</span>
-                    <span className={`mt-0.5 block text-[11px] leading-4 ${pendingChoice === c.id ? "text-[#131a2c]/75" : "text-[var(--dim)]"}`}>
+                    <span className={`mt-0.5 block text-[11px] leading-4 ${pendingChoice === c.id ? "text-[var(--on-accent)]/75" : "text-[var(--dim)]"}`}>
                       {c.hint}
                     </span>
                   </button>
@@ -479,7 +479,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                     <button type="button"
                       onClick={() => { setPendingKey(null); setPlaying(true); }}
                       aria-label="继续推进剧场到下一年"
-                      className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-black text-[#131a2c] hover:brightness-110">
+                      className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-black text-[var(--on-accent)] hover:brightness-110">
                       继续推进 →
                     </button>
                     <button type="button" onClick={() => setPendingKey(null)}
@@ -523,7 +523,7 @@ export function ChartTheater({ birth, chart, instanceName }: {
                   aria-pressed={s.year === year}
                   aria-label={`${s.year}年关键年，${s.tags.join("；")}${choices[s.year] ? `，已选择${CHOICES.find((c) => c.id === choices[s.year])?.label}` : "，未选择"}`}
                   className={`rounded-full border px-2.5 py-1 text-[12px] font-bold ${s.year === year
-                    ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                    ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                     : choices[s.year]
                       ? "border-[#4d8a72]/70 bg-[#4d8a72]/15 text-[#7fbfa5]"
                       : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>

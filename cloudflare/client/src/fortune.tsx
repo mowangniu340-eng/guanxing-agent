@@ -12,7 +12,7 @@ export type FortuneYear = Timeline["years"][number];
 
 export const MUTAGEN_SEQ = ["禄", "权", "科", "忌"] as const;
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[#131a2c]", "权": "bg-[#5b7fb8] text-white",
+  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
   "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const MUTAGEN_COLOR: Record<string, string> = {
@@ -84,7 +84,7 @@ export function scorePalaces(chart: Chart): Map<string, PalaceScore> {
 /** 热力底色（克制低饱和）：强=绿金、弱=橙红，中间灰蓝。 */
 export function heatTint(score: number): string {
   if (score >= 68) return "rgba(87,181,138,0.20)";
-  if (score >= 55) return "rgba(201,168,106,0.20)";
+  if (score >= 55) return "rgba(201,168,106,0.2)";
   if (score >= 45) return "rgba(120,130,160,0.13)";
   if (score >= 35) return "rgba(217,140,92,0.17)";
   return "rgba(224,104,92,0.22)";
@@ -194,7 +194,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
       className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--dim)]">
       <span aria-hidden="true"
         className={`relative inline-block h-5 w-9 rounded-full transition-colors ${on ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${on ? "left-[18px] bg-[#131a2c]" : "left-0.5 bg-[var(--dim)]"}`} />
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${on ? "left-[18px] bg-[var(--on-accent)]" : "left-0.5 bg-[var(--dim)]"}`} />
       </span>
       {label}
     </button>
@@ -292,7 +292,7 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
                   aria-pressed={isSelected}
                   aria-label={`大限${d.range[0]}到${d.range[1]}岁，行至${d.palace}，${d.startYear}到${d.endYear}年，参考分${score}${isCurrent ? "，当前大限" : ""}`}
                   className={`relative rounded-lg border px-1 py-1.5 text-center transition-colors ${isSelected
-                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                     : isCurrent
                       ? "border-[var(--gold)] bg-[var(--surface-2)] text-[var(--gold)]"
                       : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
@@ -301,7 +301,7 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
                     {d.range[0]}–{d.range[1]}岁 · {score}分
                   </span>
                   {isCurrent && (
-                    <span className={`absolute -top-1.5 right-1 rounded-full px-1 text-[9px] font-bold ${isSelected ? "bg-[#131a2c] text-[var(--gold)]" : "bg-[var(--gold)] text-[#131a2c]"}`}>
+                    <span className={`absolute -top-1.5 right-1 rounded-full px-1 text-[9px] font-bold ${isSelected ? "bg-[var(--on-accent)] text-[var(--gold)]" : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>
                       当前
                     </span>
                   )}
@@ -356,7 +356,7 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <button type="button" disabled={pending} onClick={() => onAnalyzeYear(selectedYear)}
-                  className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                  className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--on-accent)] disabled:opacity-50">
                   分析 {selectedYear} 年运势
                 </button>
                 <button type="button" onClick={onShowDual}
@@ -428,23 +428,23 @@ export function KLineCard({ chart, timeline, selectedYear, onSelectDecade, pendi
                 <text x={PL - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--dim)">{v}</text>
               </g>
             ))}
-            <path d={area} fill="rgba(201,168,106,0.10)" />
-            <path d={line} fill="none" stroke="#c9a86a" strokeWidth="2.4" strokeLinejoin="round" />
+            <path d={area} fill="color-mix(in srgb, var(--gold) 10%, transparent)" />
+            <path d={line} fill="none" stroke="var(--gold)" strokeWidth="2.4" strokeLinejoin="round" />
             {pts.map(({ s, cx, cy }) => {
               const isSel = s === selected;
               const isCur = s.decade === current;
               return (
                 <g key={s.decade.palace + s.decade.range[0]}>
-                  {isCur && <circle cx={cx} cy={cy} r="11" fill="none" stroke="#c9a86a" strokeWidth="1.4" strokeDasharray="3 3" />}
+                  {isCur && <circle cx={cx} cy={cy} r="11" fill="none" stroke="var(--gold)" strokeWidth="1.4" strokeDasharray="3 3" />}
                   <circle cx={cx} cy={cy} r={isSel ? 6.5 : 4.5}
-                    fill={isSel ? "#e8c87a" : "var(--surface)"} stroke="#c9a86a" strokeWidth="2" />
+                    fill={isSel ? "var(--gold-bright)" : "var(--surface)"} stroke="var(--gold)" strokeWidth="2" />
                   <text x={cx} y={cy - 12} textAnchor="middle" fontSize="12" fontWeight="bold"
-                    fill={isSel ? "#e8c87a" : "var(--dim)"}>{s.score}</text>
+                    fill={isSel ? "var(--gold-bright)" : "var(--dim)"}>{s.score}</text>
                   <text x={cx} y={H - 26} textAnchor="middle" fontSize="11" fill="var(--dim)">
                     {s.decade.range[0]}–{s.decade.range[1]}岁
                   </text>
                   <text x={cx} y={H - 10} textAnchor="middle" fontSize="11"
-                    fill={isSel ? "#e8c87a" : "var(--dim)"}>
+                    fill={isSel ? "var(--gold-bright)" : "var(--dim)"}>
                     {s.decade.palace.replace("宫", "")}限{isCur ? "·今" : ""}
                   </text>
                   <circle cx={cx} cy={cy} r="17" fill="transparent" className="cursor-pointer"
@@ -476,7 +476,7 @@ export function KLineCard({ chart, timeline, selectedYear, onSelectDecade, pendi
             </ul>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button type="button" disabled={pending} onClick={() => onAnalyzeDecade(selected.decade)}
-                className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--on-accent)] disabled:opacity-50">
                 让 Agent 分析这步大限
               </button>
               {onShowChart && (
@@ -670,7 +670,7 @@ export function DualChartCard({ chart, timeline, selectedYear, heatOn, palaceSco
         <div className="flex rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="对照方式">
           {([["side", "并排对照"], ["overlay", "叠加标注"]] as const).map(([m, label]) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => onModeChange(m)}
-              className={`rounded-full px-2.5 py-1 ${mode === m ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "text-[var(--dim)]"}`}>
+              className={`rounded-full px-2.5 py-1 ${mode === m ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
               {label}
             </button>
           ))}
@@ -723,7 +723,7 @@ export function DualChartCard({ chart, timeline, selectedYear, heatOn, palaceSco
                       <td className="px-2.5 py-1.5">
                         {yearly ? `${yearly.star}→${yearly.palace}` : "—"}
                         {samePalace && (
-                          <span className="ml-1.5 rounded-full bg-[var(--gold)] px-1.5 py-px text-[10px] font-bold text-[#131a2c]">
+                          <span className="ml-1.5 rounded-full bg-[var(--gold)] px-1.5 py-px text-[10px] font-bold text-[var(--on-accent)]">
                             与生年同宫叠加
                           </span>
                         )}

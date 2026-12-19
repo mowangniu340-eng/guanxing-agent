@@ -5,6 +5,7 @@
 // 也可在空间内输入生日换成自己的盘（只计算不保存）。学习进度按账号
 // 隔离保存（storage 的 mentor 类），游客只放内存不保存。
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
 import type { BirthInput } from "./phase8";
 import {
@@ -13,8 +14,8 @@ type LessonId, type MentorProgress,
 } from "./phase9";
 import { downloadQuoteCard } from "./lecture-hall";
 import { ChartTheater } from "./mentor-extras";
+import { ThemeSwitcher } from "./theme";
 
-function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 const FIELDS = { castChart: { date: { name: "date" }, time: { name: "time" }, city: { name: "city", maxLength: 20 } }, mentorAsk: { question: { name: "question", maxLength: 300 } } };
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Library = ApiResponse<typeof api, "mentorLibrary">;
@@ -33,7 +34,7 @@ const PALACE_THEME: Record<string, string> = {
   "财帛宫": "财运", "疾厄宫": "健康体质", "迁移宫": "外出发展", "仆役宫": "人际团队",
   "官禄宫": "事业", "田宅宫": "家宅资产", "福德宫": "精神享受", "父母宫": "长辈文书",
 };
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 
@@ -211,10 +212,11 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
               倪师课堂 · 案例库 / 课堂笔记原文 / 实例对照 / 笔记错题本 · 不懂随时问老师
             </span>
           </p>
-          <span className="shrink-0 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[#131a2c]"
+          <span className="shrink-0 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)]"
             aria-label={`学习进度，已完成 ${progress.done.length} 讲，共 ${LESSONS.length} 讲`}>
             已完成 {progress.done.length}/{LESSONS.length} 讲
           </span>
+          <ThemeSwitcher compact />
         </div>
         <nav className="mx-auto flex w-full max-w-5xl gap-1.5 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-5"
           aria-label="师承模式教学空间页签">
@@ -228,7 +230,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
             <button key={t} type="button" onClick={() => goTab(t)} aria-pressed={tab === t}
               aria-label={`${label}${tab === t ? "，当前页签" : ""}`}
               className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm sm:px-4 ${tab === t
-                ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                 : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
               {label}
             </button>
@@ -245,7 +247,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
             </p>
             {onLogin && (
               <button type="button" onClick={onLogin}
-                className="shrink-0 rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+                className="shrink-0 rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
                 登录 / 注册
               </button>
             )}
@@ -303,7 +305,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                     <button key={k} type="button" onClick={() => { setKindFilter(k); setShowCount(24); }} aria-pressed={kindFilter === k}
                       aria-label={`筛选${label}`}
                       className={`rounded-full border px-3.5 py-1.5 text-sm ${kindFilter === k
-                        ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                        ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                         : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                       {label}
                     </button>
@@ -338,7 +340,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                       className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-left hover:border-[var(--gold)]">
                       <p className="flex flex-wrap items-center gap-1.5">
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.kind === "famous"
-                          ? "bg-[var(--gold)] text-[#131a2c]"
+                          ? "bg-[var(--gold)] text-[var(--on-accent)]"
                           : c.kind === "classroom"
                             ? "bg-[#4d8a72] text-white"
                             : "bg-[var(--surface-2)] text-[var(--gold)] ring-1 ring-[var(--gold)]/50"}`}>
@@ -422,7 +424,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                           <p className="flex items-center gap-2">
                             <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-black ${done
                               ? "bg-[#4d8a72] text-white"
-                              : active ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                              : active ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                               {done ? "✓" : num}
                             </span>
                             <span className="text-[12px] font-bold text-[var(--gold)]">{l.episode}</span>
@@ -495,7 +497,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                   <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
                     十二宫实例盘
                     {highlight && (
-                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                         已标注：{highlight.heading}
                       </span>
                     )}
@@ -514,7 +516,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                   {selectedCase ? (
                     <>
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+                        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                           {KIND_LABEL[selectedCase.kind]}
                         </span>
                         <span className="font-ziwei-serif text-base font-bold">{selectedCase.title}</span>
@@ -688,11 +690,11 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
                 <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
                   {progress.quotes.map((q) => (
                     <li key={q.id} className="relative overflow-hidden rounded-xl border border-[var(--gold)]/35 px-4 py-3.5"
-                      style={{ background: "radial-gradient(120% 100% at 90% -20%, rgba(201,168,106,0.16), transparent 55%), linear-gradient(158deg, #1c2745, #0c1222)" }}>
+                      style={{ background: "var(--hero-card)" }}>
                       <p className="text-[11px] tracking-[0.2em] text-[var(--gold)]">
                         {q.lessonLabel} · {q.heading}
                       </p>
-                      <p className="font-ziwei-serif mt-2 text-[15px] font-bold leading-7 text-[#f0dfba]">
+                      <p className="font-ziwei-serif mt-2 text-[15px] font-bold leading-7 text-[var(--gold-bright)]">
                         {q.quote}
                       </p>
                       <p className="mt-3 flex flex-wrap gap-1.5">
@@ -817,9 +819,9 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
       {!askOpen && (
         <button type="button" onClick={() => setAskOpen(true)}
           aria-label={`问老师，打开答疑抽屉，当前上下文 ${askContextLabel}`}
-          className="fixed bottom-safe-offset-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[var(--gold)] py-3 pl-3.5 pr-5 text-[15px] font-black text-[#131a2c] shadow-[0_8px_28px_rgba(0,0,0,0.55)] ring-1 ring-[#131a2c]/30 hover:brightness-110 lg:right-6">
+          className="fixed bottom-safe-offset-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[var(--gold)] py-3 pl-3.5 pr-5 text-[15px] font-black text-[var(--on-accent)] shadow-[0_8px_28px_rgba(0,0,0,0.55)] ring-1 ring-[#131a2c]/30 hover:brightness-110 lg:right-6">
           <span aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#131a2c] font-ziwei-serif text-sm font-black text-[var(--gold)]">
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--on-accent)] font-ziwei-serif text-sm font-black text-[var(--gold)]">
             ?
           </span>
           问老师
@@ -854,7 +856,7 @@ function CaseDetail({ c, chart, instanceName, onBack, onCompare, onAsk, onLesson
         ← 返回案例库
       </button>
       <p className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
           {KIND_LABEL[c.kind]}
         </span>
         <span className="text-[12px] text-[var(--dim)]">{c.subtitle}</span>
@@ -1002,7 +1004,7 @@ function InstanceBirthForm({ onSubmit }: { onSubmit: (birth: BirthInput) => void
               <button key={g} type="button" onClick={() => setGender(g)} aria-pressed={gender === g}
                 aria-label={`性别${label}`}
                 className={`rounded-lg border py-2.5 ${gender === g
-                  ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                  ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--bg)]"}`}>
                 {label}
               </button>
@@ -1139,7 +1141,7 @@ function AskDrawer({ birth, lessonId, lessonLabel, selectedCase, contextLabel,
           )}
           <div className="space-y-3" aria-live="polite">
             {thread.map((turn, i) => turn.role === "user" ? (
-              <div key={i} className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-md bg-[var(--gold)] px-3.5 py-2.5 text-sm font-bold leading-6 text-[#131a2c]">
+              <div key={i} className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-md bg-[var(--gold)] px-3.5 py-2.5 text-sm font-bold leading-6 text-[var(--on-accent)]">
                 {turn.text}
               </div>
             ) : (
@@ -1202,7 +1204,7 @@ function AskDrawer({ birth, lessonId, lessonLabel, selectedCase, contextLabel,
               {askError}
               {guest && onLogin && (
                 <button type="button" onClick={onLogin}
-                  className="ml-2 rounded-full bg-[var(--gold)] px-3 py-1 text-sm font-bold text-[#131a2c]">
+                  className="ml-2 rounded-full bg-[var(--gold)] px-3 py-1 text-sm font-bold text-[var(--on-accent)]">
                   登录 / 注册
                 </button>
               )}

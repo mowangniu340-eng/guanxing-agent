@@ -153,7 +153,7 @@ export function TourOverlay({ step, total, def, nextLabel, extraAction, onNext, 
         <div aria-hidden="true" className="pointer-events-none absolute rounded-xl border-2 border-[var(--gold)] transition-all duration-300"
           style={{
             top: rect.top, left: rect.left, width: rect.width, height: rect.height,
-            boxShadow: "0 0 0 9999px rgba(5,8,16,0.66), 0 0 18px 2px rgba(201,168,106,0.45)",
+            boxShadow: "0 0 0 9999px rgba(5,8,16,0.66), 0 0 18px 2px color-mix(in srgb, var(--gold) 45%, transparent)",
           }} />
       ) : (
         <div aria-hidden="true" className="absolute inset-0 bg-[rgba(5,8,16,0.66)]" />
@@ -181,7 +181,7 @@ export function TourOverlay({ step, total, def, nextLabel, extraAction, onNext, 
           <span className="flex-1" />
           {extraAction && (
             <button type="button" onClick={extraAction.run}
-              className="rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+              className="rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
               {extraAction.label}
             </button>
           )}
@@ -192,7 +192,7 @@ export function TourOverlay({ step, total, def, nextLabel, extraAction, onNext, 
             </button>
           )}
           <button type="button" ref={nextRef} onClick={onNext}
-            className="rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[#131a2c]">
+            className="rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)]">
             {nextLabel}
           </button>
         </div>

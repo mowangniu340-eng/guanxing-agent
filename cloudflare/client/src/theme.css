@@ -20,8 +20,11 @@
   --font-serif-sc: "Noto Serif SC", "Songti SC", "SimSun", serif;
 }
 
-/* 专业命理工具：深色墨底 + 金色点缀（用户指定视觉方向，不随系统反转） */
-:root {
+/* 全站配色主题（theme.tsx 切换 <html data-theme>，选择存 localStorage）：
+   ink 墨蓝香槟金（默认专业）/ cinnabar 玄黑朱砂（东方神秘）/
+   qingming 青冥月白（清冷仙气）/ rice 暖玉米白（日间浅色）。
+   所有界面颜色走这里的令牌，登录页专属色用 --login-* 一组。 */
+:root, :root[data-theme="ink"] {
   color-scheme: dark;
   --bg: #0d111d;
   --surface: #161d30;
@@ -32,13 +35,158 @@
   --accent: #c9a86a;
   --on-accent: #131a2c;
   --gold: #c9a86a;
+  --gold-bright: #e8c87a;
   --vermillion: #d4655a;
+  --good: #57b58a;
+  --bad: #f0a49c;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 55%), linear-gradient(158deg, #1c2745, #0c1222);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #16203c 0%, #0a0f1f 70%);
+  --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #0b0e16 0%, #05070d 48%, #010204 100%);
+  --login-scrim: #05070d;
+  --login-vignette: radial-gradient(ellipse 88% 78% at 50% 46%, transparent 52%, rgba(0,0,0,0.64) 100%);
+  --login-accent: #d6bc8a;
+  --login-accent-soft: #cbb27f;
+  --login-bright: #f2e3bb;
+  --login-deep: #9a7d4f;
+  --login-ink: #f3ecdc;
+  --login-ink-2: #d8d2c2;
+  --login-dim: #b8b2a4;
+  --login-faint: #8a8578;
+  --login-btn-bg: linear-gradient(100deg, #8f7346 0%, #c8ab76 32%, #e9d5a8 50%, #c8ab76 68%, #8f7346 100%);
+  --login-btn-text: #171208;
+  --login-btn-shadow: inset 0 1px 0 rgba(255,248,225,0.55), inset 0 -1px 0 rgba(122,94,52,0.45), 0 16px 38px -14px rgba(200,171,118,0.50);
+  --login-card-fill: linear-gradient(168deg, rgba(22,24,30,0.66) 0%, rgba(13,15,20,0.76) 52%, rgba(7,8,12,0.86) 100%);
+  --login-card-border: linear-gradient(165deg, rgba(242,227,187,0.55) 0%, rgba(214,188,138,0.14) 28%, rgba(214,188,138,0.10) 62%, rgba(154,125,79,0.42) 100%);
+  --login-card-shadow: 0 56px 120px -34px rgba(0,0,0,0.94), 0 26px 64px -26px rgba(0,0,0,0.82), 0 0 84px -22px rgba(214,188,138,0.20), inset 0 1px 0 rgba(255,246,220,0.13), inset 0 0 0 1px rgba(255,255,255,0.025), inset 0 34px 64px -34px rgba(214,188,138,0.09), inset 0 -46px 76px -44px rgba(0,0,0,0.72);
+  --login-glow: radial-gradient(circle, rgba(214,188,138,0.16) 0%, rgba(90,84,70,0.08) 48%, transparent 72%);
   --radius: 10px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-2);
   --space-muted: var(--dim);
   --space-border: var(--border);
   --space-accent: var(--accent);
+}
+
+/* 玄黑朱砂：近黑暖底 + 朱砂主色 + 米白字，东方神秘 */
+:root[data-theme="cinnabar"] {
+  color-scheme: dark;
+  --bg: #0c0a09;
+  --surface: #171310;
+  --surface-2: #221b16;
+  --text: #f0e6da;
+  --dim: #a89a8c;
+  --border: #3a2d24;
+  --accent: #d05a41;
+  --on-accent: #fff4e8;
+  --gold: #d05a41;
+  --gold-bright: #e8a37c;
+  --vermillion: #e0685c;
+  --good: #6fae8b;
+  --bad: #f0a49c;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 55%), linear-gradient(158deg, #2a1c16, #120c0a);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #241612 0%, #0d0806 70%);
+  --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #17100d 0%, #0a0706 48%, #030202 100%);
+  --login-scrim: #0a0706;
+  --login-accent: #d98a6d;
+  --login-accent-soft: #c98a6a;
+  --login-bright: #f2d3b8;
+  --login-deep: #8a4a34;
+  --login-ink: #f5eadd;
+  --login-ink-2: #e2d2c0;
+  --login-dim: #bfae9c;
+  --login-faint: #94826f;
+  --login-btn-bg: linear-gradient(100deg, #7e2f22 0%, #c8503a 32%, #e88a6d 50%, #c8503a 68%, #7e2f22 100%);
+  --login-btn-text: #fff6ec;
+  --login-btn-shadow: inset 0 1px 0 rgba(255,238,225,0.45), inset 0 -1px 0 rgba(90,32,20,0.5), 0 16px 38px -14px rgba(208,90,65,0.55);
+  --login-card-fill: linear-gradient(168deg, rgba(30,22,18,0.66) 0%, rgba(18,13,11,0.76) 52%, rgba(10,7,6,0.86) 100%);
+  --login-card-border: linear-gradient(165deg, rgba(242,211,184,0.5) 0%, rgba(217,138,109,0.16) 28%, rgba(217,138,109,0.12) 62%, rgba(138,74,52,0.45) 100%);
+  --login-card-shadow: 0 56px 120px -34px rgba(0,0,0,0.94), 0 26px 64px -26px rgba(0,0,0,0.82), 0 0 84px -22px rgba(217,138,109,0.22), inset 0 1px 0 rgba(255,240,220,0.12), inset 0 0 0 1px rgba(255,255,255,0.025), inset 0 34px 64px -34px rgba(217,138,109,0.09), inset 0 -46px 76px -44px rgba(0,0,0,0.72);
+  --login-glow: radial-gradient(circle, rgba(217,138,109,0.16) 0%, rgba(90,60,48,0.08) 48%, transparent 72%);
+}
+
+/* 青冥月白：深青底 + 月白主色 + 淡青字，清冷仙气 */
+:root[data-theme="qingming"] {
+  color-scheme: dark;
+  --bg: #0b171c;
+  --surface: #12242b;
+  --surface-2: #1a3038;
+  --text: #e6f0ee;
+  --dim: #93acae;
+  --border: #27444c;
+  --accent: #bcd8ce;
+  --on-accent: #0d2229;
+  --gold: #bcd8ce;
+  --gold-bright: #e8f4ef;
+  --vermillion: #d97a6c;
+  --good: #6fc7a5;
+  --bad: #f0b3ab;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 55%), linear-gradient(158deg, #17333d, #0a181e);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #14303a 0%, #071318 70%);
+  --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #0e2027 0%, #060f13 48%, #020608 100%);
+  --login-scrim: #060f13;
+  --login-accent: #a8cbc2;
+  --login-accent-soft: #93b8ae;
+  --login-bright: #eef7f2;
+  --login-deep: #5f857c;
+  --login-ink: #eef5f2;
+  --login-ink-2: #d3e2dd;
+  --login-dim: #a9bfba;
+  --login-faint: #7d948f;
+  --login-btn-bg: linear-gradient(100deg, #6f9a8f 0%, #b9d6cf 32%, #eef7f2 50%, #b9d6cf 68%, #6f9a8f 100%);
+  --login-btn-text: #0d2229;
+  --login-btn-shadow: inset 0 1px 0 rgba(255,255,255,0.6), inset 0 -1px 0 rgba(70,110,100,0.45), 0 16px 38px -14px rgba(168,203,194,0.5);
+  --login-card-fill: linear-gradient(168deg, rgba(18,36,43,0.66) 0%, rgba(11,24,29,0.76) 52%, rgba(6,14,17,0.86) 100%);
+  --login-card-border: linear-gradient(165deg, rgba(238,247,242,0.5) 0%, rgba(168,203,194,0.16) 28%, rgba(168,203,194,0.12) 62%, rgba(95,133,124,0.45) 100%);
+  --login-card-shadow: 0 56px 120px -34px rgba(0,0,0,0.94), 0 26px 64px -26px rgba(0,0,0,0.82), 0 0 84px -22px rgba(168,203,194,0.2), inset 0 1px 0 rgba(240,250,246,0.13), inset 0 0 0 1px rgba(255,255,255,0.025), inset 0 34px 64px -34px rgba(168,203,194,0.09), inset 0 -46px 76px -44px rgba(0,0,0,0.72);
+  --login-glow: radial-gradient(circle, rgba(168,203,194,0.16) 0%, rgba(70,96,96,0.08) 48%, transparent 72%);
+}
+
+/* 暖玉米白：浅色日间主题，米白底 + 深金主色 + 暖棕字，柔和护眼 */
+:root[data-theme="rice"] {
+  color-scheme: light;
+  --bg: #f7f1e5;
+  --surface: #fffaf0;
+  --surface-2: #f1e6d2;
+  --text: #3d3226;
+  --dim: #7a6c58;
+  --border: #e0d2b8;
+  --accent: #9a6b2f;
+  --on-accent: #fffaf0;
+  --gold: #9a6b2f;
+  --gold-bright: #7c5518;
+  --vermillion: #b84a3c;
+  --good: #2e7d5b;
+  --bad: #b03a2e;
+  --hero-card: radial-gradient(120% 100% at 90% -20%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 55%), linear-gradient(158deg, #fff6e6, #f3e7cf);
+  --map-bg: radial-gradient(90% 90% at 50% 45%, #fdf6e7 0%, #f1e3c8 70%);
+  --login-bg: radial-gradient(ellipse 110% 90% at 72% 38%, #fffaf0 0%, #f7ecd9 48%, #efe0c6 100%);
+  --login-scrim: #f7f1e5;
+  --login-vignette: radial-gradient(ellipse 88% 78% at 50% 46%, transparent 52%, rgba(122,92,52,0.20) 100%);
+  --login-accent: #a97c3f;
+  --login-accent-soft: #9a6b2f;
+  --login-bright: #7c5518;
+  --login-deep: #b98d4f;
+  --login-ink: #3d3226;
+  --login-ink-2: #57493a;
+  --login-dim: #7a6c58;
+  --login-faint: #9a8a72;
+  --login-btn-bg: linear-gradient(100deg, #8a5f24 0%, #b98d4f 32%, #d9b878 50%, #b98d4f 68%, #8a5f24 100%);
+  --login-btn-text: #2e2113;
+  --login-btn-shadow: inset 0 1px 0 rgba(255,250,235,0.65), inset 0 -1px 0 rgba(122,92,52,0.4), 0 16px 38px -14px rgba(154,107,47,0.5);
+  --login-card-fill: linear-gradient(168deg, rgba(255,252,246,0.72) 0%, rgba(255,248,236,0.8) 52%, rgba(250,240,222,0.9) 100%);
+  --login-card-border: linear-gradient(165deg, rgba(154,107,47,0.55) 0%, rgba(169,124,63,0.25) 28%, rgba(169,124,63,0.2) 62%, rgba(124,85,24,0.5) 100%);
+  --login-card-shadow: 0 40px 90px -34px rgba(122,92,52,0.45), 0 20px 48px -26px rgba(122,92,52,0.35), 0 0 70px -22px rgba(185,141,79,0.35), inset 0 1px 0 rgba(255,255,255,0.8), inset 0 0 0 1px rgba(255,255,255,0.3);
+  --login-glow: radial-gradient(circle, rgba(185,141,79,0.22) 0%, rgba(200,170,120,0.1) 48%, transparent 72%);
+}
+
+/* 主题切换时颜色平滑过渡（登录页动效不受影响，见文末 !important 规则） */
+body, body * {
+  transition-property: background-color, border-color, color, fill, stroke;
+  transition-duration: 0.35s;
+  transition-timing-function: ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  body, body * { transition-duration: 0.01ms; }
 }
 
 .font-ziwei-serif {
@@ -63,9 +211,9 @@
 
 /* 盘面标注：当前段落涉及的宫位闪烁高亮 */
 @keyframes palace-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(201, 168, 106, 0.55); }
-  70% { box-shadow: 0 0 0 10px rgba(201, 168, 106, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(201, 168, 106, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 55%, transparent); }
+  70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--gold) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 0%, transparent); }
 }
 .palace-active {
   animation: palace-pulse 1.1s ease-out 2;
@@ -135,8 +283,8 @@
 
 /* 格局徽章微光 */
 @keyframes badge-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 168, 106, 0.0); }
-  50% { box-shadow: 0 0 14px 2px rgba(201, 168, 106, 0.45); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 0%, transparent); }
+  50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--gold) 45%, transparent); }
 }
 .badge-active { animation: badge-glow 1.8s ease-in-out infinite; }
 
@@ -167,7 +315,7 @@ input[type="range"].year-slider {
 input[type="range"].year-slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: linear-gradient(to right, rgba(201,168,106,0.25), rgba(201,168,106,0.65), rgba(201,168,106,0.25));
+  background: linear-gradient(to right, color-mix(in srgb, var(--gold) 25%, transparent), color-mix(in srgb, var(--gold) 65%, transparent), color-mix(in srgb, var(--gold) 25%, transparent));
 }
 input[type="range"].year-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -176,20 +324,20 @@ input[type="range"].year-slider::-webkit-slider-thumb {
   width: 22px; height: 22px;
   border-radius: 9999px;
   background: var(--gold);
-  border: 2px solid #131a2c;
-  box-shadow: 0 0 10px rgba(201,168,106,0.55);
+  border: 2px solid var(--on-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 55%, transparent);
 }
 input[type="range"].year-slider::-moz-range-track {
   height: 6px;
   border-radius: 9999px;
-  background: rgba(201,168,106,0.45);
+  background: color-mix(in srgb, var(--gold) 45%, transparent);
 }
 input[type="range"].year-slider::-moz-range-thumb {
   width: 20px; height: 20px;
   border-radius: 9999px;
   background: var(--gold);
-  border: 2px solid #131a2c;
-  box-shadow: 0 0 10px rgba(201,168,106,0.55);
+  border: 2px solid var(--on-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 55%, transparent);
 }
 
 /* 左栏（盘面+时间轴）桌面端独立滚动，细滚动条不抢眼 */
@@ -254,7 +402,7 @@ input[type="range"].year-slider::-moz-range-thumb {
   50% { opacity: 0.9; transform: scale(1.03); }
 }
 .login-orbit-glow {
-  background: radial-gradient(circle, rgba(214,188,138,0.16) 0%, rgba(90,84,70,0.08) 48%, transparent 72%);
+  background: var(--login-glow);
   filter: blur(18px);
   animation: login-glow-breathe 3.5s ease-in-out infinite !important;
   will-change: transform, opacity;
@@ -269,19 +417,10 @@ input[type="range"].year-slider::-moz-range-thumb {
    不用饱和蓝；投影分三层：落地深影、环境柔影、极淡金色氛围。 */
 .login-card-premium {
   border: 1px solid transparent;
-  background:
-    linear-gradient(168deg, rgba(22, 24, 30, 0.66) 0%, rgba(13, 15, 20, 0.76) 52%, rgba(7, 8, 12, 0.86) 100%) padding-box,
-    linear-gradient(165deg, rgba(242, 227, 187, 0.55) 0%, rgba(214, 188, 138, 0.14) 28%, rgba(214, 188, 138, 0.10) 62%, rgba(154, 125, 79, 0.42) 100%) border-box;
+  background: var(--login-card-fill) padding-box, var(--login-card-border) border-box;
   -webkit-backdrop-filter: blur(26px) saturate(1.12);
   backdrop-filter: blur(26px) saturate(1.12);
-  box-shadow:
-    0 56px 120px -34px rgba(0, 0, 0, 0.94),
-    0 26px 64px -26px rgba(0, 0, 0, 0.82),
-    0 0 84px -22px rgba(214, 188, 138, 0.20),
-    inset 0 1px 0 rgba(255, 246, 220, 0.13),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.025),
-    inset 0 34px 64px -34px rgba(214, 188, 138, 0.09),
-    inset 0 -46px 76px -44px rgba(0, 0, 0, 0.72);
+  box-shadow: var(--login-card-shadow);
 }
 /* 标题流光：缓慢、细腻 */
 @keyframes login-title-shine {
@@ -301,6 +440,7 @@ input[type="range"].year-slider::-moz-range-thumb {
 .login-btn-flow {
   background-size: 200% 100% !important;
   animation: login-btn-flow 2.6s linear infinite !important;
+  box-shadow: var(--login-btn-shadow);
 }
 
 /* 星轨仪定位：桌面端盘心在右侧约 84% 处、整盘近一屏高，左缘渐隐

@@ -4,10 +4,11 @@
 // 游客只能体验一次（排盘 + 一次完整解读，数据不保存），用完引导注册/登录；
 // 计次与拦截在 guest-trial.ts + api.ts，登录用户不受限。
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
 import { getToken, readData } from "./storage";
+import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 
-function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 const FIELDS = { authRegister: { username: { name: "username", maxLength: 20 }, displayName: { name: "displayName", maxLength: 30 }, password: { name: "password", maxLength: 72 } }, authLogin: { username: { name: "username", maxLength: 20 }, password: { name: "password", maxLength: 72 } }, authUpdateProfile: { displayName: { name: "displayName", maxLength: 30 } }, authChangePassword: { currentPassword: { name: "currentPassword", maxLength: 72 }, newPassword: { name: "newPassword", maxLength: 72 } }, authDeleteAccount: { password: { name: "password", maxLength: 72 } }, savedChartsAdd: { label: { name: "label", maxLength: 30 } } };
 
 export type AuthUser = NonNullable<ApiResponse<typeof api, "authMe">["user"]>;
@@ -19,7 +20,7 @@ export interface BirthLike {
 }
 
 const inputCls = "mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
-const goldBtn = "w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const fmtDate = (ms: number | null) => ms
   ? new Date(ms).toLocaleDateString("zh-CN", { year: "numeric", month: "numeric", day: "numeric" })
@@ -35,7 +36,7 @@ export function UserChip({ user, onClick }: { user: AuthUser | null; onClick: ()
       aria-label={user ? `账号管理，当前用户${user.displayName}` : "游客模式，点击登录或注册"}
       className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] py-1 pl-1 pr-3 text-sm hover:border-[var(--gold)]">
       <span aria-hidden="true"
-        className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-[12px] font-black text-[#131a2c]">
+        className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-[12px] font-black text-[var(--on-accent)]">
         {user ? user.displayName.slice(0, 1) : "客"}
       </span>
       <span className="max-w-24 truncate font-bold">{user ? user.displayName : "游客"}</span>
@@ -56,13 +57,16 @@ export function UserChip({ user, onClick }: { user: AuthUser | null; onClick: ()
    轨道亮点绕行。无粗字堆叠、无廉价辉光。 */
 const ORBIT_PALACES = ["命宫", "兄弟", "夫妻", "子女", "财帛", "疾厄", "迁移", "交友", "官禄", "田宅", "福德", "父母"];
 
-/* ---- 全背景星座抽象：北斗七星 + 北极星 + 二十八宿环 + 诸星座 ----
-   坐标为归一化（0-1）全屏铺开，画进 Canvas 星尘层之下：细金线
-   连星、星点闪烁、整组缓慢漂移并随鼠标视差，与粒子星尘同呼吸。
-   北斗勺形居左上（天枢/天璇指针虚线引向北极星），仙后座 W 居
-   右上，天琴（织女）左中，猎户左下，南斗与天蝎沿底部，天鹅
-   右侧十字，天龙蜿蜒顶部；二十八宿化作一圈宿名星环环抱全屏，
-   缓慢岁差转动。标签只用极淡小字，像星图注脚，不抢卡片。 */
+/* ---- 全背景星辰：每套主题一套星空形态，切换时整幅变形 ----
+   墨蓝 ink：北斗七星 + 北极星 + 二十八宿环 + 诸星座（细金线连星）。
+   朱砂 cinnabar：南斗六星放大居左上（南斗注生）+ 朱砂星点如香火
+     星子缓缓上涌，无宿环、无北斗，夜色更沉、红点更密。
+   青冥 qingming：左上弯月 + 一条银河星带斜贯全屏，织女牛郎隔河
+     相望，星尘银青缓漂。
+   暖米 rice：左上日光辉晕与缓转光芒 + 花瓣粒子飘落摇曳 + 金色
+     花粉浮动，无星无流星，是白天的阁。
+   坐标归一化（0-1）全屏铺开，画进 Canvas 星尘层之下；标签只用
+   极淡小字，像星图注脚，不抢卡片。 */
 interface StarGroup {
   label: string; labelAt: [number, number];
   pts: [number, number][]; edges: [number, number][];
@@ -70,46 +74,46 @@ interface StarGroup {
 }
 const STAR_GROUPS: StarGroup[] = [
   { /* 北斗七星：斗魁四星成勺、斗柄三星弯出 */
-    label: "北 斗 七 星", labelAt: [0.185, 0.282], r: 2.3, line: 0.40, phase: 0, bright: [0, 6],
+    label: "北 斗 七 星", labelAt: [0.185, 0.282], r: 2.3, line: 0.54, phase: 0, bright: [0, 6],
     pts: [[0.095, 0.105], [0.075, 0.205], [0.155, 0.225], [0.165, 0.130],
       [0.225, 0.165], [0.285, 0.140], [0.340, 0.085]],
     edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6]],
   },
   { /* 天龙座：顶部蜿蜒 */
-    label: "天 龙 座", labelAt: [0.495, 0.192], r: 1.4, line: 0.20, phase: 1.1, dashed: true,
+    label: "天 龙 座", labelAt: [0.495, 0.192], r: 1.4, line: 0.29, phase: 1.1, dashed: true,
     pts: [[0.415, 0.095], [0.465, 0.145], [0.515, 0.090], [0.560, 0.135]],
     edges: [[0, 1], [1, 2], [2, 3]],
   },
   { /* 仙后座：标志性 W */
-    label: "仙 后 座", labelAt: [0.720, 0.192], r: 1.7, line: 0.26, phase: 2.2, dashed: true, bright: [2],
+    label: "仙 后 座", labelAt: [0.720, 0.192], r: 1.7, line: 0.35, phase: 2.2, dashed: true, bright: [2],
     pts: [[0.580, 0.135], [0.650, 0.070], [0.720, 0.140], [0.790, 0.075], [0.860, 0.125]],
     edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
   },
   { /* 天琴座：织女星 + 小平行四边形 */
-    label: "天 琴 · 织 女", labelAt: [0.098, 0.548], r: 1.5, line: 0.22, phase: 3.0, dashed: true, bright: [0],
+    label: "天 琴 · 织 女", labelAt: [0.098, 0.548], r: 1.5, line: 0.31, phase: 3.0, dashed: true, bright: [0],
     pts: [[0.072, 0.402], [0.104, 0.452], [0.136, 0.436], [0.126, 0.492], [0.094, 0.502]],
     edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]],
   },
   { /* 猎户座：双肩、三星腰带、双膝 */
-    label: "猎 户 座", labelAt: [0.132, 0.948], r: 1.8, line: 0.26, phase: 4.1, dashed: true, bright: [2, 3, 4],
+    label: "猎 户 座", labelAt: [0.132, 0.948], r: 1.8, line: 0.35, phase: 4.1, dashed: true, bright: [2, 3, 4],
     pts: [[0.065, 0.655], [0.195, 0.635], [0.105, 0.755], [0.132, 0.770],
       [0.158, 0.785], [0.055, 0.895], [0.205, 0.875]],
     edges: [[0, 1], [0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [5, 6]],
   },
   { /* 南斗六星：底部小斗 */
-    label: "南 斗 六 星", labelAt: [0.325, 0.962], r: 1.5, line: 0.22, phase: 5.0, dashed: true,
+    label: "南 斗 六 星", labelAt: [0.325, 0.962], r: 1.5, line: 0.31, phase: 5.0, dashed: true,
     pts: [[0.245, 0.885], [0.275, 0.845], [0.310, 0.855], [0.335, 0.895],
       [0.375, 0.885], [0.405, 0.845]],
     edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
   },
   { /* 天蝎座：底部长弧，尾钩上扬，心宿二居中 */
-    label: "天 蝎 座", labelAt: [0.715, 0.792], r: 1.7, line: 0.26, phase: 5.9, dashed: true, bright: [2],
+    label: "天 蝎 座", labelAt: [0.715, 0.792], r: 1.7, line: 0.35, phase: 5.9, dashed: true, bright: [2],
     pts: [[0.545, 0.885], [0.600, 0.845], [0.655, 0.830], [0.710, 0.845],
       [0.755, 0.885], [0.790, 0.925], [0.835, 0.940], [0.875, 0.920], [0.895, 0.868]],
     edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
   },
   { /* 天鹅座：右侧十字（天津四在尾端） */
-    label: "天 鹅 座", labelAt: [0.865, 0.852], r: 1.7, line: 0.22, phase: 6.8, dashed: true, bright: [0],
+    label: "天 鹅 座", labelAt: [0.865, 0.852], r: 1.7, line: 0.31, phase: 6.8, dashed: true, bright: [0],
     pts: [[0.865, 0.585], [0.865, 0.695], [0.865, 0.800], [0.775, 0.655], [0.955, 0.655]],
     edges: [[0, 1], [1, 2], [3, 1], [1, 4]],
   },
@@ -118,6 +122,15 @@ const STAR_GROUPS: StarGroup[] = [
 const POLARIS: [number, number] = [0.115, 0.040];
 /** 二十八宿：东方青龙七宿起，顺环一周。 */
 const MANSIONS = "角亢氐房心尾箕斗牛女虚危室壁奎娄胃昴毕觜参井鬼柳星张翼轸";
+/** 朱砂主题主角：南斗六星（天府/天梁/天机/天同成斗身，天相/七杀为斗柄）。 */
+const NANDOU: { pts: [number, number][]; names: string[]; edges: [number, number][] } = {
+  pts: [[0.085, 0.350], [0.150, 0.235], [0.245, 0.260], [0.225, 0.380],
+    [0.325, 0.345], [0.430, 0.255]],
+  names: ["天府", "天梁", "天机", "天同", "天相", "七杀"],
+  edges: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [4, 5]],
+};
+/** 暖米主题花瓣色：柔粉 / 杏色 / 奶油金，浅底上够显眼又不艳。 */
+const PETAL_COLORS = ["226,150,140", "238,178,150", "240,205,160", "220,165,175"];
 const polar800 = (r: number, deg: number) => {
   const a = ((deg - 90) * Math.PI) / 180;
   return { x: 400 + r * Math.cos(a), y: 400 + r * Math.sin(a) };
@@ -126,11 +139,20 @@ const polar800 = (r: number, deg: number) => {
 /** Canvas 层：星云涌动 + 北斗七星/北极星/二十八宿环/诸星座抽象
  *  连线织满整个背景 + 三层深度粒子快速飘移 + 金色星尘上涌 +
  *  十字星芒闪烁 + 频繁流星。rAF 真实逐帧绘制。
+ *  四套主题四种星空：墨蓝北斗二十八宿 / 朱砂南斗朱砂星点 /
+ *  青冥月亮银河 / 暖米日光花瓣，切换淡入变形 + 扩散环。
  *  注意：登录页动效是产品门面，用户明确要求肉眼可见——这里故意
  *  不理会 prefers-reduced-motion，也不做性能降级，强制全速运行。 */
 function LoginCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [theme] = useTheme();
   useEffect(() => {
+    /* 星辰形态按主题整套切换（见上方星空形态说明），本 effect 随
+       theme 重跑；born 记录切换时刻，draw 里做淡入 + 星辰扩散环，
+       让形态变化是「变形」而不是硬切。 */
+    const born = performance.now();
+    const pal = themeDef(theme).canvas;
+    const A = pal.accent, N = pal.neutral, W = pal.core, AS = pal.alpha;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -141,10 +163,14 @@ function LoginCanvas() {
     interface Ember { x: number; y: number; r: number; vy: number; ph: number; sway: number }
     interface Sparkle { x: number; y: number; r: number; ph: number; sp: number; gold: boolean }
     interface Meteor { x: number; y: number; vx: number; vy: number; life: number; max: number }
+    interface Petal { x: number; y: number; r: number; vy: number; rot: number; vr: number; ph: number; sway: number; c: number }
+    interface GalaxyPt { t: number; off: number; r: number; ph: number; tw: number }
     let parts: P[] = [];
     let embers: Ember[] = [];
     let sparkles: Sparkle[] = [];
     let meteors: Meteor[] = [];
+    let petals: Petal[] = [];
+    let galaxy: GalaxyPt[] = [];
     let nextMeteor = 450;
     let mx = 0, my = 0, tx = 0, ty = 0;
     const resize = () => {
@@ -155,14 +181,16 @@ function LoginCanvas() {
       const count = w < 640 ? 200 : 330;
       let seed = 987654321;
       const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      /* 粒子速度随主题气质：墨蓝疾、朱砂缓涌、青冥慢漂、暖米花粉几乎悬浮 */
+      const speedK = theme === "ink" ? 1 : theme === "cinnabar" ? 0.72 : theme === "qingming" ? 0.55 : 0.32;
       parts = Array.from({ length: count }, () => {
         const depth = rand();
         return {
           x: rand() * w, y: rand() * h,
           r: 0.5 + depth * 2.0,
           /* 近层约 90px/s、远层约 25px/s 上升飘移——一眼能看出在动 */
-          vx: -(0.22 + depth * 0.85) + (rand() - 0.5) * 0.35,
-          vy: -(0.35 + depth * 1.15) * (0.7 + rand() * 0.6),
+          vx: (-(0.22 + depth * 0.85) + (rand() - 0.5) * 0.35) * speedK,
+          vy: -(0.35 + depth * 1.15) * (0.7 + rand() * 0.6) * speedK,
           ph: rand() * Math.PI * 2,
           tw: 1.2 + rand() * 2.6,
           gold: rand() > 0.65,
@@ -183,6 +211,27 @@ function LoginCanvas() {
         sp: 1.6 + rand() * 2.2,
         gold: rand() > 0.5,
       }));
+      /* 暖米花瓣：大小错落，飘落速度与转速各异 */
+      petals = Array.from({ length: w < 640 ? 26 : 42 }, () => ({
+        x: rand() * w, y: rand() * h,
+        r: 6 + rand() * 9,
+        vy: 0.35 + rand() * 0.65,
+        rot: rand() * Math.PI * 2,
+        vr: (rand() - 0.5) * 0.02,
+        ph: rand() * Math.PI * 2,
+        sway: 18 + rand() * 34,
+        c: Math.floor(rand() * PETAL_COLORS.length),
+      }));
+      /* 青冥银河星带：沿斜带高斯分布，带心密、带缘疏 */
+      galaxy = Array.from({ length: w < 640 ? 420 : 680 }, () => {
+        const g = (rand() + rand() + rand()) / 3 - 0.5; /* 近似正态 */
+        return {
+          t: rand(), off: g * 0.34,
+          r: 0.4 + rand() * 1.3,
+          ph: rand() * Math.PI * 2,
+          tw: 0.8 + rand() * 2.2,
+        };
+      });
     };
     const nebula = (x: number, y: number, r: number, rgb: string, a: number) => {
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -200,15 +249,16 @@ function LoginCanvas() {
         x: Math.sin(s1 * 0.07 + phase) * 9 + mx * 10,
         y: Math.cos(s1 * 0.055 + phase * 1.7) * 7 + my * 7,
       });
-      const star = (x: number, y: number, r: number, a: number, cross: boolean) => {
+      const star = (x: number, y: number, r: number, a0: number, cross: boolean) => {
+        const a = a0 * AS;
         const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.6);
-        g.addColorStop(0, `rgba(243,225,180,${a * 0.42})`);
-        g.addColorStop(1, "rgba(243,225,180,0)");
+        g.addColorStop(0, `rgba(${A},${a * 0.55})`);
+        g.addColorStop(1, `rgba(${A},${0 * AS})`);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(x, y, r * 4.6, 0, Math.PI * 2); ctx.fill();
         if (cross) {
           const len = r * (3.6 + a * 2.2);
-          ctx.strokeStyle = `rgba(246,231,194,${a * 0.55})`;
+          ctx.strokeStyle = `rgba(${A},${a * 0.72})`;
           ctx.lineWidth = 0.9; ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(x - len, y); ctx.lineTo(x + len, y);
@@ -216,9 +266,213 @@ function LoginCanvas() {
           ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(252,244,222,${Math.min(1, a + 0.18)})`;
+        ctx.fillStyle = `rgba(${N},${Math.min(1, a + 0.27)})`;
         ctx.fill();
       };
+      /* ---- 朱砂：南斗六星 + 朱砂星点（无北斗、无宿环） ---- */
+      if (theme === "cinnabar") {
+        const off = offset(5);
+        const pos = NANDOU.pts.map(([nx, ny]): [number, number] => [nx * w + off.x, ny * h + off.y]);
+        const breathe = 0.8 + 0.2 * Math.sin(s1 * 0.5);
+        /* 七杀星脉冲涟漪：一圈圈朱砂光晕扩散 */
+        const sha = pos[5];
+        if (sha) {
+          for (let k = 0; k < 3; k++) {
+            const rr = (s1 * 22 + k * 38) % 114;
+            ctx.strokeStyle = `rgba(208,90,65,${(1 - rr / 114) * 0.40})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(sha[0], sha[1], 8 + rr, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        /* 斗身连线：先粗后细，朱砂微光 */
+        for (const [lw, la] of [[3.6, 0.11], [1.35, 0.66]] as const) {
+          ctx.strokeStyle = `rgba(${A},${la * breathe})`;
+          ctx.lineWidth = lw; ctx.lineCap = "round";
+          ctx.beginPath();
+          for (const [a, b] of NANDOU.edges) {
+            const pa = pos[a], pb = pos[b];
+            if (!pa || !pb) continue;
+            ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]);
+          }
+          ctx.stroke();
+        }
+        pos.forEach(([x, y], i) => {
+          const tw = 0.65 + 0.35 * Math.sin(s1 * 1.9 + i * 2.1);
+          star(x, y, i === 5 ? 3.6 : 3.0, 0.95 * tw * breathe, true);
+          ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillStyle = `rgba(${A},${0.70 * breathe})`;
+          ctx.fillText(NANDOU.names[i] ?? "", x, y + 20);
+        });
+        ctx.font = '13px "Noto Serif SC", "Songti SC", serif';
+        ctx.fillStyle = `rgba(${A},${0.67 * breathe})`;
+        ctx.fillText("南 斗 六 星", 0.205 * w + off.x, 0.462 * h + off.y);
+        ctx.font = '10px "Noto Serif SC", "Songti SC", serif';
+        ctx.fillStyle = `rgba(${A},${0.47 * breathe})`;
+        ctx.fillText("南 斗 注 生", 0.205 * w + off.x, 0.492 * h + off.y);
+        /* 朱砂星点：满屏红点如印泥星子，大小错落、逐颗明灭，
+           大者带一圈细环，像钤在夜空上的小印 */
+        for (let i = 0; i < 64; i++) {
+          const fx = Math.abs(Math.sin(i * 127.1) * 43758.5453) % 1;
+          const fy = Math.abs(Math.sin(i * 311.7) * 12543.123) % 1;
+          const x = fx * w + Math.sin(s1 * 0.3 + i) * 5 + mx * 8;
+          const y = fy * h + Math.cos(s1 * 0.24 + i * 1.7) * 5 + my * 6;
+          const tw = 0.35 + 0.65 * Math.abs(Math.sin(s1 * (0.9 + (i % 5) * 0.28) + i * 2.4));
+          const r = 0.9 + (i % 4) * 0.55;
+          const col = i % 3 === 0 ? "232,120,90" : "208,90,65";
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.4);
+          g.addColorStop(0, `rgba(${col},${0.52 * tw})`);
+          g.addColorStop(1, `rgba(${col},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, r * 4.4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${col},${0.96 * tw})`; ctx.fill();
+          if (i % 7 === 0) {
+            ctx.strokeStyle = `rgba(${col},${0.50 * tw})`;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath(); ctx.arc(x, y, r + 4.5, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        /* 左下残环：虚线朱砂圆缓转，像未钤完的印 */
+        ctx.strokeStyle = "rgba(208,90,65,0.30)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 7]); ctx.lineDashOffset = -s1 * 6;
+        ctx.beginPath();
+        ctx.arc(w * 0.10 + mx * 6, h * 0.84 + my * 5, Math.min(w, h) * 0.15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        return;
+      }
+      /* ---- 青冥：弯月 + 银河星带 + 织女牛郎隔河相望 ---- */
+      if (theme === "qingming") {
+        const ax = w * 1.02, ay = -h * 0.06, bx = -w * 0.04, by = h * 1.06;
+        const dx = bx - ax, dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        const pxn = -dy / len, pyn = dx / len;
+        /* 银河雾光：沿带几团银青雾气缓涌 */
+        for (let k = 0; k < 5; k++) {
+          const tt = 0.12 + k * 0.19;
+          nebula(ax + dx * tt + Math.sin(s1 * 0.22 + k * 2) * 18,
+            ay + dy * tt + Math.cos(s1 * 0.18 + k) * 14,
+            Math.min(w, h) * 0.30, pal.nebula[2], 0.13);
+        }
+        /* 银河星带：数百颗银星沿斜带缓流，带心密亮、带缘疏淡 */
+        const bandScale = Math.min(w, h) * 1.35;
+        for (const gp of galaxy) {
+          const tt = (gp.t + s1 * 0.0035) % 1;
+          const x = ax + dx * tt + pxn * gp.off * bandScale + mx * 7;
+          const y = ay + dy * tt + pyn * gp.off * bandScale + my * 5;
+          const edge = Math.max(0, 1 - Math.abs(gp.off) / 0.17);
+          const tw = 0.45 + 0.55 * Math.abs(Math.sin(s1 * gp.tw + gp.ph));
+          const a = (0.21 + edge * 0.72) * tw;
+          ctx.beginPath(); ctx.arc(x, y, gp.r, 0, Math.PI * 2);
+          ctx.fillStyle = gp.r > 1.25
+            ? `rgba(238,247,242,${a})` : `rgba(${A},${a * 0.9})`;
+          ctx.fill();
+        }
+        /* 「银河」注脚沿带倾斜 */
+        ctx.save();
+        ctx.translate(w * 0.70 + mx * 7, h * 0.30 + my * 5);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = `rgba(${A},0.54)`;
+        ctx.fillText("银 河", 0, -Math.min(w, h) * 0.10);
+        ctx.restore();
+        /* 织女 / 牛郎：隔河两颗亮星，虚线相望 */
+        const off = offset(3);
+        const vega: [number, number] = [0.295 * w + off.x, 0.150 * h + off.y];
+        const altair: [number, number] = [0.640 * w + off.x, 0.800 * h + off.y];
+        ctx.strokeStyle = `rgba(${A},0.30)`;
+        ctx.lineWidth = 0.8;
+        ctx.setLineDash([2, 7]); ctx.lineDashOffset = -s1 * 8;
+        ctx.beginPath(); ctx.moveTo(vega[0], vega[1]); ctx.lineTo(altair[0], altair[1]); ctx.stroke();
+        ctx.setLineDash([]);
+        const twV = 0.75 + 0.25 * Math.sin(s1 * 1.7);
+        star(vega[0], vega[1], 3.1, 0.95 * twV, true);
+        star(altair[0], altair[1], 2.7, 0.9 * (1.6 - twV), true);
+        ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = `rgba(${A},0.67)`;
+        ctx.fillText("织 女", vega[0], vega[1] + 22);
+        ctx.fillText("牛 郎", altair[0], altair[1] + 22);
+        /* 弯月：月晕呼吸 + 月盘 + 影切成弯，左上悬照 */
+        const moonX = w * 0.135 + mx * 9, moonY = h * 0.185 + my * 7;
+        const R = Math.max(30, Math.min(58, Math.min(w, h) * 0.062));
+        const halo = 0.24 + 0.06 * Math.sin(s1 * 0.8);
+        const hg = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, R * 4.4);
+        hg.addColorStop(0, `rgba(220,238,240,${halo})`);
+        hg.addColorStop(0.4, `rgba(${A},${halo * 0.38})`);
+        hg.addColorStop(1, `rgba(${A},0)`);
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(moonX, moonY, R * 4.4, 0, Math.PI * 2); ctx.fill();
+        const disc = ctx.createRadialGradient(
+          moonX - R * 0.35, moonY - R * 0.35, R * 0.1, moonX, moonY, R);
+        disc.addColorStop(0, "rgba(248,252,250,0.98)");
+        disc.addColorStop(0.75, "rgba(226,240,238,0.95)");
+        disc.addColorStop(1, "rgba(190,216,210,0.92)");
+        /* 弯月形：外弧走左半圈、内弧贝塞尔凹回，月晕完整不留黑影 */
+        ctx.fillStyle = disc;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, R, -Math.PI * 0.31, Math.PI * 0.31, true);
+        ctx.bezierCurveTo(moonX - R * 0.55, moonY + R * 0.55,
+          moonX - R * 0.55, moonY - R * 0.55,
+          moonX + R * 0.56, moonY - R * 0.83);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = `rgba(238,247,242,0.68)`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(moonX, moonY, R, Math.PI * 0.42, Math.PI * 1.58); ctx.stroke();
+        ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = `rgba(${A},0.62)`;
+        ctx.fillText("月", moonX - R * 0.55, moonY + R + 18);
+        return;
+      }
+      /* ---- 暖米：日光辉晕 + 缓转光芒（花瓣在粒子层飘落） ---- */
+      if (theme === "rice") {
+        const sunX = w * 0.13 + mx * 8, sunY = h * 0.17 + my * 6;
+        const R = Math.max(30, Math.min(56, Math.min(w, h) * 0.060));
+        const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, R * 5.2);
+        glow.addColorStop(0, "rgba(243,214,150,0.55)");
+        glow.addColorStop(0.45, "rgba(240,205,160,0.22)");
+        glow.addColorStop(1, "rgba(240,205,160,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(sunX, sunY, R * 5.2, 0, Math.PI * 2); ctx.fill();
+        /* 光芒：十二道长短交替，极缓转动 */
+        ctx.lineCap = "round";
+        for (let i = 0; i < 12; i++) {
+          const a = s1 * 0.045 + (i * Math.PI) / 6;
+          const inner = R * 1.22, outer = R * (i % 2 ? 1.72 : 2.18);
+          ctx.strokeStyle = `rgba(201,150,74,${i % 2 ? 0.40 : 0.54})`;
+          ctx.lineWidth = i % 2 ? 2 : 2.8;
+          ctx.beginPath();
+          ctx.moveTo(sunX + Math.cos(a) * inner, sunY + Math.sin(a) * inner);
+          ctx.lineTo(sunX + Math.cos(a) * outer, sunY + Math.sin(a) * outer);
+          ctx.stroke();
+        }
+        const disc = ctx.createRadialGradient(
+          sunX - R * 0.3, sunY - R * 0.3, R * 0.1, sunX, sunY, R);
+        disc.addColorStop(0, "rgba(255,248,226,0.98)");
+        disc.addColorStop(0.7, "rgba(250,226,170,0.96)");
+        disc.addColorStop(1, "rgba(238,198,120,0.94)");
+        ctx.fillStyle = disc;
+        ctx.beginPath(); ctx.arc(sunX, sunY, R, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(185,141,79,0.68)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(sunX, sunY, R, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(154,107,47,0.68)";
+        ctx.fillText("日 光", sunX, sunY + R + 26);
+        /* 远处柔光云絮：几团奶油色雾缓移 */
+        for (let k = 0; k < 4; k++) {
+          const cxp = ((k * 0.27 + 0.08 + s1 * 0.004) % 1.15) * w;
+          nebula(cxp, h * (0.12 + (k % 3) * 0.30), Math.min(w, h) * 0.26,
+            "255,250,238", 0.20);
+        }
+        return;
+      }
+      /* ---- 墨蓝（默认）：北斗七星 + 北极星 + 二十八宿环 + 诸星座 ---- */
       /* 二十八宿环：椭圆星环环抱全屏，缓慢岁差转动，宿名小字注脚 */
       {
         const rot = s1 * 0.0025;
@@ -230,7 +484,7 @@ function LoginCanvas() {
           const a = rot + (i / 28) * Math.PI * 2 - Math.PI / 2;
           ringPts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
         }
-        ctx.strokeStyle = "rgba(214,188,138,0.13)";
+        ctx.strokeStyle = `rgba(${A},${0.20 * AS})`;
         ctx.lineWidth = 0.8;
         ctx.setLineDash([1.5, 6]);
         ctx.lineDashOffset = -s1 * 5;
@@ -243,11 +497,11 @@ function LoginCanvas() {
         ringPts.forEach(([x, y], i) => {
           const tw = 0.55 + 0.45 * Math.sin(s1 * 1.3 + i * 1.7);
           const major = i % 7 === 0; /* 四象分界宿略亮 */
-          star(x, y, major ? 1.9 : 1.25, (major ? 0.85 : 0.55) * tw, major);
+          star(x, y, major ? 1.9 : 1.25, (major ? 0.95 : 0.68) * tw, major);
           const a = rot + (i / 28) * Math.PI * 2 - Math.PI / 2;
           const lx = Math.max(10, Math.min(w - 10, x + Math.cos(a) * 15));
           const ly = Math.max(10, Math.min(h - 10, y + Math.sin(a) * 15));
-          ctx.fillStyle = `rgba(222,200,152,${(major ? 0.42 : 0.28) * (0.7 + 0.3 * tw)})`;
+          ctx.fillStyle = `rgba(${A},${(major ? 0.54 : 0.38) * (0.7 + 0.3 * tw) * AS})`;
           ctx.fillText(MANSIONS[i] ?? "", lx, ly);
         });
       }
@@ -256,8 +510,8 @@ function LoginCanvas() {
         const off = offset(grp.phase);
         const pos = grp.pts.map(([nx, ny]): [number, number] => [nx * w + off.x, ny * h + off.y]);
         const breathe = 0.78 + 0.22 * Math.sin(s1 * 0.45 + grp.phase);
-        ctx.strokeStyle = `rgba(222,200,152,${grp.line * breathe})`;
-        ctx.lineWidth = grp.dashed ? 0.8 : 1;
+        ctx.strokeStyle = `rgba(${A},${grp.line * breathe * AS})`;
+        ctx.lineWidth = grp.dashed ? 1 : 1.25;
         ctx.lineCap = "round";
         if (grp.dashed) { ctx.setLineDash([2, 5]); ctx.lineDashOffset = -s1 * 7; }
         ctx.beginPath();
@@ -271,11 +525,11 @@ function LoginCanvas() {
         pos.forEach(([x, y], i) => {
           const tw = 0.6 + 0.4 * Math.sin(s1 * (1.6 + (i % 3) * 0.5) + grp.phase * 2 + i * 2.3);
           const isBright = grp.bright?.includes(i) ?? false;
-          star(x, y, grp.r * (isBright ? 1.25 : 1), (isBright ? 0.95 : 0.72) * tw * breathe, isBright);
+          star(x, y, grp.r * (isBright ? 1.25 : 1), (isBright ? 1 : 0.84) * tw * breathe, isBright);
         });
         ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillStyle = `rgba(222,200,152,${(grp.phase === 0 ? 0.50 : 0.34) * breathe})`;
+        ctx.fillStyle = `rgba(${A},${(grp.phase === 0 ? 0.62 : 0.45) * breathe * AS})`;
         ctx.fillText(grp.label, grp.labelAt[0] * w + off.x, grp.labelAt[1] * h + off.y);
       }
       /* 北极星：指针虚线自天枢引出，四芒星缓慢旋转脉动，定盘星 */
@@ -284,7 +538,7 @@ function LoginCanvas() {
         const px = POLARIS[0] * w + off.x, py = POLARIS[1] * h + off.y;
         const dubhe = STAR_GROUPS[0]?.pts[0];
         if (dubhe) {
-          ctx.strokeStyle = "rgba(222,200,152,0.22)";
+          ctx.strokeStyle = `rgba(${A},${0.32 * AS})`;
           ctx.lineWidth = 0.8;
           ctx.setLineDash([2, 6]); ctx.lineDashOffset = -s1 * 9;
           ctx.beginPath();
@@ -303,12 +557,12 @@ function LoginCanvas() {
           if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.closePath();
-        ctx.fillStyle = `rgba(246,231,194,${0.75 * pulse})`;
+        ctx.fillStyle = `rgba(${A},${0.88 * pulse * AS})`;
         ctx.fill();
         star(px, py, 2.6, 0.95 * pulse, false);
         ctx.font = '11px "Noto Serif SC", "Songti SC", serif';
         ctx.textAlign = "left"; ctx.textBaseline = "middle";
-        ctx.fillStyle = "rgba(238,220,178,0.55)";
+        ctx.fillStyle = `rgba(${A},${0.67 * AS})`;
         ctx.fillText("北 极 星", px + 16, py);
       }
     };
@@ -316,13 +570,19 @@ function LoginCanvas() {
       ctx.clearRect(0, 0, w, h);
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
       const s1 = t / 1000;
+      /* 主题切换变形：整幅星空 0.85s 淡入 + 一圈星辰扩散环，
+         北斗散开、南斗/月河/花瓣浮现，而不是硬切一帧 */
+      const age = Math.max(0, t - born);
+      const fadeK = Math.min(1, age / 600);
+      /* 起步即四成亮度：变形看得见，但任何一帧都不黑屏 */
+      ctx.globalAlpha = 0.4 + 0.6 * (1 - Math.pow(1 - fadeK, 3));
       /* 星云：三团雾气快速涌动（位移幅度大、周期短，肉眼可见在流动） */
       nebula(w * 0.78 + Math.sin(s1 * 0.42) * w * 0.07, h * 0.34 + Math.cos(s1 * 0.34) * h * 0.09,
-        Math.max(w, h) * 0.44, "52,58,74", 0.20);
+        Math.max(w, h) * 0.44, pal.nebula[0], 0.20);
       nebula(w * 0.16 + Math.cos(s1 * 0.30) * w * 0.06, h * 0.78 + Math.sin(s1 * 0.38) * h * 0.07,
-        Math.max(w, h) * 0.38, "38,42,56", 0.16);
+        Math.max(w, h) * 0.38, pal.nebula[1], 0.16);
       nebula(w * 0.52 + Math.sin(s1 * 0.24 + 2) * w * 0.08, h * 0.96 + Math.cos(s1 * 0.3) * h * 0.04,
-        Math.max(w, h) * 0.36, "146,118,74", 0.10);
+        Math.max(w, h) * 0.36, pal.nebula[2], 0.10);
       /* 星座骨架：北斗/北极星/二十八宿/诸星座织入整个背景 */
       drawStarfield(s1);
       /* 粒子星尘：持续快速飘移 + 强闪烁 + 鼠标视差（按深度） */
@@ -330,45 +590,77 @@ function LoginCanvas() {
         p.x += p.vx; p.y += p.vy;
         if (p.x < -6) p.x = w + 6; if (p.x > w + 6) p.x = -6;
         if (p.y < -6) { p.y = h + 6; p.x = Math.random() * w; }
-        const tw = 0.4 + 0.6 * Math.abs(Math.sin(s1 * p.tw + p.ph));
-        const a = (0.35 + p.depth * 0.65) * tw;
+        const tw = 0.52 + 0.48 * Math.abs(Math.sin(s1 * p.tw + p.ph));
+        const a = (0.35 + p.depth * 0.65) * tw * AS;
         const px = p.x + mx * (5 + p.depth * 20);
         const py = p.y + my * (4 + p.depth * 14);
+        /* 粒子本色随主题：墨蓝金/米白、朱砂红点、青冥银青、暖米金色花粉 */
+        const colA = theme === "cinnabar" ? "217,105,78"
+          : theme === "qingming" ? "190,222,216"
+          : theme === "rice" ? "201,150,74" : A;
+        const colN = theme === "cinnabar" ? "240,214,196"
+          : theme === "qingming" ? "232,244,240"
+          : theme === "rice" ? "220,180,120" : N;
         if (p.r > 1.5) {
           const g = ctx.createRadialGradient(px, py, 0, px, py, p.r * 4);
-          g.addColorStop(0, p.gold ? `rgba(232,207,154,${a * 0.4})` : `rgba(226,222,210,${a * 0.30})`);
-          g.addColorStop(1, "rgba(226,222,210,0)");
+          g.addColorStop(0, p.gold ? `rgba(${colA},${a * 0.52})` : `rgba(${colN},${a * 0.40})`);
+          g.addColorStop(1, `rgba(${colA},0)`);
           ctx.fillStyle = g;
           ctx.beginPath(); ctx.arc(px, py, p.r * 4, 0, Math.PI * 2); ctx.fill();
         }
         ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = p.gold ? `rgba(244,226,178,${a})` : `rgba(240,236,226,${a})`;
+        ctx.fillStyle = p.gold ? `rgba(${colA},${a})` : `rgba(${colN},${a})`;
         ctx.fill();
       }
-      /* 金色星尘上涌：大颗柔光尘粒左右摇曳着升起，动感最强的一层 */
-      for (const e of embers) {
+      /* 暖米花瓣粒子：瓣形飘落、左右摇曳、缓缓翻转，白天的星辰 */
+      if (theme === "rice") {
+        for (const pt of petals) {
+          pt.y += pt.vy; pt.rot += pt.vr;
+          if (pt.y > h + 18) { pt.y = -18; pt.x = Math.random() * w; }
+          const ex = pt.x + Math.sin(s1 * 0.9 + pt.ph) * pt.sway + mx * 18;
+          const flip = 0.55 + 0.45 * Math.abs(Math.sin(s1 * 1.4 + pt.ph * 2));
+          const col = PETAL_COLORS[pt.c] ?? PETAL_COLORS[0];
+          ctx.save();
+          ctx.translate(ex, pt.y + my * 10);
+          ctx.rotate(pt.rot + Math.sin(s1 * 0.7 + pt.ph) * 0.5);
+          ctx.scale(flip, 1);
+          ctx.beginPath();
+          ctx.moveTo(0, -pt.r);
+          ctx.quadraticCurveTo(pt.r * 0.78, -pt.r * 0.15, 0, pt.r);
+          ctx.quadraticCurveTo(-pt.r * 0.78, -pt.r * 0.15, 0, -pt.r);
+          ctx.fillStyle = `rgba(${col},0.82)`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(${col},0.85)`;
+          ctx.lineWidth = 0.7;
+          ctx.beginPath(); ctx.moveTo(0, -pt.r * 0.8); ctx.lineTo(0, pt.r * 0.8); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      /* 金色星尘上涌：大颗柔光尘粒左右摇曳着升起，动感最强的一层
+         （暖米白天无此层，花瓣与花粉已足够） */
+      for (const e of theme === "rice" ? [] : embers) {
         e.y -= e.vy;
         if (e.y < -14) { e.y = h + 14; e.x = Math.random() * w; }
         const ex = e.x + Math.sin(s1 * 1.1 + e.ph) * e.sway + mx * 26;
-        const pulse = 0.55 + 0.45 * Math.sin(s1 * 2.2 + e.ph * 2);
+        const pulse = (0.55 + 0.45 * Math.sin(s1 * 2.2 + e.ph * 2)) * AS;
         const g = ctx.createRadialGradient(ex, e.y, 0, ex, e.y, e.r * 4.2);
-        g.addColorStop(0, `rgba(246,231,194,${0.85 * pulse})`);
-        g.addColorStop(0.35, `rgba(232,207,154,${0.32 * pulse})`);
-        g.addColorStop(1, "rgba(232,207,154,0)");
+        g.addColorStop(0, `rgba(${A},${0.85 * pulse})`);
+        g.addColorStop(0.35, `rgba(${A},${0.32 * pulse})`);
+        g.addColorStop(1, `rgba(${A},${0 * AS})`);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(ex, e.y, e.r * 4.2, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(ex, e.y, e.r * 0.55, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,244,214,${0.95 * pulse})`;
+        ctx.fillStyle = `rgba(${W},${0.95 * pulse})`;
         ctx.fill();
       }
-      /* 十字星芒：亮星一明一暗地闪，带四向光芒 */
-      for (const s of sparkles) {
+      /* 十字星芒：亮星一明一暗地闪，带四向光芒（暖米无星芒） */
+      for (const s of theme === "rice" ? [] : sparkles) {
         const k = Math.max(0, Math.sin(s1 * s.sp + s.ph));
-        const a = k * k;
+        const a = k * k * AS;
         if (a < 0.02) continue;
         const r = s.r * (0.5 + a * 0.9);
         const sx = s.x + mx * 12, sy = s.y + my * 9;
-        const col = s.gold ? "243,225,180" : "232,226,210";
+        const col = s.gold ? A : N;
         ctx.strokeStyle = `rgba(${col},${0.85 * a})`;
         ctx.lineWidth = 1.3; ctx.lineCap = "round";
         ctx.beginPath();
@@ -381,18 +673,20 @@ function LoginCanvas() {
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(sx, sy, r * 1.15, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(sx, sy, 1.7, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fill();
+        ctx.fillStyle = `rgba(${W},${a})`; ctx.fill();
       }
-      /* 流星：每 1.1-2.7s 一颗（有时双发），长尾亮头划过夜空 */
-      if (t > nextMeteor) {
+      /* 流星：墨蓝/青冥每 1.1-2.7s 一颗（有时双发），朱砂夜更静、
+         间隔拉长，暖米白天无流星 */
+      if (theme !== "rice" && t > nextMeteor) {
         const spawn = () => meteors.push({
           x: w * (0.3 + Math.random() * 0.68), y: h * Math.random() * 0.32,
           vx: -(11 + Math.random() * 7), vy: 4.5 + Math.random() * 3,
           life: 0, max: 46 + Math.random() * 22,
         });
         spawn();
-        if (Math.random() < 0.35) spawn();
-        nextMeteor = t + 1100 + Math.random() * 1600;
+        if (theme !== "cinnabar" && Math.random() < 0.35) spawn();
+        nextMeteor = t + (theme === "cinnabar"
+          ? 2400 + Math.random() * 2200 : 1100 + Math.random() * 1600);
       }
       meteors = meteors.filter((m) => m.life < m.max);
       for (const m of meteors) {
@@ -400,20 +694,32 @@ function LoginCanvas() {
         const fade = Math.sin((m.life / m.max) * Math.PI);
         const tailX = m.x - m.vx * 16, tailY = m.y - m.vy * 16;
         const g = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
-        g.addColorStop(0, `rgba(250,252,255,${fade})`);
-        g.addColorStop(0.22, `rgba(238,230,212,${0.55 * fade})`);
-        g.addColorStop(0.6, `rgba(232,207,154,${0.22 * fade})`);
-        g.addColorStop(1, "rgba(232,207,154,0)");
+        g.addColorStop(0, `rgba(${W},${fade})`);
+        g.addColorStop(0.22, `rgba(${N},${0.55 * fade})`);
+        g.addColorStop(0.6, `rgba(${A},${0.22 * fade})`);
+        g.addColorStop(1, `rgba(${A},${0 * AS})`);
         ctx.strokeStyle = g; ctx.lineWidth = 2.6; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tailX, tailY); ctx.stroke();
         const hg = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 13);
-        hg.addColorStop(0, `rgba(255,255,255,${0.9 * fade})`);
-        hg.addColorStop(1, "rgba(255,255,255,0)");
+        hg.addColorStop(0, `rgba(${W},${0.9 * fade})`);
+        hg.addColorStop(1, `rgba(${W},0)`);
         ctx.fillStyle = hg;
         ctx.beginPath(); ctx.arc(m.x, m.y, 13, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(m.x, m.y, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,255,255,${fade})`; ctx.fill();
+        ctx.fillStyle = `rgba(${W},${fade})`; ctx.fill();
       }
+      /* 切换扩散环：自画面中心荡开一圈本主题色的星辰涟漪 */
+      if (age < 1500) {
+        const k = age / 1500;
+        const rr = (1 - Math.pow(1 - k, 3)) * Math.max(w, h) * 0.62;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = `rgba(${A},${(1 - k) * 0.38 * AS})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, rr, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(${A},${(1 - k) * 0.20 * AS})`;
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, rr * 0.82, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     };
     resize();
     const loop = (t: number) => { if (!document.hidden) draw(t); raf = requestAnimationFrame(loop); };
@@ -430,15 +736,18 @@ function LoginCanvas() {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
     };
-  }, []);
+  }, [theme]);
   return <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />;
 }
 
 /** 右侧极简星轨仪：细金线同心环 + 一圈小字宫名 + 倾斜轨道，左缘渐隐。 */
 function OrbitInstrument() {
-  const line = "rgba(224,200,152,0.85)";
-  const faint = "rgba(216,190,138,0.42)";
-  const hair = "rgba(216,190,138,0.26)";
+  const [theme] = useTheme();
+  const pal = themeDef(theme).canvas;
+  const A = pal.accent, AS = pal.alpha;
+  const line = `rgba(${A},${0.85 * AS})`;
+  const faint = `rgba(${A},${0.42 * AS})`;
+  const hair = `rgba(${A},${0.26 * AS})`;
   return (
     <div aria-hidden="true" className="login-orbit-pos">
       <div className="login-orbit-glow absolute inset-[6%] rounded-full" />
@@ -458,21 +767,21 @@ function OrbitInstrument() {
           {ORBIT_PALACES.map((name, i) => (
             <text key={name} x="400" y={400 - 356} textAnchor="middle" dominantBaseline="central"
               fontSize="17" fontWeight="600" letterSpacing="5"
-              fill={i === 0 ? "rgba(250,235,196,1)" : "rgba(230,210,166,0.88)"}
+              fill={i === 0 ? `rgba(${A},${1 * AS})` : `rgba(${A},${0.88 * AS})`}
               className="font-ziwei-serif" transform={`rotate(${i * 30} 400 400)`}>
               {name}
             </text>
           ))}
           {Array.from({ length: 12 }, (_, i) => {
             const p = polar800(356, i * 30 + 15);
-            return <circle key={i} cx={p.x} cy={p.y} r="1.6" fill="rgba(232,207,154,0.7)" />;
+            return <circle key={i} cx={p.x} cy={p.y} r="1.6" fill={`rgba(${A},${0.7 * AS})`} />;
           })}
         </svg>
         {/* 中环：十四主星化作星点与连线（不堆字），逆向 70s */}
         <svg viewBox="0 0 800 800" className="login-spin-rev-24 absolute inset-0 h-full w-full">
           <circle cx="400" cy="400" r="318" fill="none" stroke={faint} strokeWidth="0.7" />
           <circle cx="400" cy="400" r="252" fill="none" stroke={hair} strokeWidth="0.7" strokeDasharray="1 6" />
-          <polygon fill="none" stroke="rgba(214,188,138,0.30)" strokeWidth="0.7"
+          <polygon fill="none" stroke={`rgba(${A},${0.30 * AS})`} strokeWidth="0.7"
             points={Array.from({ length: 14 }, (_, i) => {
               const p = polar800(i % 2 ? 262 : 306, (i * 360) / 14);
               return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
@@ -482,9 +791,9 @@ function OrbitInstrument() {
             return (
               <g key={i}>
                 <circle cx={p.x} cy={p.y} r={i === 0 ? 3.4 : 2.1}
-                  fill={i === 0 ? "#f2e3bb" : "rgba(236,228,208,0.80)"} />
+                  fill={i === 0 ? pal.bright : `rgba(${A},${0.80 * AS})`} />
                 {i === 0 && <circle cx={p.x} cy={p.y} r="9" fill="none"
-                  stroke="rgba(243,225,180,0.5)" strokeWidth="0.7" />}
+                  stroke={`rgba(${A},${0.5 * AS})`} strokeWidth="0.7" />}
               </g>
             );
           })}
@@ -503,32 +812,32 @@ function OrbitInstrument() {
             const p = polar800(196, deg);
             return (
               <path key={deg} transform={`translate(${p.x} ${p.y}) rotate(${deg})`}
-                d="M0 -7 L1.8 0 L0 7 L-1.8 0 Z" fill="rgba(232,207,154,0.8)" />
+                d="M0 -7 L1.8 0 L0 7 L-1.8 0 Z" fill={`rgba(${A},${0.8 * AS})`} />
             );
           })}
         </svg>
         {/* 倾斜椭圆轨道：浑天仪式三维感，虚线能量流动 */}
         <svg viewBox="0 0 800 800" className="absolute inset-0 h-full w-full overflow-visible">
           <ellipse cx="400" cy="400" rx="398" ry="138" fill="none"
-            stroke="rgba(224,200,152,0.55)" strokeWidth="0.8"
+            stroke={`rgba(${A},${0.55 * AS})`} strokeWidth="0.8"
             strokeDasharray="3 7" className="login-dash-flow"
             transform="rotate(-16 400 400)" />
           <ellipse cx="400" cy="400" rx="398" ry="138" fill="none"
-            stroke="rgba(200,190,168,0.30)" strokeWidth="0.8"
+            stroke={`rgba(${A},${0.30 * AS})`} strokeWidth="0.8"
             strokeDasharray="3 9" className="login-dash-flow-rev"
             transform="rotate(38 400 400)" />
           <ellipse cx="400" cy="400" rx="330" ry="330" fill="none"
-            stroke="rgba(216,190,138,0.10)" strokeWidth="0.7" />
+            stroke={`rgba(${A},${0.10 * AS})`} strokeWidth="0.7" />
         </svg>
         {/* 扫光弧：两道亮弧沿外环/中环高速扫过，转动一眼可见 */}
         <svg viewBox="0 0 800 800" className="login-spin-7 absolute inset-0 h-full w-full overflow-visible">
-          <circle cx="400" cy="400" r="392" fill="none" stroke="rgba(250,235,196,0.95)"
+          <circle cx="400" cy="400" r="392" fill="none" stroke={`rgba(${A},${0.95 * AS})`}
             strokeWidth="2.4" strokeLinecap="round" strokeDasharray="230 2233" />
-          <circle cx="400" cy="400" r="392" fill="none" stroke="rgba(232,207,154,0.35)"
+          <circle cx="400" cy="400" r="392" fill="none" stroke={`rgba(${A},${0.35 * AS})`}
             strokeWidth="7" strokeLinecap="round" strokeDasharray="230 2233" />
         </svg>
         <svg viewBox="0 0 800 800" className="login-spin-rev-5 absolute inset-0 h-full w-full overflow-visible">
-          <circle cx="400" cy="400" r="318" fill="none" stroke="rgba(242,227,187,0.72)"
+          <circle cx="400" cy="400" r="318" fill="none" stroke={`rgba(${A},${0.72 * AS})`}
             strokeWidth="2" strokeLinecap="round" strokeDasharray="150 1848" />
         </svg>
         {/* 轨道亮点：沿外圈 7s 绕行、内圈逆向 5s，动效一眼可见 */}
@@ -537,9 +846,9 @@ function OrbitInstrument() {
             const p = polar800(392, deg);
             return (
               <g key={deg}>
-                <circle cx={p.x} cy={p.y} r={i === 0 ? 5 : 3.4} fill="#f6e7c2" />
+                <circle cx={p.x} cy={p.y} r={i === 0 ? 5 : 3.4} fill={pal.bright} />
                 <circle cx={p.x} cy={p.y} r={i === 0 ? 17 : 11} fill="none"
-                  stroke="rgba(243,225,180,0.45)" strokeWidth="0.8" />
+                  stroke={`rgba(${A},${0.45 * AS})`} strokeWidth="0.8" />
               </g>
             );
           })}
@@ -547,22 +856,22 @@ function OrbitInstrument() {
         <svg viewBox="0 0 800 800" className="login-spin-rev-5 absolute inset-0 h-full w-full overflow-visible">
           {[40, 200].map((deg) => {
             const p = polar800(252, deg);
-            return <circle key={deg} cx={p.x} cy={p.y} r="3.6" fill="rgba(242,227,187,0.95)" />;
+            return <circle key={deg} cx={p.x} cy={p.y} r="3.6" fill={`rgba(${A},${0.95 * AS})`} />;
           })}
         </svg>
         {/* 盘心：克制小字 + 星芒，不抢卡片 */}
         <svg viewBox="0 0 800 800" className="absolute inset-0 h-full w-full">
-          <circle cx="400" cy="400" r="112" fill="rgba(4,5,9,0.38)" stroke={faint} strokeWidth="0.7" />
+          <circle cx="400" cy="400" r="112" fill="var(--login-scrim)" fillOpacity="0.38" stroke={faint} strokeWidth="0.7" />
           <circle cx="400" cy="400" r="102" fill="none" stroke={hair} strokeWidth="0.7" />
           <path d="M400 330 L403.5 344 L417 347.5 L403.5 351 L400 365 L396.5 351 L383 347.5 L396.5 344 Z"
-            fill="rgba(243,225,180,0.9)" />
+            fill={`rgba(${A},${0.9 * AS})`} />
           <text x="400" y="402" textAnchor="middle" dominantBaseline="central"
-            fontSize="23" fontWeight="700" letterSpacing="8" fill="rgba(240,222,182,0.92)"
+            fontSize="23" fontWeight="700" letterSpacing="8" fill={`rgba(${A},${0.92 * AS})`}
             className="font-ziwei-serif">紫微斗数</text>
           <text x="400" y="436" textAnchor="middle" dominantBaseline="central"
-            fontSize="10.5" letterSpacing="6" fill="rgba(222,200,152,0.55)">ZIWEI DOU SHU</text>
+            fontSize="10.5" letterSpacing="6" fill={`rgba(${A},${0.55 * AS})`}>ZIWEI DOU SHU</text>
           <line x1="352" y1="462" x2="448" y2="462" stroke={faint} strokeWidth="0.7" />
-          <circle cx="400" cy="462" r="2" fill="rgba(232,207,154,0.8)" />
+          <circle cx="400" cy="462" r="2" fill={`rgba(${A},${0.8 * AS})`} />
         </svg>
       </div>
     </div>
@@ -572,12 +881,12 @@ function OrbitInstrument() {
 function LoginBackdrop() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      {/* Canvas 全背景：星云 + 北斗/北极星/二十八宿/诸星座 + 动态星尘 */}
+      {/* Canvas 全背景：星辰形态随主题变（北斗宿环/南斗朱砂/月亮银河/日光花瓣） */}
       <LoginCanvas />
       <OrbitInstrument />
       {/* 暗角：四周压暗，视线收向中央卡片 */}
       <div className="absolute inset-0"
-        style={{ background: "radial-gradient(ellipse 88% 78% at 50% 46%, transparent 52%, rgba(0,0,0,0.64) 100%)" }} />
+        style={{ background: "var(--login-vignette)" }} />
     </div>
   );
 }
@@ -598,6 +907,9 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
   const [persist, setPersist] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // 文案随主题变：副标题/tagline/游客文案各套气质不同（theme.tsx copy）
+  const [theme] = useTheme();
+  const copy = themeDef(theme).copy;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -622,22 +934,22 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
   /* 下划线输入（效果图式）：左图标 + 占位文字，聚焦时金线自左生长 */
   const fieldIcons: Record<string, ReactNode> = {
     "auth-username": (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#cbb27f]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5" strokeLinecap="round" />
       </svg>
     ),
     "auth-display": (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#cbb27f]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" strokeLinejoin="round" />
       </svg>
     ),
     "auth-password": (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#cbb27f]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
       </svg>
     ),
     "auth-confirm": (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#cbb27f]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="m9 15.2 2 2 4-4.2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     ),
@@ -645,15 +957,15 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
   const underlineField = (id: string, label: ReactNode, input: ReactNode) => (
     <div className="group mt-6">
       <label htmlFor={id} className="sr-only">{label}</label>
-      <div className="relative flex items-center gap-3 border-b border-[#d6bc8a]/18 pb-1 transition-colors group-focus-within:border-[#d6bc8a]/35">
+      <div className="relative flex items-center gap-3 border-b border-[var(--login-accent)]/18 pb-1 transition-colors group-focus-within:border-[var(--login-accent)]/35">
         {fieldIcons[id]}
         <div className="relative min-w-0 flex-1">{input}</div>
         <span aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-gradient-to-r from-[#f2e3bb] via-[#d6bc8a] to-transparent transition-transform duration-500 ease-out group-focus-within:scale-x-100" />
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-gradient-to-r from-[var(--login-bright)] via-[var(--login-accent)] to-transparent transition-transform duration-500 ease-out group-focus-within:scale-x-100" />
       </div>
     </div>
   );
-  const lineInputCls = "w-full border-0 bg-transparent px-0.5 py-2 text-base text-[#f3ecdc] caret-[#d6bc8a] outline-none placeholder:font-ziwei-serif placeholder:text-[15px] placeholder:tracking-[0.14em] placeholder:text-[#8f8a7d]";
+  const lineInputCls = "w-full border-0 bg-transparent px-0.5 py-2 text-base text-[var(--login-ink)] caret-[var(--login-accent)] outline-none placeholder:font-ziwei-serif placeholder:text-[15px] placeholder:tracking-[0.14em] placeholder:text-[var(--login-faint)]";
 
   const pwField = (id: string, label: string, value: string,
     set: (v: string) => void, autoComplete: string,
@@ -665,7 +977,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
         placeholder={id === "auth-confirm" ? "确认密码" : tab === "register" ? "密码（至少 8 位）" : "密码"} />
       <button type="button" onClick={() => setShowPw((v) => !v)}
         aria-label={showPw ? "隐藏密码" : "显示密码"}
-        className="absolute right-0 top-1/2 -translate-y-1/2 px-1 py-1 text-xs tracking-widest text-[#8a8578] transition-colors hover:text-[#d6bc8a]">
+        className="absolute right-0 top-1/2 -translate-y-1/2 px-1 py-1 text-xs tracking-widest text-[var(--login-faint)] transition-colors hover:text-[var(--login-accent)]">
         {showPw ? "隐藏" : "显示"}
       </button>
     </>
@@ -673,54 +985,58 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
 
   return (
     <div className="relative min-h-screen text-[var(--text)]"
-      style={{ background: "radial-gradient(ellipse 110% 90% at 72% 38%, #0b0e16 0%, #05070d 48%, #010204 100%)" }}>
-      <SafeAreaTopScrim backgroundColor="#05070d" />
+      style={{ background: "var(--login-bg)" }}>
+      <SafeAreaTopScrim backgroundColor="var(--login-scrim)" />
       <LoginBackdrop />
+      {/* 主题切换：右上角悬浮，点击轮换下一套（全站同步并记住） */}
+      <div className="absolute right-4 top-3 z-20 pt-safe">
+        <ThemeSwitcher />
+      </div>
       {/* 卡片严格居中；星轨仪在右侧若隐若现，左侧星空留白 */}
       <main className="relative z-10 flex min-h-dvh-safe w-full flex-col items-center justify-center px-4 py-8 pb-safe sm:px-10">
         {/* 主体：毛玻璃金边卡——半透明让星尘透过、细金边、内侧高光 */}
         <div className="login-rise login-card-premium relative w-full max-w-[440px] rounded-[22px] px-6 pb-7 pt-8 sm:px-10">
           {/* 内框细金线 + 顶部光泽：双层发丝框是高级感的关键 */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-[7px] rounded-[16px] border border-[#d6bc8a]/12" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#f2e3bb]/70 to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-[7px] rounded-[16px] border border-[var(--login-accent)]/12" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[var(--login-bright)]/70 to-transparent" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[22px]"
-            style={{ background: "radial-gradient(ellipse 90% 46% at 50% -6%, rgba(214,188,138,0.10) 0%, transparent 62%)" }} />
+            style={{ background: "radial-gradient(ellipse 90% 46% at 50% -6%, color-mix(in srgb, var(--login-accent) 10%, transparent) 0%, transparent 62%)" }} />
           <header className="relative text-center">
             {/* 星盘徽记：罗盘星芒 + 轨道环（效果图卡顶） */}
-            <svg viewBox="0 0 120 76" aria-hidden="true" className="mx-auto h-12 w-[86px] text-[#d6bc8a]"
+            <svg viewBox="0 0 120 76" aria-hidden="true" className="mx-auto h-12 w-[86px] text-[var(--login-accent)]"
               fill="none" stroke="currentColor" strokeWidth="1.3">
               <ellipse cx="60" cy="52" rx="46" ry="15" opacity="0.75" />
               <ellipse cx="60" cy="52" rx="34" ry="10.5" opacity="0.55" />
               <path d="M60 4 L63.5 24 L82 30 L63.5 36 L60 56 L56.5 36 L38 30 L56.5 24 Z"
-                fill="rgba(240,220,171,0.16)" strokeLinejoin="round" />
+                fill="var(--login-accent)" fillOpacity="0.16" strokeLinejoin="round" />
               <path d="M34 58 L60 40 L86 58 L60 70 Z" opacity="0.85" strokeLinejoin="round" />
-              <circle cx="60" cy="30" r="3" fill="#f0dcab" stroke="none" />
-              <circle cx="20" cy="38" r="1.8" fill="#f0dcab" stroke="none" />
-              <circle cx="101" cy="30" r="1.5" fill="#f0dcab" stroke="none" />
+              <circle cx="60" cy="30" r="3" fill="var(--login-bright)" stroke="none" />
+              <circle cx="20" cy="38" r="1.8" fill="var(--login-bright)" stroke="none" />
+              <circle cx="101" cy="30" r="1.5" fill="var(--login-bright)" stroke="none" />
             </svg>
-            <h1 className="login-title-shine mt-2 bg-gradient-to-r from-[#9a7d4f] via-[#f2e3bb] to-[#9a7d4f] bg-clip-text font-ziwei-serif text-[42px] font-black leading-tight tracking-[0.22em] text-transparent [text-indent:0.22em]">
+            <h1 className="login-title-shine mt-2 bg-gradient-to-r from-[var(--login-deep)] via-[var(--login-bright)] to-[var(--login-deep)] bg-clip-text font-ziwei-serif text-[42px] font-black leading-tight tracking-[0.22em] text-transparent [text-indent:0.22em]">
               观星阁
             </h1>
             <div aria-hidden="true" className="mx-auto mt-2 flex w-60 items-center gap-3">
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#cbb27f]/55" />
-              <span className="text-[12px] font-medium tracking-[0.55em] text-[#cbb27f] [text-indent:0.55em]">GUANXING</span>
-              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#cbb27f]/55" />
+              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[var(--login-accent-soft)]/55" />
+              <span className="text-[12px] font-medium tracking-[0.55em] text-[var(--login-accent-soft)] [text-indent:0.55em]">GUANXING</span>
+              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[var(--login-accent-soft)]/55" />
             </div>
-            <p className="mt-3.5 font-ziwei-serif text-[14px] tracking-[0.3em] text-[#b8b2a4] [text-indent:0.3em]">
-              — 紫微斗数 · AI 命理 —
+            <p key={theme} className="card-expand mt-3.5 font-ziwei-serif text-[14px] tracking-[0.3em] text-[var(--login-dim)] [text-indent:0.3em]">
+              {copy.subtitle}
             </p>
           </header>
 
           <form onSubmit={(e) => void submit(e)} className="relative mt-2">
-            <div className="mt-4 flex justify-center gap-10" role="group" aria-label="登录或注册">
-              {([["login", "登 录"], ["register", "注 册"]] as const).map(([t, label]) => (
+            <div className="mt-4 flex justify-center gap-10" role="group" aria-label="入阁或注册">
+              {([["login", "入 阁"], ["register", "注 册"]] as const).map(([t, label]) => (
                 <button key={t} type="button" aria-pressed={tab === t}
                   onClick={() => { setTab(t); setError(""); }}
                   className={`relative pb-2 font-ziwei-serif text-[17px] transition-colors ${tab === t
-                    ? "font-bold text-[#f3ecdc]" : "text-[#8a8578] hover:text-[#d8d2c2]"}`}>
+                    ? "font-bold text-[var(--login-ink)]" : "text-[var(--login-faint)] hover:text-[var(--login-ink-2)]"}`}>
                   {label}
                   <span aria-hidden="true"
-                    className={`absolute inset-x-0 -bottom-px h-[2px] origin-center bg-gradient-to-r from-[#9a7d4f] via-[#e9d5a8] to-[#9a7d4f] transition-transform duration-300 ${tab === t ? "scale-x-100" : "scale-x-0"}`} />
+                    className={`absolute inset-x-0 -bottom-px h-[2px] origin-center bg-gradient-to-r from-[var(--login-deep)] via-[var(--login-bright)] to-[var(--login-deep)] transition-transform duration-300 ${tab === t ? "scale-x-100" : "scale-x-0"}`} />
                 </button>
               ))}
             </div>
@@ -745,68 +1061,61 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
             {tab === "register" && pwField("auth-confirm", "确认密码", confirm, setConfirm,
               "new-password", FIELDS.authRegister.password)}
 
-            <label className="mt-6 flex cursor-pointer items-center gap-2.5 text-[13px] text-[#a39d8f]">
+            <label className="mt-6 flex cursor-pointer items-center gap-2.5 text-[13px] text-[var(--login-dim)]">
               <input type="checkbox" checked={persist}
                 onChange={(e) => setPersist(e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-[#c8ab76]" />
+                className="h-4 w-4 shrink-0 accent-[var(--login-accent-soft)]" />
               保持登录 30 天
-              <span className="text-[#767268]">（共用设备建议取消）</span>
+              <span className="text-[var(--login-faint)]">（共用设备建议取消）</span>
             </label>
 
             {error && (
               <p role="alert"
-                className="mt-4 rounded-lg border border-[#b06a5e]/40 bg-[#b06a5e]/10 px-3.5 py-2.5 text-center text-sm leading-5 text-[#e0aca2]">
+                className="mt-4 rounded-lg border border-[var(--vermillion)]/40 bg-[var(--vermillion)]/10 px-3.5 py-2.5 text-center text-sm leading-5 text-[var(--bad)]">
                 {error}
               </p>
             )}
             <button type="submit" disabled={busy}
-              className="login-btn-flow mt-7 w-full rounded-full py-3.5 font-ziwei-serif text-[17px] font-black tracking-[0.34em] text-[#171208] shadow-[inset_0_1px_0_rgba(255,248,225,0.55),inset_0_-1px_0_rgba(122,94,52,0.45),0_16px_38px_-14px_rgba(200,171,118,0.50)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60 [text-indent:0.34em]"
-              style={{ background: "linear-gradient(100deg, #8f7346 0%, #c8ab76 32%, #e9d5a8 50%, #c8ab76 68%, #8f7346 100%)" }}>
-              {busy ? (tab === "register" ? "创建中…" : "登录中…")
-                : tab === "register" ? "注册入阁" : "登 录 →"}
+              className="login-btn-flow mt-7 w-full rounded-full py-3.5 font-ziwei-serif text-[17px] font-black tracking-[0.34em] text-[var(--login-btn-text)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60 [text-indent:0.34em]"
+              style={{ background: "var(--login-btn-bg)" }}>
+              {busy ? (tab === "register" ? "创建中…" : "入阁中…")
+                : tab === "register" ? "注册入阁" : "入 阁 →"}
             </button>
-            {tab === "register" && (
-              <p className="mt-3 text-center text-[12px] leading-5 text-[#8a8578]">
-                注册后为普通用户；管理员可在「账号管理」里管理其他用户。
-              </p>
-            )}
-
             {guestTrialUsed ? (
               <p role="status"
-                className="mt-5 rounded-lg border border-[#d6bc8a]/30 bg-[#d6bc8a]/[0.06] px-3.5 py-2.5 text-center text-[13px] leading-6 text-[#d8d2c2]">
-                游客体验已用完（每位游客可排盘体验一次完整解读）。
+                className="mt-5 rounded-lg border border-[var(--login-accent)]/30 bg-[var(--login-accent)]/[0.06] px-3.5 py-2.5 text-center text-[13px] leading-6 text-[var(--login-ink-2)]">
+                {copy.guestUsed}
                 <br />
-                注册或登录后可继续使用。
+                注册或入阁后可继续使用。
               </p>
             ) : (
-              <div className="mt-6 text-center">
+              <div key={theme} className="card-expand mt-6 text-center">
                 <div aria-hidden="true" className="mx-auto mb-4 flex w-40 items-center gap-3">
-                  <span className="h-px flex-1 bg-[#d6bc8a]/15" />
-                  <span className="text-[11px] tracking-[0.3em] text-[#767268] [text-indent:0.3em]">或</span>
-                  <span className="h-px flex-1 bg-[#d6bc8a]/15" />
+                  <span className="h-px flex-1 bg-[var(--login-accent)]/15" />
+                  <span className="text-[11px] tracking-[0.3em] text-[var(--login-faint)] [text-indent:0.3em]">或</span>
+                  <span className="h-px flex-1 bg-[var(--login-accent)]/15" />
                 </div>
                 <button type="button" disabled={busy} onClick={onGuest}
-                  className="font-ziwei-serif text-[15px] tracking-[0.18em] text-[#b8b2a4] underline decoration-[#d6bc8a]/40 underline-offset-8 transition-colors hover:text-[#e9d5a8] disabled:opacity-60">
-                  以游客身份体验 ›
+                  className="font-ziwei-serif text-[15px] tracking-[0.18em] text-[var(--login-dim)] underline decoration-[var(--login-accent)]/40 underline-offset-8 transition-colors hover:text-[var(--login-bright)] disabled:opacity-60">
+                  {copy.guestLabel}
                 </button>
-                <p className="mt-2.5 text-[12px] leading-5 text-[#8a8578]">
-                  排盘 + 一次完整解读 · 数据不保存
-                </p>
               </div>
             )}
-            <p className="mt-6 text-center text-[11px] leading-4 text-[#6f6b61]">
+            <p className="mt-6 text-center text-[11px] leading-4 text-[var(--login-faint)]">
               密码加密存储；出生信息默认不保存，主动点「保存命盘」才存入账号。
             </p>
           </form>
         </div>
 
         <div className="login-rise mt-7 w-full max-w-[440px] text-center" style={{ animationDelay: "0.18s" }}>
-          <p className="font-ziwei-serif text-[15px] tracking-[0.42em] text-[#cbb27f] [text-indent:0.42em]">
-            以星辰为引 · 以 AI 探命
-          </p>
-          <p aria-hidden="true" className="mt-2 text-[10px] tracking-[0.4em] text-[#767268] [text-indent:0.4em]">
-            ZIWEI ASTROLOGY · POWERED BY AI
-          </p>
+          <div key={theme} className="card-expand">
+            <p className="font-ziwei-serif text-[15px] tracking-[0.42em] text-[var(--login-accent-soft)] [text-indent:0.42em]">
+              {copy.tagline}
+            </p>
+            <p aria-hidden="true" className="mt-2 text-[10px] tracking-[0.4em] text-[var(--login-faint)] [text-indent:0.4em]">
+              {copy.taglineEn}
+            </p>
+          </div>
         </div>
       </main>
     </div>
@@ -854,7 +1163,7 @@ export function SavedChartsSection({ onPick }: {
                   {c.date} {c.time} · {c.gender === "male" ? "男" : "女"}{c.city ? ` · ${c.city}` : ""}
                 </span>
               </span>
-              <span className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1 text-[12px] font-bold text-[#131a2c]">
+              <span className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1 text-[12px] font-bold text-[var(--on-accent)]">
                 {picking === c.id ? "排盘中…" : "排盘 →"}
               </span>
             </button>
@@ -894,7 +1203,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl">
         <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-3">
           <span aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-base font-black text-[#131a2c]">
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-base font-black text-[var(--on-accent)]">
             {user.displayName.slice(0, 1)}
           </span>
           <div className="min-w-0 flex-1">
@@ -919,7 +1228,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
             <button key={t.key} type="button" aria-pressed={tab === t.key}
               onClick={() => { setTab(t.key); setNotice(""); setError(""); }}
               className={`rounded-full px-3.5 py-1.5 text-sm ${tab === t.key
-                ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                 : "border border-[var(--border)] text-[var(--dim)]"}`}>
               {t.label}
             </button>
@@ -1027,7 +1336,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
           <input id="profile-name" type="text" value={displayName} {...FIELDS.authUpdateProfile.displayName}
             onChange={(e) => setDisplayName(e.target.value)} className={inputCls} />
           <button type="button" disabled={busy === "name"} onClick={() => void saveName()}
-            className="mt-1 shrink-0 rounded-lg bg-[var(--gold)] px-4 text-sm font-bold text-[#131a2c] disabled:opacity-60">
+            className="mt-1 shrink-0 rounded-lg bg-[var(--gold)] px-4 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
             保存
           </button>
         </div>
@@ -1058,7 +1367,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
           </span>
         </p>
         <button type="button" onClick={onReplayTour}
-          className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3.5 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+          className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3.5 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
           重看引导
         </button>
       </div>
@@ -1156,7 +1465,7 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
               placeholder={`${user.displayName}的命盘`}
               onChange={(e) => setLabel(e.target.value)} className={inputCls} />
             <button type="button" disabled={busy === "save"} onClick={() => void saveCurrent()}
-              className="mt-1 shrink-0 rounded-lg bg-[var(--gold)] px-4 text-sm font-bold text-[#131a2c] disabled:opacity-60">
+              className="mt-1 shrink-0 rounded-lg bg-[var(--gold)] px-4 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
               {busy === "save" ? "保存中…" : "保存"}
             </button>
           </div>
@@ -1189,7 +1498,7 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
                 onClick={() => void onPickSaved({
                   date: c.date, time: c.time, gender: c.gender, city: c.city || undefined,
                 })}
-                className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[#131a2c]">
+                className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[var(--on-accent)]">
                 排盘
               </button>
               <button type="button" disabled={busy === c.id}

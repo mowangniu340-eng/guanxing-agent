@@ -18,14 +18,14 @@ type ZeriResult = ApiResponse<typeof api, "chooseDay">;
 type WarningResult = ApiResponse<typeof api, "fortuneWarnings">;
 export type FlyEdge = FlyingResult["flies"][number];
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_COLOR: Record<string, string> = {
   "禄": "#d9b45c", "权": "#6b93d6", "科": "#57b58a", "忌": "#e0685c",
 };
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[#131a2c]", "权": "bg-[#5b7fb8] text-white",
+  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
   "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const GRID_BRANCHES = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
@@ -190,7 +190,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">飞星模拟器</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
           宫干飞化 · 能量流向
         </span>
         <span className="ml-auto flex rounded-full border border-[var(--border)] p-0.5" role="group" aria-label="飞星网络显示方式">
@@ -198,7 +198,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
             <button key={label} type="button" aria-pressed={networkMode === mode}
               onClick={() => setNetworkMode(mode)}
               className={`rounded-full px-3 py-1 text-[12px] font-bold ${networkMode === mode
-                ? "bg-[var(--gold)] text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
               {label}
             </button>
           ))}
@@ -218,7 +218,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
           <button key={name} type="button" aria-pressed={palace === name}
             onClick={() => onPalaceChange(name)}
             className={`rounded-full border px-2.5 py-1 text-[12px] ${palace === name
-              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
               : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
             {name}
           </button>
@@ -275,7 +275,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
                     {p.majorStars.map((s) => s.name).join(" ") || <span className="text-[9px] font-normal text-[var(--dim)]">无主星</span>}
                   </span>
                   {isFocus && (
-                    <span className="absolute bottom-0.5 left-0.5 rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[#131a2c]">
+                    <span className="absolute bottom-0.5 left-0.5 rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--on-accent)]">
                       推演中
                     </span>
                   )}
@@ -386,7 +386,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => onAnnotateFlies(`${result.palace}飞化`, result.flies)}
                   aria-label={`在主命盘上标注${result.palace}飞化箭头`}
-                  className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+                  className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
                   在主盘标注飞化
                 </button>
                 <button type="button" disabled={pending}
@@ -455,7 +455,7 @@ export function DecisionPanel({ birth, pending, onAnnotate, onPushReasoning }: {
         {MATTER_PRESETS.map((p) => (
           <button key={p.matter} type="button"
             onClick={() => { setMatter(p.matter); setOptions(p.options); }}
-            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
             {p.matter}
           </button>
         ))}
@@ -495,7 +495,7 @@ export function DecisionPanel({ birth, pending, onAnnotate, onPushReasoning }: {
               <button key={y} type="button" aria-pressed={windowYears === y}
                 onClick={() => setWindowYears(y)}
                 className={`rounded-full px-3 py-1 text-[12px] font-bold ${windowYears === y
-                  ? "bg-[var(--gold)] text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                  ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
                 未来{y}年
               </button>
             ))}
@@ -527,7 +527,7 @@ export function DecisionPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                       {o.style}
                     </span>
                     {lead && (
-                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                         时间窗内相对更顺
                       </span>
                     )}
@@ -548,7 +548,7 @@ export function DecisionPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   </div>
                   <div className="mt-2.5 space-y-1 text-[13px] leading-5">
                     {o.pros.map((p, i) => (
-                      <p key={i}><span className="font-bold text-[#57b58a]">利</span>　{p}</p>
+                      <p key={i}><span className="font-bold text-[var(--good)]">利</span>　{p}</p>
                     ))}
                     {o.risks.map((r, i) => (
                       <p key={i}><span className="font-bold text-[var(--vermillion)]">险</span>　{r}</p>
@@ -708,7 +708,7 @@ export function ZeriPanel({ birth, pending, onAnnotate, onPushReasoning }: {
           <button key={t} type="button" aria-pressed={eventType === t}
             onClick={() => setEventType(t)}
             className={`rounded-full border px-3.5 py-1.5 text-sm ${eventType === t
-              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
               : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
             {t}
           </button>
@@ -763,7 +763,7 @@ export function ZeriPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   : "border-[var(--border)] bg-[var(--bg)]"}`}>
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-ziwei-serif text-base font-bold">
-                    <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)] align-middle text-[11px] font-bold text-[#131a2c]">
+                    <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)] align-middle text-[11px] font-bold text-[var(--on-accent)]">
                       {d.rank}
                     </span>
                     {d.date} {d.weekday}
@@ -968,7 +968,7 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                         <ul className="mt-1.5 space-y-1">
                           {m.opportunities.map((o, i) => (
                             <li key={i} className="text-[13px] leading-5">
-                              <span className="font-bold text-[#57b58a]">机会</span>　{o}
+                              <span className="font-bold text-[var(--good)]">机会</span>　{o}
                             </li>
                           ))}
                         </ul>
