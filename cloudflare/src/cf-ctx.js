@@ -243,7 +243,7 @@ export function makeCtx(env) {
                 ...(opts.system ? [{ role: "system", content: compressPrompt(opts.system, 2600) }] : []),
                 { role: "user", content: compressPrompt(prompt, att.limit) + att.hint },
               ],
-              max_tokens: 4096, temperature: att.temperature,
+              max_tokens: 4096, temperature: att.temperature, reasoning_effort: "low",
             };
             if (att.jsonMode && jsonSchema)
               body.response_format = { type: "json_schema", json_schema: jsonSchema };
