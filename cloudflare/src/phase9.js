@@ -249,19 +249,27 @@ const CURRICULUM = [
 async function classNotesFor(ctx, labels, limit = 6) {
   if (!labels.length) return [];
   const db = dbOf(ctx);
+  // CF/D1: 三段小查询替代大 JOIN+DISTINCT 排序，避免超 Worker CPU。
   const ph = sql.join(labels.map((l) => sql`${l}`), sql`, `);
-  // CF/D1: 先限量候选再排序，避免全量课堂笔记排序超 Worker CPU
+  const targets = await db.all(sql`
+    SELECT id FROM graph_nodes WHERE label IN (${ph}) AND commercial = 1 LIMIT 20`);
+  if (!targets.length) return [];
+  const tph = sql.join(targets.map((t) => sql`${t.id}`), sql`, `);
+  const edgeRows = await db.all(sql`
+    SELECT source_id AS sid FROM graph_edges WHERE target_id IN (${tph}) LIMIT 400`);
+  const ids = [...new Set(edgeRows.map((r) => r.sid))].slice(0, 90);
+  if (!ids.length) return [];
+  const iph = sql.join(ids.map((id) => sql`${id}`), sql`, `);
   const rows = await db.all(sql`
-    SELECT label, desc, source, license FROM (
-      SELECT DISTINCT d.label AS label, d.desc AS desc, d.source AS source, d.license AS license
-      FROM graph_edges e
-      JOIN graph_nodes d ON d.id = e.source_id
-      JOIN graph_nodes t ON t.id = e.target_id
-      WHERE d.type = 'class_note' AND d.commercial = 1
-        AND t.label IN (${ph}) AND length(d.desc) BETWEEN 24 AND 420
-      LIMIT 300)
-    ORDER BY length(desc) DESC LIMIT ${limit}`);
-  return rows.map((r) => ({ label: r.label, text: r.desc, source: r.source, license: r.license }));
+    SELECT label, desc, source, license FROM graph_nodes
+    WHERE id IN (${iph}) AND type = 'class_note' AND commercial = 1
+      AND length(desc) BETWEEN 24 AND 420`);
+  const seen = new Set();
+  return rows
+    .filter((r) => !seen.has(r.label + r.desc) && seen.add(r.label + r.desc))
+    .sort((a, b) => b.desc.length - a.desc.length)
+    .slice(0, limit)
+    .map((r) => ({ label: r.label, text: r.desc, source: r.source, license: r.license }));
 }
 const distractors = (pool, answer, seed) => {
   const rest = pool.filter((x) => x !== answer);
