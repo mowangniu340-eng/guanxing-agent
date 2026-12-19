@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { api, type ApiResponse } from "./api";
 
-const FIELDS = { yingqiMonthly: { events: { year: { name: "year", min: 1920, max: 2100 }, note: { name: "note", maxLength: 40 } } } };
+const FIELDS = { yingqiMonthly: { events: { year: { name: "year" }, note: { name: "note", maxLength: 60 } } } };
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -1183,8 +1183,37 @@ export function SchoolSwitch({ school, onChange }: {
 interface DecadeLite { palace: string; range: [number, number]; startYear: number; endYear: number; stemBranch: string }
 interface YearLite { year: number; age: number; stemBranch: string }
 
-export function TimeLayerSelector({ decades, years, birthYear, currentYear, sel, result, loading, onSelect, onInterpret }: {
+/** 某农历年某月的实际天数（29/30），Intl 中国历扫描、跳闰月，与服务端定位口径一致 */
+const lunarMonthLenCache = new Map<string, number>();
+function lunarMonthLength(year: number, month: number): number {
+  const key = `${year}-${month}`;
+  const hit = lunarMonthLenCache.get(key);
+  if (hit) return hit;
+  let len = 30;
+  try {
+    // relatedYear 为农历年，限定目标农历年内，避免正月/腊月混入相邻年同名月
+    const fmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese",
+      { year: "numeric", month: "numeric", day: "numeric" });
+    const monthNames = ["正月", "二月", "三月", "四月", "五月", "六月",
+      "七月", "八月", "九月", "十月", "冬月", "腊月"];
+    const start = new Date(year, 0, 1).getTime();
+    let max = 0;
+    for (let i = 0; i < 430; i++) {
+      const parts = fmt.formatToParts(new Date(start + i * 86400000));
+      const ry = Number(parts.find((x) => (x.type as string) === "relatedYear")?.value);
+      const m = monthNames.indexOf(parts.find((x) => x.type === "month")?.value ?? "") + 1;
+      const d = Number(parts.find((x) => x.type === "day")?.value);
+      if (ry === year && m === month && d > max) max = d;
+    }
+    if (max >= 29) len = max;
+  } catch { /* 兜底 30 天 */ }
+  lunarMonthLenCache.set(key, len);
+  return len;
+}
+
+export function TimeLayerSelector({ decades, years, birthYear, currentYear, school, sel, result, loading, onSelect, onInterpret }: {
   decades: DecadeLite[]; years: YearLite[]; birthYear: number; currentYear: number;
+  school: SchoolLens;
   sel: LayerSelection; result: TimeLayersResult | null; loading: boolean;
   onSelect: (sel: LayerSelection) => void; onInterpret: () => void;
 }) {
@@ -1193,137 +1222,147 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, sel,
   const ageInYear = sel.year - birthYear + 1;
   const inChild = firstDecade ? ageInYear < firstDecade.range[0] : false;
   const curDecade = decades.find((d) => sel.year >= d.startYear && sel.year <= d.endYear);
-  const yearWindow = years.filter((y) =>
-    (y.year >= currentYear - 2 && y.year <= currentYear + 8) || y.year === sel.year);
-  const chip = (on: boolean) =>
+  /* 逐层限定：流年只列所选大限内的每一年（童限列起限前逐年），
+     流月为所选年内十二月，流日为所选月实际天数，流时为所选日内十二时辰 */
+  const yearWindow = curDecade
+    ? years.filter((y) => y.year >= curDecade.startYear && y.year <= curDecade.endYear)
+    : years.filter((y) => y.age >= 1 && y.age <= Math.max(childEnd, 1));
+  const monthLen = lunarMonthLength(sel.year, sel.lunarMonth);
+  const clampDay = (year: number, month: number, day: number) =>
+    Math.min(day, lunarMonthLength(year, month));
+  const chip = (on: boolean, ctx = false) =>
     `shrink-0 rounded-lg border px-2 py-1.5 text-center transition-colors ${
       on ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+        : ctx ? "border-[var(--gold)]/70 bg-[var(--surface-2)] font-bold text-[var(--gold)]"
         : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--gold)]"}`;
-  const rowHead = (key: TimeLayerKey) => {
-    const meta = LAYER_META.find((m) => m.key === key)!;
-    const l = result?.layers[key];
-    return (
-      <p className="mb-1.5 flex flex-wrap items-baseline gap-x-2">
-        <span className="font-ziwei-serif text-[13px] font-black" style={{ color: meta.color }}>
-          {meta.label}
-        </span>
-        <span className="text-[11px] text-[var(--dim)]">{meta.hint}</span>
-        {l && (
-          <span className={`text-[11px] ${sel.layer === key ? "font-bold text-[var(--gold)]" : "text-[var(--dim)]"}`}>
-            {l.stemBranch} · {meta.label}命落{l.palace}
-          </span>
-        )}
-        {sel.layer === key && (
-          <span className="rounded-full bg-[var(--gold)] px-1.5 text-[10px] font-bold text-[#131a2c]">盘面叠加中</span>
-        )}
-      </p>
-    );
+  const rowContext: Record<TimeLayerKey, string> = {
+    decadal: "先选一段十年运",
+    yearly: curDecade
+      ? `只列${curDecade.range[0]}–${curDecade.range[1]}岁大限内逐年`
+      : `只列童限（1–${childEnd}岁）内逐年`,
+    monthly: `${sel.year}年内逐月`,
+    daily: `${sel.year}年${LUNAR_MONTHS[sel.lunarMonth - 1] ?? ""}内逐日，本月${monthLen}天`,
+    hourly: `${LUNAR_MONTHS[sel.lunarMonth - 1] ?? ""}${LUNAR_DAYS[sel.lunarDay - 1] ?? ""}内逐时辰`,
   };
+  const selMeta = LAYER_META.find((m) => m.key === sel.layer)!;
+  const selData = result?.layers[sel.layer];
+  const selDetail = sel.layer === "yearly" || sel.layer === "decadal"
+    ? `${sel.year}年`
+    : sel.layer === "monthly" ? `${sel.year}年${LUNAR_MONTHS[sel.lunarMonth - 1] ?? ""}`
+    : sel.layer === "daily" ? `${LUNAR_MONTHS[sel.lunarMonth - 1] ?? ""}${LUNAR_DAYS[sel.lunarDay - 1] ?? ""}`
+    : HOUR_LABELS[sel.hourIndex] ?? "";
+  const schoolLabel = SCHOOLS.find((x) => x.key === school)?.label ?? "";
+  const scrollRow = "flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
   return (
-    <section aria-label="时间层选择器，大限流年流月流日流时逐层点选"
-      className="mt-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-bold text-[var(--gold)]">时间层 · 点选叠加盘面</p>
-        <button type="button" onClick={onInterpret} disabled={loading}
-          aria-label="按当前流派视角与选中时间层解读，在对话里生成分析"
-          className="shrink-0 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[#131a2c] disabled:opacity-60">
-          {loading ? "推演中…" : "解读此层"}
-        </button>
+    <section aria-label="时间层横条，大限流年流月流日流时点选叠加盘面"
+      className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+      {/* 紧凑横条：层级页签一行，点选即叠加盘面 */}
+      <div className="flex items-center gap-1" role="group" aria-label="选择时间层">
+        <span className="shrink-0 text-[11px] font-bold text-[var(--gold)]">时间层</span>
+        {LAYER_META.map((m) => (
+          <button key={m.key} type="button" aria-pressed={sel.layer === m.key}
+            aria-label={`${m.label}层，${m.hint}，点选叠加盘面`}
+            onClick={() => onSelect({ ...sel, layer: m.key })}
+            className={`min-w-0 flex-1 rounded-full px-1 py-1 font-ziwei-serif text-[13px] font-bold ${
+              sel.layer === m.key
+                ? "bg-[var(--gold)] text-[#131a2c]"
+                : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
+            {m.label}
+          </button>
+        ))}
       </div>
-      {result && (
-        <p className="mt-1 text-[11px] leading-4 text-[var(--dim)]">
-          当前：{SCHOOLS.find((s) => s.key === result.school)?.label}视角 · {result.label}层 · {result.dateLabel}
-          {result.layers[result.layer]
-            ? `，${result.label}命落本命${result.layers[result.layer]!.palace}，四化${result.layers[result.layer]!.mutagen.map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、")}`
-            : "，该层无数据（童限未起大限）"}
-        </p>
-      )}
+      <p className="mt-1 truncate text-[11px] text-[var(--dim)]"
+        title={result && selData
+          ? `${rowContext[sel.layer]} · ${selMeta.label}命落本命${selData.palace}，四化${selData.mutagen.map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、")}`
+          : rowContext[sel.layer]}>
+        {rowContext[sel.layer]}
+        {selData && <> · <span className="font-bold text-[var(--gold)]">{selMeta.label}命落{selData.palace}</span>
+          {" · "}{selData.mutagen.map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、")}</>}
+        {result && !selData && " · 该层无数据（童限未起大限）"}
+      </p>
 
-      <div className="mt-2.5">{rowHead("decadal")}
-        <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="选择大限">
+      {/* 只展开当前层一行选项，横滑点选 */}
+      {sel.layer === "decadal" && (
+        <div className={`mt-1.5 ${scrollRow}`} role="group" aria-label="选择大限">
           {childEnd >= 1 && (
-            <button type="button" aria-pressed={sel.layer === "decadal" && inChild}
+            <button type="button" aria-pressed={inChild}
               aria-label={`童限，1到${childEnd}岁，起限前`}
-              onClick={() => onSelect({ ...sel, layer: "decadal", year: birthYear + 1 })}
-              className={chip(sel.layer === "decadal" && inChild)}>
+              onClick={() => onSelect({ ...sel, layer: "decadal", year: birthYear,
+                lunarDay: clampDay(birthYear, sel.lunarMonth, sel.lunarDay) })}
+              className={chip(inChild)}>
+              <span className="block font-ziwei-serif text-[12px] font-bold">童限</span>
               <span className="block text-[10px] opacity-75">1~{childEnd}岁</span>
-              <span className="block font-ziwei-serif text-[13px] font-bold">童限</span>
-              <span className="block text-[10px] opacity-75">起限前</span>
             </button>
           )}
           {decades.map((d) => {
-            const on = sel.layer === "decadal" && curDecade?.startYear === d.startYear;
+            const inDecade = curDecade?.startYear === d.startYear;
             const isCur = currentYear >= d.startYear && currentYear <= d.endYear;
+            const pickYear = isCur ? currentYear : d.startYear;
             return (
-              <button key={d.startYear} type="button" aria-pressed={on}
-                aria-label={`大限${d.range[0]}到${d.range[1]}岁，${d.stemBranch}，${d.palace}${isCur ? "，当前大限" : ""}`}
-                onClick={() => onSelect({ ...sel, layer: "decadal", year: Math.min(Math.max(currentYear, d.startYear), d.endYear) })}
-                className={`${chip(on)} ${isCur && !on ? "border-[#7fb069]" : ""}`}>
-                <span className="block text-[10px] opacity-75">{d.range[0]}~{d.range[1]}岁</span>
-                <span className="block font-ziwei-serif text-[13px] font-bold">{d.stemBranch}</span>
-                <span className="block text-[10px] opacity-75">{d.palace.replace("宫", "")}{isCur ? " · 当前" : ""}</span>
+              <button key={d.startYear} type="button" aria-pressed={inDecade}
+                aria-label={`大限${d.range[0]}到${d.range[1]}岁，${d.stemBranch}，${d.palace}${isCur ? "，当前大限" : ""}，流年只列此大限内逐年`}
+                onClick={() => onSelect({ ...sel, layer: "decadal", year: pickYear,
+                  lunarDay: clampDay(pickYear, sel.lunarMonth, sel.lunarDay) })}
+                className={`${chip(inDecade)} ${isCur && !inDecade ? "border-[#7fb069]" : ""}`}>
+                <span className="block font-ziwei-serif text-[12px] font-bold">{d.stemBranch}·{d.palace.replace("宫", "")}</span>
+                <span className="block text-[10px] opacity-75">{d.range[0]}~{d.range[1]}岁{isCur ? " · 当前" : ""}</span>
               </button>
             );
           })}
         </div>
-      </div>
-
-      <div className="mt-2">{rowHead("yearly")}
-        <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="选择流年">
-          {yearWindow.map((y) => {
-            const on = sel.layer === "yearly" && sel.year === y.year;
-            return (
-              <button key={y.year} type="button" aria-pressed={on}
-                aria-label={`流年${y.year}年，${y.age}岁，${y.stemBranch}${y.year === currentYear ? "，今年" : ""}`}
-                onClick={() => onSelect({ ...sel, layer: "yearly", year: y.year })}
-                className={`${chip(on)} ${y.year === currentYear && !on ? "border-[#6ea8d8]" : ""}`}>
-                <span className="block text-[13px] font-bold">{y.year}</span>
-                <span className="block text-[10px] opacity-75">{y.age}岁</span>
-                <span className="block font-ziwei-serif text-[12px]">{y.stemBranch}</span>
-              </button>
-            );
-          })}
+      )}
+      {sel.layer === "yearly" && (
+        <div className={`mt-1.5 ${scrollRow}`} role="group" aria-label="选择流年">
+          {yearWindow.map((y) => (
+            <button key={y.year} type="button" aria-pressed={sel.year === y.year}
+              aria-label={`流年${y.year}年，${y.age}岁，${y.stemBranch}${y.year === currentYear ? "，今年" : ""}`}
+              onClick={() => onSelect({ ...sel, layer: "yearly", year: y.year,
+                lunarDay: clampDay(y.year, sel.lunarMonth, sel.lunarDay) })}
+              className={`${chip(sel.year === y.year)} ${y.year === currentYear && sel.year !== y.year ? "border-[#6ea8d8]" : ""}`}>
+              <span className="block text-[12px] font-bold">{y.year}{y.year === currentYear ? "·今年" : ""}</span>
+              <span className="block text-[10px] opacity-75">{y.age}岁 · {y.stemBranch}</span>
+            </button>
+          ))}
         </div>
-      </div>
-
-      <div className="mt-2">{rowHead("monthly")}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="选择流月">
-          {LUNAR_MONTHS.map((m, i) => {
-            const on = sel.layer === "monthly" && sel.lunarMonth === i + 1;
-            return (
-              <button key={m} type="button" aria-pressed={on} aria-label={`流月${m}`}
-                onClick={() => onSelect({ ...sel, layer: "monthly", lunarMonth: i + 1 })}
-                className={`${chip(on)} px-2.5 font-ziwei-serif text-[13px] font-bold`}>{m}</button>
-            );
-          })}
+      )}
+      {sel.layer === "monthly" && (
+        <div className={`mt-1.5 ${scrollRow}`} role="group" aria-label="选择流月">
+          {LUNAR_MONTHS.map((m, i) => (
+            <button key={m} type="button" aria-pressed={sel.lunarMonth === i + 1}
+              aria-label={`流月${sel.year}年${m}，本月${lunarMonthLength(sel.year, i + 1)}天`}
+              onClick={() => onSelect({ ...sel, layer: "monthly", lunarMonth: i + 1,
+                lunarDay: clampDay(sel.year, i + 1, sel.lunarDay) })}
+              className={`${chip(sel.lunarMonth === i + 1)} px-2.5 font-ziwei-serif text-[13px] font-bold`}>{m}</button>
+          ))}
         </div>
-      </div>
-
-      <div className="mt-2">{rowHead("daily")}
-        <div className="flex flex-wrap gap-1" role="group" aria-label="选择流日">
-          {LUNAR_DAYS.map((d, i) => {
-            const on = sel.layer === "daily" && sel.lunarDay === i + 1;
-            return (
-              <button key={d} type="button" aria-pressed={on} aria-label={`流日${d}`}
-                onClick={() => onSelect({ ...sel, layer: "daily", lunarDay: i + 1 })}
-                className={`${chip(on)} px-1.5 py-1 text-[12px]`}>{d}</button>
-            );
-          })}
+      )}
+      {sel.layer === "daily" && (
+        <div className={`mt-1.5 ${scrollRow}`} role="group" aria-label="选择流日">
+          {LUNAR_DAYS.slice(0, monthLen).map((d, i) => (
+            <button key={d} type="button" aria-pressed={sel.lunarDay === i + 1}
+              aria-label={`流日${LUNAR_MONTHS[sel.lunarMonth - 1] ?? ""}${d}`}
+              onClick={() => onSelect({ ...sel, layer: "daily", lunarDay: i + 1 })}
+              className={`${chip(sel.lunarDay === i + 1)} px-2 py-1 text-[12px]`}>{d}</button>
+          ))}
         </div>
-      </div>
-
-      <div className="mt-2">{rowHead("hourly")}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="选择流时">
-          {HOUR_LABELS.map((h, i) => {
-            const on = sel.layer === "hourly" && sel.hourIndex === i;
-            return (
-              <button key={h} type="button" aria-pressed={on} aria-label={`流时${h}`}
-                onClick={() => onSelect({ ...sel, layer: "hourly", hourIndex: i })}
-                className={`${chip(on)} px-2.5 font-ziwei-serif text-[13px] font-bold`}>{h}</button>
-            );
-          })}
+      )}
+      {sel.layer === "hourly" && (
+        <div className={`mt-1.5 ${scrollRow}`} role="group" aria-label="选择流时">
+          {HOUR_LABELS.map((h, i) => (
+            <button key={h} type="button" aria-pressed={sel.hourIndex === i} aria-label={`流时${h}`}
+              onClick={() => onSelect({ ...sel, layer: "hourly", hourIndex: i })}
+              className={`${chip(sel.hourIndex === i)} px-2.5 font-ziwei-serif text-[13px] font-bold`}>{h}</button>
+          ))}
         </div>
-      </div>
+      )}
+
+      <button type="button" onClick={onInterpret} disabled={loading}
+        aria-label={`解读此层，按${schoolLabel}派视角解读选中的${selMeta.label}${selDetail}，在对话里生成分析`}
+        className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--gold)] px-3 py-2 font-ziwei-serif text-[14px] font-black tracking-wide text-[#131a2c] transition-transform active:scale-[0.99] disabled:opacity-60">
+        <span aria-hidden="true">✦</span>
+        {loading ? "正在解读这一层…"
+          : `解读此层 · ${schoolLabel}视角 · ${selMeta.label}${selDetail ? ` ${selDetail}` : ""}${selData ? `（${selData.stemBranch}）` : ""}`}
+      </button>
     </section>
   );
 }
