@@ -15,7 +15,7 @@ export type SchoolsResult = ApiResponse<typeof api, "compareSchools">;
 const SHICHEN_NAMES = ["子时", "丑时", "寅时", "卯时", "辰时", "巳时", "午时", "未时", "申时", "酉时", "戌时", "亥时"];
 const SHICHEN_RANGES = ["23–1点", "1–3点", "3–5点", "5–7点", "7–9点", "9–11点", "11–13点", "13–15点", "15–17点", "17–19点", "19–21点", "21–23点"];
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 
@@ -132,7 +132,7 @@ export function CalibrateFlow({ date, gender, city, startHourIndex, endHourIndex
               <span className="font-bold">
                 {c.hourName}<span className="ml-1 font-normal text-[var(--dim)]">{c.rangeLabel}</span>
                 {i === 0 && result.answeredCount > 0 && (
-                  <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">目前最像</span>
+                  <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">目前最像</span>
                 )}
               </span>
               <span className="text-xs text-[var(--dim)]">
@@ -185,7 +185,7 @@ export function CalibrateFlow({ date, gender, city, startHourIndex, endHourIndex
             </p>
             <p className="mt-1.5 font-ziwei-serif text-base font-bold leading-6">{result.conclusion.summary}</p>
             <p className="mt-1.5 text-sm leading-6 text-[var(--dim)]">
-              <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[#131a2c]">说人话</span>
+              <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">说人话</span>
               {result.conclusion.summaryPlain}
             </p>
           </div>
@@ -306,7 +306,7 @@ export function YingqiPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                 <p className="mt-1.5 font-ziwei-serif text-base font-bold leading-6">{result.reasoning.summary}</p>
                 {result.reasoning.summaryPlain && (
                   <p className="mt-1.5 text-sm leading-6 text-[var(--dim)]">
-                    <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[#131a2c]">说人话</span>
+                    <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">说人话</span>
                     {result.reasoning.summaryPlain}
                   </p>
                 )}
@@ -329,7 +329,7 @@ export function YingqiPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-bold">{v.year} 年 · {v.type}{v.note ? `（${v.note}）` : ""}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${v.score >= 35
-                    ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                    ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
                     {v.verdict} {v.score} 分
                   </span>
                 </span>
@@ -359,7 +359,7 @@ export function YingqiPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   <span className="text-xs text-[var(--dim)]">流年{f.stemBranch} · 命宫落{f.yearlyMing}</span>
                 </span>
                 {f.isKeyWindow && (
-                  <span className="mt-1 inline-block rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+                  <span className="mt-1 inline-block rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                     关键窗口
                   </span>
                 )}
@@ -457,7 +457,7 @@ function SchoolSummaryBlock({ school }: { school: School }) {
     <>
       <p className="font-ziwei-serif text-[15px] font-bold leading-6">{school.summary}</p>
       <p className="mt-1.5 text-sm leading-6 text-[var(--dim)]">
-        <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[#131a2c]">说人话</span>
+        <span className="mr-1.5 rounded bg-[var(--gold)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">说人话</span>
         {school.summaryPlain}
       </p>
     </>
@@ -485,14 +485,14 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
 
   const capsuleCls = (active: boolean) =>
     `shrink-0 rounded-full border px-3.5 py-1.5 text-sm transition-colors ${active
-      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
       : "border-[var(--border)] bg-[var(--bg)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`;
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">多流派对照 · 同题竞答</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
           天纪 · 飞星 · 三合
         </span>
         {result.reasoning.mode !== "ai" && (
@@ -533,7 +533,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
                   className="block w-full text-left">
                   <span className="flex items-center gap-2">
                     <span aria-hidden="true"
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[#131a2c]">
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[var(--on-accent)]">
                       {i + 1}
                     </span>
                     <span className="font-ziwei-serif text-lg font-bold leading-6 text-[var(--gold)]">{school.name}</span>
@@ -556,7 +556,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
           <p className="text-[11px] text-[var(--dim)] lg:hidden">← 横滑看三派，点任意一张卡展开该派 →</p>
 
           {/* 一致结论：金色高亮 */}
-          <div className="mt-3 rounded-xl border border-[var(--gold)] bg-[rgba(201,168,106,0.12)] px-3.5 py-3">
+          <div className="mt-3 rounded-xl border border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_12%,transparent)] px-3.5 py-3">
             <h4 className="flex items-center gap-1.5 text-sm font-bold text-[var(--gold)]">
               <span aria-hidden="true">✦</span>一致结论 · 三派都这么看
             </h4>
@@ -615,7 +615,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => { onSelectSchool?.(view as number); onShowChart?.(); }}
               aria-label={`在盘面看${activeSchool.name}标注视角`}
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
               在盘面看{activeSchool.name.replace("体系", "")}视角
             </button>
             <button type="button" onClick={() => onAnnotate(`${activeSchool.name}视角`, activeSchool.palaces)}
@@ -660,7 +660,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="多流派对照换个问题">
             {SCHOOL_PRESETS.filter((p) => p !== result.question).map((p) => (
               <button key={p} type="button" disabled={pending} onClick={() => onPreset(p)}
-                className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+                className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
                 {p}
               </button>
             ))}

@@ -2,8 +2,10 @@ import {
 useEffect, useLayoutEffect, useRef, useState,
 type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
 } from "react";
+function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
 import { ConclusionCard } from "./conclusion-card";
+import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 import {
 DualChartCard, HeatLegend, KLineCard, TimelineCard,
 heatChip, heatTint, locateMutagen, scorePalaces,
@@ -51,7 +53,6 @@ TOUR_STEPS, TourOverlay, TourWaitingChip,
 guestTourDone, guestTourDoneInSession, markGuestTourDone,
 } from "./onboarding";
 
-function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -121,7 +122,7 @@ const HEMING_TOPICS: { focus: HemingFocus; label: string; ask: string }[] = [
 ];
 const GRID_BRANCHES = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
 const MUTAGEN_STYLE: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[#131a2c]", "权": "bg-[#5b7fb8] text-white",
+  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
   "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const TYPE_LABELS: Record<string, string> = {
@@ -416,11 +417,14 @@ function AnimToggle({ animOn, onChange }: { animOn: boolean; onChange: (v: boole
   );
 }
 
-/** 深空星点缓慢漂移；命宫主星对应一颗金色亮星呼吸闪烁。
+/** 背景星辰缓慢漂移，形态随主题变：墨蓝金星 / 朱砂红点 /
+    青冥银星+右上弯月 / 暖米花瓣飘落。命宫主星对应一颗亮星呼吸闪烁。
     Canvas 实现，移动端减少星数，页面隐藏时暂停，动画关闭时只画静态一帧。 */
 function Starfield({ animOn, soulStar }: { animOn: boolean; soulStar?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [theme] = useTheme();
   useEffect(() => {
+    const pal = themeDef(theme).canvas;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -451,29 +455,70 @@ function Starfield({ animOn, soulStar }: { animOn: boolean; soulStar?: string })
     };
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h);
+      /* 青冥右上弯月：主界面也悬一轮月，与登录页银河呼应 */
+      if (theme === "qingming") {
+        const moonX = w * 0.90, moonY = h * 0.11, R = 17;
+        const hg = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, R * 3.6);
+        hg.addColorStop(0, "rgba(220,238,240,0.20)");
+        hg.addColorStop(1, "rgba(220,238,240,0)");
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(moonX, moonY, R * 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(238,247,242,0.92)";
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, R, -Math.PI * 0.31, Math.PI * 0.31, true);
+        ctx.bezierCurveTo(moonX - R * 0.55, moonY + R * 0.55,
+          moonX - R * 0.55, moonY - R * 0.55,
+          moonX + R * 0.56, moonY - R * 0.83);
+        ctx.closePath(); ctx.fill();
+      }
       for (const s of stars) {
         if (animOn) {
-          s.x = (s.x + s.vx + w) % w;
-          s.y = (s.y + s.vy + h) % h;
+          if (theme === "rice") {
+            /* 花瓣：缓缓飘落 + 左右摇曳 */
+            s.y += 0.22 + s.r * 0.16;
+            s.x += Math.sin(t / 1400 + s.ph) * 0.35;
+            if (s.y > h + 8) { s.y = -8; s.x = (s.x + w * 0.37) % w; }
+            if (s.x > w + 8) s.x = -8; if (s.x < -8) s.x = w + 8;
+          } else {
+            s.x = (s.x + s.vx + w) % w;
+            s.y = (s.y + s.vy + h) % h;
+          }
         }
-        const a = 0.25 + 0.45 * Math.abs(Math.sin(t / 1600 * s.tw + s.ph));
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(220,228,255,${animOn ? a : 0.4})`;
-        ctx.fill();
+        const a = 0.35 + 0.52 * Math.abs(Math.sin(t / 1600 * s.tw + s.ph));
+        const alpha = (animOn ? a : 0.52) * pal.alpha;
+        if (theme === "rice") {
+          /* 瓣形：旋转的椭圆花瓣，柔粉/杏色交替 */
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.ph + (animOn ? t / 2600 : 0));
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s.r * 2.6, s.r * 1.5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = s.ph > Math.PI
+            ? `rgba(226,150,140,${alpha * 0.85})`
+            : `rgba(238,178,150,${alpha * 0.85})`;
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, theme === "cinnabar" ? s.r * 1.25 : s.r, 0, Math.PI * 2);
+          ctx.fillStyle = theme === "cinnabar"
+            ? `rgba(${s.ph > Math.PI ? "217,105,78" : pal.neutral},${alpha})`
+            : `rgba(${pal.neutral},${alpha})`;
+          ctx.fill();
+        }
       }
       // 命宫主星亮星：金色呼吸 + 十字光芒（排盘前不显示，尚无命盘）
       if (!soulStar) return;
       const sx = soulPos.x * w, sy = soulPos.y * h;
       const pulse = animOn ? 0.65 + 0.35 * Math.sin(t / 900) : 0.85;
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, 26 * pulse);
-      grad.addColorStop(0, `rgba(217,180,92,${0.5 * pulse})`);
-      grad.addColorStop(1, "rgba(217,180,92,0)");
+      grad.addColorStop(0, `rgba(${pal.accent},${0.64 * pulse * pal.alpha})`);
+      grad.addColorStop(1, `rgba(${pal.accent},0)`);
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(sx, sy, 26 * pulse, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
-      ctx.fillStyle = "#f3d98b"; ctx.fill();
-      ctx.strokeStyle = `rgba(243,217,139,${0.55 * pulse})`;
+      ctx.fillStyle = pal.bright; ctx.fill();
+      ctx.strokeStyle = `rgba(${pal.accent},${0.70 * pulse * pal.alpha})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(sx - 11 * pulse, sy); ctx.lineTo(sx + 11 * pulse, sy);
@@ -489,9 +534,9 @@ function Starfield({ animOn, soulStar }: { animOn: boolean; soulStar?: string })
     const onResize = () => { resize(); if (!animOn) draw(0); };
     window.addEventListener("resize", onResize);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", onResize); };
-  }, [animOn, soulStar]);
+  }, [animOn, soulStar, theme]);
   return <canvas ref={canvasRef} aria-hidden="true"
-    className="pointer-events-none fixed inset-0 z-0 h-full w-full opacity-70" />;
+    className="pointer-events-none fixed inset-0 z-0 h-full w-full opacity-80" />;
 }
 
 /** hover 关键点卡时，从卡片到对应宫位画一条流动飞线（仅桌面双栏时）。 */
@@ -521,8 +566,8 @@ function LinkOverlay({ link }: { link: { cardKey: string; palace: string } | nul
   if (!path) return null;
   return (
     <svg aria-hidden="true" className="pointer-events-none fixed inset-0 z-40 h-full w-full">
-      <path d={path} fill="none" stroke="#c9a86a" strokeWidth="1.6" opacity="0.35" />
-      <path d={path} fill="none" stroke="#e8c87a" strokeWidth="2"
+      <path d={path} fill="none" stroke="var(--gold)" strokeWidth="1.6" opacity="0.35" />
+      <path d={path} fill="none" stroke="var(--gold-bright)" strokeWidth="2"
         strokeDasharray="3 9" strokeLinecap="round" className="fly-line" />
       <circle r="3.5" fill="#f3d98b">
         <animateMotion dur="1.1s" repeatCount="indefinite" path={path} />
@@ -1492,7 +1537,7 @@ export function App() {
         <div className="grid items-start gap-3">
           <p className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--dim)]">
             拖时间轴或点 K 线，流年四化、流年命宫金框、大限徽章直接标在左栏主命盘上
-            <span className="rounded-full bg-[var(--gold)] px-2.5 py-0.5 font-bold text-[#131a2c]" aria-live="polite">
+            <span className="rounded-full bg-[var(--gold)] px-2.5 py-0.5 font-bold text-[var(--on-accent)]" aria-live="polite">
               {selectedYear} 年{yearEntry ? ` · 流年${yearEntry.stemBranch}` : ""}
               {selectedDecade ? ` · ${selectedDecade.palace}大限` : ""}
             </span>
@@ -1597,7 +1642,7 @@ export function App() {
       <Starfield animOn={animOn} soulStar={mingStar ?? chart.soulStar} />
       <LinkOverlay link={animOn ? hoverLink : null} />
       <main className="relative z-10 mx-auto flex h-dvh w-full max-w-6xl flex-col px-3 pb-3 lg:px-5">
-        <header className="flex shrink-0 items-center justify-between gap-3 pt-3">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3">
           <p className="min-w-0 truncate text-sm text-[var(--dim)]">
             {partner ? (
               <>
@@ -1620,9 +1665,10 @@ export function App() {
               </>
             )}
           </p>
-          <span className="flex shrink-0 items-center gap-2">
+          <span className="flex flex-wrap items-center justify-end gap-2">
+            <ThemeSwitcher compact align="left" />
             {partner && (
-              <span className="hidden rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[#131a2c] sm:inline">
+              <span className="hidden rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)] sm:inline">
                 双人合盘中
               </span>
             )}
@@ -1638,12 +1684,12 @@ export function App() {
             <button type="button" onClick={enterMentor}
               aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度"
               title="师承模式 · 独立教学空间"
-              className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+              className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
               师承
             </button>
             {guest && trialUsed ? (
               <button type="button" onClick={exitGuestToLogin}
-                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
                 登录 / 注册
               </button>
             ) : (
@@ -1665,7 +1711,7 @@ export function App() {
               className="flex w-full items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm lg:hidden">
               <span className="font-ziwei-serif font-bold">
                 {partner ? `双人命盘 · ${sideLabel}盘` : "十二宫命盘"}{activeSection !== null && annotations.length > 0 && (
-                  <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+                  <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                     已标注第 {activeSection} 点
                   </span>
                 )}
@@ -1687,7 +1733,7 @@ export function App() {
                       <button key={side} type="button" aria-pressed={hemingSide === side}
                         onClick={() => { setHemingSide(side); setFlippedPalace(null); }}
                         className={`rounded-full px-3 py-1 text-[12px] font-bold ${hemingSide === side
-                          ? "bg-[var(--gold)] text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                          ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
                         {side === "a" ? "甲方盘" : "乙方盘"}
                       </button>
                     ))}
@@ -1699,7 +1745,7 @@ export function App() {
                   className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--dim)]">
                   <span aria-hidden="true"
                     className={`relative inline-block h-5 w-9 rounded-full transition-colors ${heatOn ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
-                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${heatOn ? "left-[18px] bg-[#131a2c]" : "left-0.5 bg-[var(--dim)]"}`} />
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${heatOn ? "left-[18px] bg-[var(--on-accent)]" : "left-0.5 bg-[var(--dim)]"}`} />
                   </span>
                   吉凶热力
                 </button>
@@ -1743,7 +1789,7 @@ export function App() {
                   </span>
                   <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
                     aria-label={partner ? `结合双盘解读${sideLabel}${flipped.name}` : `解读${flipped.name}`}
-                    className="shrink-0 whitespace-nowrap rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                    className="shrink-0 whitespace-nowrap rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--on-accent)] disabled:opacity-50">
                     {partner ? "结合双盘解读此宫" : "解读此宫"}
                   </button>
                   {!partner && (
@@ -1818,9 +1864,9 @@ export function App() {
                         aria-label={`格局徽章${p.name}，点击在盘面逐项点亮成立条件`}
                         onClick={() => setActivePattern(on ? null : p.name)}
                         className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-bold ${on
-                          ? "badge-active border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                          ? "badge-active border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                           : "border-[var(--gold)]/60 bg-[var(--surface)] text-[var(--gold)] hover:border-[var(--gold)]"}`}>
-                        <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${on ? "bg-[#131a2c] text-[var(--gold)]" : "bg-[var(--gold)] text-[#131a2c]"}`}>✦</span>
+                        <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${on ? "bg-[var(--on-accent)] text-[var(--gold)]" : "bg-[var(--gold)] text-[var(--on-accent)]"}`}>✦</span>
                         {p.name}格
                       </button>
                     );
@@ -1840,7 +1886,7 @@ export function App() {
                       {patternConditions.map((c, i) => (
                         <span key={`${c.label}-${i}`}
                           className={`rounded-full px-2 py-0.5 text-[11px] transition-colors ${i < patternStep
-                            ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                            ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                             : "border border-[var(--border)] text-[var(--dim)]"}`}>
                           {i + 1}. {c.label}
                         </span>
@@ -1937,7 +1983,7 @@ export function App() {
                   return (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
                       <p className="text-[12px] leading-5">
-                        <span className="mr-1.5 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--gold)] align-middle text-[10px] font-bold text-[#131a2c]">
+                        <span className="mr-1.5 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--gold)] align-middle text-[10px] font-bold text-[var(--on-accent)]">
                           {ann.section}
                         </span>
                         <span className="font-bold">{ann.heading}</span>
@@ -2024,14 +2070,14 @@ export function App() {
               {guest && trialUsed && (
                 <div role="status"
                   className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-[var(--gold)]/10 px-3 py-2.5 transition-shadow ${guideFlash
-                    ? "border-[var(--gold)] shadow-[0_0_0_3px_rgba(201,168,106,0.45)]"
+                    ? "border-[var(--gold)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold)_45%,transparent)]"
                     : "border-[var(--gold)]/60"}`}>
                   <p className="min-w-0 flex-1 text-sm leading-6">
                     <b className="font-ziwei-serif text-[var(--gold)]">游客的一次完整解读已完成。</b>
                     注册或登录后可继续追问、保存命盘档案、预测账本与日记，数据保存在自己的账号下。
                   </p>
                   <button type="button" onClick={exitGuestToLogin}
-                    className="shrink-0 rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[#131a2c]">
+                    className="shrink-0 rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
                     注册 / 登录继续使用
                   </button>
                 </div>
@@ -2048,7 +2094,7 @@ export function App() {
                   className="flex shrink-0 items-center gap-1.5 disabled:opacity-50">
                   <span aria-hidden="true"
                     className={`relative inline-block h-5 w-9 rounded-full transition-colors ${brainOn ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
-                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${brainOn ? "left-[18px] bg-[#131a2c]" : "left-0.5 bg-[var(--dim)]"}`} />
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${brainOn ? "left-[18px] bg-[var(--on-accent)]" : "left-0.5 bg-[var(--dim)]"}`} />
                   </span>
                   <span className={`text-[13px] font-bold ${brainOn ? "text-[var(--gold)]" : ""}`}>大脑模式</span>
                 </button>
@@ -2057,7 +2103,7 @@ export function App() {
                 </span>
                 <button type="button" disabled={!!pending} onClick={compareBrain}
                   aria-label="一键双版对比：同一问题生成原模式与大脑模式两版并排，判断哪版更好"
-                  className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+                  className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
                   双版对比
                 </button>
               </div>
@@ -2185,7 +2231,7 @@ export function App() {
                   aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、实战、留存、研习分组工具"}
                   onClick={() => setPlusOpen((v) => !v)}
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xl font-bold leading-none ${plusOpen
-                    ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                    ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                     : "border-[var(--gold)]/70 bg-[var(--bg)] text-[var(--gold)]"}`}>
                   {plusOpen ? "×" : "+"}
                 </button>
@@ -2360,13 +2406,13 @@ function BirthDatePicker({ onChange }: { onChange: (date: string, issue: string)
   const stepTab = (s: typeof step, label: string) => (
     <button key={s} type="button" aria-pressed={step === s} onClick={() => setStep(s)}
       className={`flex-1 rounded-lg px-2 py-2 text-sm ${step === s
-        ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
+        ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
       {label}
     </button>
   );
   const gridBtn = (selected: boolean) =>
     `h-11 rounded-lg text-base tabular-nums ${selected
-      ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+      ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
       : "bg-[var(--bg)] hover:border hover:border-[var(--gold)]"}`;
 
   return (
@@ -2425,7 +2471,7 @@ function BirthDatePicker({ onChange }: { onChange: (date: string, issue: string)
                   <button key={dec} type="button" aria-pressed={activeDecade === dec}
                     onClick={() => { setActiveDecade(dec); scrollYearsTo(dec); }}
                     className={`rounded-full px-2.5 py-1 text-xs ${activeDecade === dec
-                      ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+                      ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                       : "border border-[var(--border)] text-[var(--dim)]"}`}>
                     {dec}年代
                   </button>
@@ -2551,7 +2597,7 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
 
   const gridBtn = (selected: boolean) =>
     `h-11 rounded-lg text-base tabular-nums ${selected
-      ? "bg-[var(--gold)] font-bold text-[#131a2c]"
+      ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
       : "bg-[var(--bg)] hover:border hover:border-[var(--gold)]"}`;
 
   return (
@@ -2594,12 +2640,12 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
           <div className="flex gap-1.5" role="group" aria-label="选择步骤">
             <button type="button" aria-pressed={step === "hour"} onClick={() => setStep("hour")}
               className={`flex-1 rounded-lg px-2 py-2 text-sm ${step === "hour"
-                ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
+                ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
               {hS ? `${Number(hS)} 时` : "选小时"}
             </button>
             <button type="button" aria-pressed={step === "minute"} onClick={() => setStep("minute")}
               className={`flex-1 rounded-lg px-2 py-2 text-sm ${step === "minute"
-                ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
+                ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "bg-[var(--bg)] text-[var(--dim)]"}`}>
               {minS ? `${Number(minS)} 分` : "选分钟"}
             </button>
           </div>
@@ -2656,6 +2702,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
   onReplayTour: () => void;
   savedCharts: ReactNode;
 }) {
+  const [theme] = useTheme(); // 介绍语文案随主题气质变（theme.tsx copy）
   const [mode, setMode] = useState<"single" | "dual">("single");
   const [first, setFirst] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [date, setDate] = useState("");
@@ -2728,9 +2775,10 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <Starfield animOn={animOn} />
       <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-md flex-col justify-center px-5 py-6 pb-safe">
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <UserChip user={user} onClick={user ? onOpenAccount : onBackToLogin} />
-          <span className="flex shrink-0 items-center gap-2">
+          <span className="flex flex-wrap items-center justify-end gap-2">
+          <ThemeSwitcher compact />
           <button type="button" onClick={onReplayTour} aria-label="重看功能引导"
             className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[13px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
             功能引导
@@ -2742,7 +2790,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
             </button>
           ) : (
             <button type="button" onClick={onBackToLogin}
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[var(--on-accent)]">
               登录 / 注册
             </button>
           )}
@@ -2770,7 +2818,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
           <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
             {mode === "dual"
               ? "两人各排一张盘，看夫妻宫互照、四化互入与契合度，再对着双盘和 Agent 对话分析。"
-              : "输入生日生成十二宫命盘，然后对着这张盘和 Agent 对话——命盘分析、流年、事业财运，AI 结合图谱依据综合推理、结论标注出处。"}
+              : themeDef(theme).copy.entryIntro}
           </p>
           <div className="mt-4 flex justify-center" role="group" aria-label="选择模式：单人排盘、双人合盘或师承模式">
             <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 text-sm">
@@ -2778,13 +2826,13 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
                 <button key={m} type="button" aria-pressed={mode === m}
                   onClick={() => { setMode(m); setFirst(null); resetFields(); }}
                   className={`rounded-full px-3.5 py-1.5 sm:px-4 ${mode === m
-                    ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                    ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
                   {label}
                 </button>
               ))}
               <button type="button" onClick={onEnterMentor}
                 aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
-                className="rounded-full px-3.5 py-1.5 font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] sm:px-4">
+                className="rounded-full px-3.5 py-1.5 font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] sm:px-4">
                 师承模式
               </button>
             </div>
@@ -2798,7 +2846,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               <li key={s} className="flex items-center gap-2">
                 {i > 0 && <span aria-hidden="true">→</span>}
                 <span>
-                  <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--gold)] text-[10px] font-bold text-[#131a2c]">{i + 1}</span>
+                  <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--gold)] text-[10px] font-bold text-[var(--on-accent)]">{i + 1}</span>
                   {s}
                 </span>
               </li>
@@ -2841,7 +2889,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
                 ...(mode === "single" ? [["calibrate", "时辰不确定？定盘校正"]] as const : []),
               ] as const).map(([mode, label]) => (
                 <button key={mode} type="button" aria-pressed={timeMode === mode} onClick={() => setTimeMode(mode)}
-                  className={`rounded-full px-2.5 py-1 ${timeMode === mode ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                  className={`rounded-full px-2.5 py-1 ${timeMode === mode ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
                   {label}
                 </button>
               ))}
@@ -2888,7 +2936,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               {SHICHEN.map((s) => (
                 <button key={s.name} type="button" aria-pressed={shichen === s.name} onClick={() => setShichen(s.name)}
                   className={`rounded-lg border px-1 py-1.5 text-sm ${shichen === s.name
-                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                     : "border-[var(--border)] bg-[var(--bg)]"}`}>
                   {s.name}<span className="block text-[10px] opacity-70">{s.range}</span>
                 </button>
@@ -2908,7 +2956,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
                 {(["male", "female"] as const).map((g) => (
                   <button key={g} type="button" aria-pressed={gender === g} onClick={() => setGender(g)}
                     className={`rounded-lg border py-2.5 ${gender === g
-                      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                       : "border-[var(--border)] bg-[var(--bg)]"}`}>{g === "male" ? "男" : "女"}</button>
                 ))}
               </div>
@@ -2925,7 +2973,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
 
           {error && <p role="alert" className="mt-3 text-sm text-[var(--vermillion)]">{error}</p>}
           <button type="submit" disabled={casting}
-            className="mt-5 w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[#131a2c] disabled:opacity-60">
+            className="mt-5 w-full rounded-lg bg-[var(--gold)] px-4 py-3 text-base font-bold text-[var(--on-accent)] disabled:opacity-60">
             {casting ? "排盘中…安星布宫"
               : mode === "dual" ? (first ? "生成双盘，开始合盘" : "下一步：输入乙方生日")
               : timeMode === "calibrate" ? "开始定盘校正（逐轮提问）"
@@ -3108,15 +3156,15 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
             className={`heat-fade relative min-h-[104px] ${compact ? "max-lg:min-h-[70px]" : ""} rounded-lg border p-1.5 text-left align-top transition-shadow ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
               ? "palace-active border-[var(--gold)] bg-[var(--surface-2)] ring-2 ring-[var(--gold)]"
               : isPatternPalace
-                ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_rgba(201,168,106,0.45)] ring-1 ring-[var(--gold)]"
+                ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_color-mix(in_srgb,var(--gold)_45%,transparent)] ring-1 ring-[var(--gold)]"
                 : isYearlyMing
-                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_rgba(201,168,106,0.35)] ring-2 ring-[var(--gold)]"
+                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_35%,transparent)] ring-2 ring-[var(--gold)]"
                   : isSelected
                   ? "border-[var(--gold)] bg-[var(--surface-2)] ring-1 ring-[var(--gold)]"
                   : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]"}`}>
             <span className="flex items-baseline justify-between">
               <span className={`font-ziwei-serif whitespace-nowrap text-[13px] font-bold ${p.name === "命宫" ? "text-[var(--vermillion)]" : ""}`}>
-                {p.name}{p.isBodyPalace ? <span className="ml-0.5 rounded bg-[var(--gold)] px-0.5 text-[9px] text-[#131a2c]">身</span> : null}
+                {p.name}{p.isBodyPalace ? <span className="ml-0.5 rounded bg-[var(--gold)] px-0.5 text-[9px] text-[var(--on-accent)]">身</span> : null}
               </span>
               <span className="flex items-center gap-1">
                 {heatOn && heat && (
@@ -3131,7 +3179,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
               {p.majorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)}`} style={starStyle(s.name)}>
                   <span className={`font-ziwei-serif text-[13px] font-bold ${highlightedStars.has(s.name) || patternStars.has(s.name)
-                    ? "rounded bg-[var(--gold)] px-0.5 text-[#131a2c]" : ""}`}>{s.name}</span>
+                    ? "rounded bg-[var(--gold)] px-0.5 text-[var(--on-accent)]" : ""}`}>{s.name}</span>
                   {s.brightness && <span className="text-[9px] text-[var(--dim)]">{s.brightness}</span>}
                   {s.mutagen && (
                     <span className={`ml-0.5 rounded px-0.5 text-[9px] font-bold ${MUTAGEN_STYLE[s.mutagen] ?? ""}`}>{s.mutagen}</span>
@@ -3143,7 +3191,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
             <span className="mt-0.5 block text-[10px] leading-4 text-[var(--dim)]">
               {p.minorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)} ${highlightedStars.has(s.name) || patternStars.has(s.name)
-                  ? "rounded bg-[var(--gold)] px-0.5 font-bold text-[#131a2c]" : ""}`}
+                  ? "rounded bg-[var(--gold)] px-0.5 font-bold text-[var(--on-accent)]" : ""}`}
                   style={starStyle(s.name)}>
                   {s.name}{s.mutagen ? `化${s.mutagen}` : ""}
                 </span>
@@ -3160,7 +3208,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
                   </span>
                 )}
                 {isYearlyMing && (
-                  <span className="rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[#131a2c]">
+                  <span className="rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--on-accent)]">
                     {yearOverlay.label ?? "流年"}命
                   </span>
                 )}
@@ -3231,14 +3279,14 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
           <g className={animOn ? "trine-net" : undefined}>
             <polygon
               points={triPoints.map((c) => `${c.x},${c.y}`).join(" ")}
-              fill="rgba(201,168,106,0.07)" stroke="#c9a86a" strokeWidth="1.4"
+              fill="color-mix(in srgb, var(--gold) 7%, transparent)" stroke="var(--gold)" strokeWidth="1.4"
               strokeDasharray="5 4" />
             {focusCenter && oppCenter && (
               <line x1={focusCenter.x} y1={focusCenter.y} x2={oppCenter.x} y2={oppCenter.y}
-                stroke="#c9a86a" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.7" />
+                stroke="var(--gold)" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.7" />
             )}
             {triPoints.map((c, i) => (
-              <circle key={i} cx={c.x} cy={c.y} r="3" fill="#c9a86a" opacity="0.8" />
+              <circle key={i} cx={c.x} cy={c.y} r="3" fill="var(--gold)" opacity="0.8" />
             ))}
           </g>
         )}
@@ -3272,7 +3320,7 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
           if (!c) return null;
           return (
             <span key={name}
-              className="absolute flex items-center justify-center rounded-full bg-[var(--gold)] font-bold text-[#131a2c] ring-2 ring-[var(--bg)]"
+              className="absolute flex items-center justify-center rounded-full bg-[var(--gold)] font-bold text-[var(--on-accent)] ring-2 ring-[var(--bg)]"
               style={{
                 left: c.x + c.w / 2 - 4, top: c.y - c.h / 2 + 4,
                 transform: "translate(-100%, 0)",
@@ -3348,7 +3396,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="示例问题">
             {examples.map((q) => (
               <button key={q} type="button" disabled={pending} onClick={() => onAsk(q)}
-                className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+                className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
                 {q}
               </button>
             ))}
@@ -3376,7 +3424,7 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
   if (msg.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--gold)] px-3.5 py-2 text-sm font-medium leading-6 text-[#131a2c]">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--gold)] px-3.5 py-2 text-sm font-medium leading-6 text-[var(--on-accent)]">
           {msg.text}
         </div>
       </div>
@@ -3522,7 +3570,7 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">{reasoning.title}</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
           AI 综合分析
         </span>
         {reasoning.brain ? (
@@ -3558,14 +3606,14 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
               onFocus={() => onSectionHover?.(i)}
               onBlur={() => onSectionHover?.(null)}
               className={`rounded-xl border bg-[var(--bg)] transition-all ${selected
-                ? "border-[var(--gold)] shadow-[0_0_14px_rgba(201,168,106,0.25)]" : "border-[var(--border)]"} ${syncSection === i + 1
+                ? "border-[var(--gold)] shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_25%,transparent)]" : "border-[var(--border)]"} ${syncSection === i + 1
                 ? "ring-2 ring-[var(--gold)]" : ""}`}>
               <button type="button" onClick={() => togglePoint(i)} aria-expanded={open}
                 aria-label={`关键点${i + 1}：${s.heading}，${open ? "收起" : "展开"}分析并在盘面标注`}
                 className="flex w-full items-start gap-2.5 px-3.5 py-3 text-left">
                 <span aria-hidden="true"
                   className={`mt-0.5 flex shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${selected
-                    ? "bg-[var(--gold)] text-[#131a2c]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}
+                    ? "bg-[var(--gold)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}
                   style={{ height: 20, width: 20 }}>
                   {i + 1}
                 </span>
@@ -3733,7 +3781,7 @@ function BrainCompareView({ compare }: { compare: NonNullable<Msg["compare"]> })
       ? "border-[var(--gold)] bg-[var(--surface-2)]" : "border-[var(--border)] bg-[var(--bg)]"}`}>
       <p className="flex flex-wrap items-center gap-1.5">
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${isBrain
-          ? "bg-[var(--gold)] text-[#131a2c]" : "border border-[var(--border)] text-[var(--dim)]"}`}>{label}</span>
+          ? "bg-[var(--gold)] text-[var(--on-accent)]" : "border border-[var(--border)] text-[var(--dim)]"}`}>{label}</span>
         {isBrain && r.brain && (
           <span className="text-[11px] font-bold text-[var(--gold)]">置信度 {r.brain.confidence}%</span>
         )}
@@ -3785,7 +3833,7 @@ function BrainCompareView({ compare }: { compare: NonNullable<Msg["compare"]> })
             <button key={v} type="button" disabled={!!vote} onClick={() => cast(v)}
               aria-pressed={vote === v}
               className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold disabled:opacity-70 ${vote === v
-                ? "bg-[var(--gold)] text-[#131a2c]" : "border border-[var(--gold)]/70 text-[var(--gold)]"}`}>
+                ? "bg-[var(--gold)] text-[var(--on-accent)]" : "border border-[var(--gold)]/70 text-[var(--gold)]"}`}>
               {label}
             </button>
           ))}
@@ -3914,7 +3962,7 @@ function AskForm({ pending, onAsk, partner }: {
           className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm"
           value={question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={pending}
-          className="shrink-0 rounded-full bg-[var(--gold)] px-5 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-50">
+          className="shrink-0 rounded-full bg-[var(--gold)] px-5 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50">
           {pending ? "思考中" : "发送"}
         </button>
       </div>

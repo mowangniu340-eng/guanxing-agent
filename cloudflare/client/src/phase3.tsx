@@ -253,21 +253,21 @@ export function RadarChart({ dims, overall }: { dims: CompatDim[]; overall: numb
         const [x, y] = point(i, 100);
         return <line key={d.name} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--border)" strokeWidth="1" />;
       })}
-      <polygon points={polygon((d) => d.score)} fill="rgba(201,168,106,0.28)"
-        stroke="#c9a86a" strokeWidth="2" strokeLinejoin="round" />
+      <polygon points={polygon((d) => d.score)} fill="color-mix(in srgb, var(--gold) 28%, transparent)"
+        stroke="var(--gold)" strokeWidth="2" strokeLinejoin="round" />
       {dims.map((d, i) => {
         const [x, y] = point(i, d.score);
         const [lx, ly] = point(i, 118);
         return (
           <g key={d.name}>
-            <circle cx={x} cy={y} r="3.5" fill="#e8c87a" />
+            <circle cx={x} cy={y} r="3.5" fill="var(--gold-bright)" />
             <text x={lx} y={ly} textAnchor="middle" fontSize="11" fill="var(--text)">
-              {d.name} <tspan fontWeight="bold" fill="#e8c87a">{d.score}</tspan>
+              {d.name} <tspan fontWeight="bold" fill="var(--gold-bright)">{d.score}</tspan>
             </text>
           </g>
         );
       })}
-      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="26" fontWeight="bold" fill="#e8c87a">
+      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="26" fontWeight="bold" fill="var(--gold-bright)">
         {overall}
       </text>
       <text x={cx} y={cy + 15} textAnchor="middle" fontSize="10" fill="var(--dim)">综合契合</text>
@@ -679,7 +679,7 @@ export function LongImageButton({ question, reasoning, chart, chartB }: {
   return (
     <button type="button" onClick={make}
       aria-label={chartB ? "把这次合盘问答生成图文长图并保存为图片" : "把这次问答生成图文长图并保存为图片"}
-      className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+      className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
       {done ? "长图已生成 ✓" : chartB ? "生成合盘问答长图" : "生成问答长图"}
     </button>
   );
@@ -743,7 +743,7 @@ export function DailyCard({ birth, onAsk }: {
                 setSaved(true);
                 setTimeout(() => setSaved(false), 2600);
               }}
-              className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
               {saved ? "已保存 ✓" : "保存为图片"}
             </button>
             {onAsk && (
@@ -786,7 +786,7 @@ export function PosterCard({ chart, conclusion }: { chart: Chart; conclusion: st
       className="flex items-center gap-1.5 text-[12px] text-[var(--dim)]">
       <span aria-hidden="true"
         className={`relative inline-block h-5 w-9 rounded-full transition-colors ${opts[key] ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${opts[key] ? "left-[18px] bg-[#131a2c]" : "left-0.5 bg-[var(--dim)]"}`} />
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${opts[key] ? "left-[18px] bg-[var(--on-accent)]" : "left-0.5 bg-[var(--dim)]"}`} />
       </span>
       {label}
     </button>
@@ -816,7 +816,7 @@ export function PosterCard({ chart, conclusion }: { chart: Chart; conclusion: st
             setSaved(true);
             setTimeout(() => setSaved(false), 2600);
           }}
-          className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[#131a2c]">
+          className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
           {saved ? "已保存 ✓" : "下载海报图片"}
         </button>
       </div>
@@ -888,7 +888,7 @@ export function HemingPosterCard({ chartA, chartB, conclusion }: {
             setSaved(true);
             setTimeout(() => setSaved(false), 2600);
           }}
-          className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[#131a2c]">
+          className="rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
           {saved ? "已保存 ✓" : "下载合盘海报"}
         </button>
       </div>
@@ -1043,7 +1043,7 @@ export function HemingCard({ chartA, chartB, pending, onAnalyze, onSelectPalaceA
         {HEMING_CHIPS.map((c) => (
           <button key={c.focus} type="button" disabled={pending}
             onClick={() => onAnalyze(c.focus, c.label)}
-            className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+            className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
             {c.label}
           </button>
         ))}

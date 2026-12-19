@@ -17,11 +17,11 @@ type DuanyuResult = ApiResponse<typeof api, "verifyDuanyu">;
 type RelResult = ApiResponse<typeof api, "relationshipTimeline">;
 type MorningResult = ApiResponse<typeof api, "morningReport">;
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const MUTAGEN_PILL: Record<string, string> = {
-  "禄": "bg-[var(--gold)] text-[#131a2c]", "权": "bg-[#5b7fb8] text-white",
+  "禄": "bg-[var(--gold)] text-[var(--on-accent)]", "权": "bg-[#5b7fb8] text-white",
   "科": "bg-[#4d8a72] text-white", "忌": "bg-[var(--vermillion)] text-white",
 };
 const fmtInputDate = (d: Date) =>
@@ -156,7 +156,7 @@ export function AgeRecommendations({ birthDate, pending, onAsk }: {
         aria-label={`${band.label}推荐解读重点：${band.focus}。${open ? "收起" : "展开"}推荐问题`}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left text-[12px] hover:bg-[var(--bg)]">
-        <span className="shrink-0 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+        <span className="shrink-0 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
           {band.label}
         </span>
         <span className="min-w-0 flex-1 truncate text-[var(--dim)]">
@@ -170,7 +170,7 @@ export function AgeRecommendations({ birthDate, pending, onAsk }: {
         <div className="mt-1 flex flex-wrap gap-1.5 px-1" role="group" aria-label="年龄段推荐问题">
           {band.questions.map((q) => (
             <button key={q} type="button" disabled={pending} onClick={() => onAsk(q)}
-              className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+              className="rounded-full border border-[var(--gold)]/60 px-2.5 py-1 text-[12px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
               {q}
             </button>
           ))}
@@ -256,7 +256,7 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
                   <span className="font-bold">倒计时</span>　{l.countdown}；{l.remaining}
                 </p>
                 <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
-                  <span className="font-bold text-[#57b58a]">化解</span>　{l.remedy}
+                  <span className="font-bold text-[var(--good)]">化解</span>　{l.remedy}
                 </p>
                 <button type="button"
                   onClick={() => onAnnotate(`化忌溯源·${l.layer}`, [l.palace, l.opposite].filter(Boolean))}
@@ -270,7 +270,7 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
 
           {result.relief && (
             <div className="mt-3 rounded-xl border border-[#4d8a72]/70 bg-[var(--surface-2)] px-3.5 py-3">
-              <p className="text-sm font-bold text-[#57b58a]">
+              <p className="text-sm font-bold text-[var(--good)]">
                 转机窗口 · {result.relief.label}（约 {result.relief.monthsAway} 个月后）
               </p>
               <p className="mt-1 text-[13px] leading-5">{result.relief.note}。把重要事项尽量排到这个窗口之后推进。</p>
@@ -306,7 +306,7 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
             <button type="button"
               onClick={() => onAnnotate("化忌溯源·四层叠加", result.palaces)}
               aria-label="在主命盘标注四层化忌落宫与冲宫"
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
               在主盘标注化忌叠加
             </button>
             <button type="button" disabled={pending}
@@ -352,7 +352,7 @@ export function OneMatterPanel({ pending, onRun }: {
       <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="一事一断示例">
         {ONE_MATTER_PRESETS.map((p) => (
           <button key={p} type="button" onClick={() => setMatter(p)}
-            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)]">
             {p}
           </button>
         ))}
@@ -371,7 +371,7 @@ export function OneMatterPanel({ pending, onRun }: {
               <button key={y} type="button" aria-pressed={horizonYears === y}
                 onClick={() => setHorizonYears(y)}
                 className={`rounded-full px-3 py-1 text-[12px] font-bold ${horizonYears === y
-                  ? "bg-[var(--gold)] text-[#131a2c]" : "text-[var(--dim)]"}`}>
+                  ? "bg-[var(--gold)] text-[var(--on-accent)]" : "text-[var(--dim)]"}`}>
                 未来{y}年
               </button>
             ))}
@@ -399,7 +399,7 @@ export function OneMatterCard({ result, onAnnotate }: {
     <div className="rounded-xl border border-[var(--gold)]/60 bg-[var(--surface-2)] px-3.5 py-3"
       aria-label={`一事一断结果，${result.matter}，${result.tendency}`}>
       <p className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">一事一断</span>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">一事一断</span>
         <span className="font-ziwei-serif text-base font-bold">{result.matter}</span>
         <span className="text-[12px] text-[var(--dim)]">{result.routeLabel} · 相关宫 {result.targetPalaces.join("、")}</span>
       </p>
@@ -432,7 +432,7 @@ export function OneMatterCard({ result, onAnnotate }: {
           <p key={i}><span className="font-bold text-[var(--vermillion)]">变数</span>　{v}</p>
         ))}
         {result.advice.map((a, i) => (
-          <p key={i}><span className="font-bold text-[#57b58a]">建议</span>　{a}</p>
+          <p key={i}><span className="font-bold text-[var(--good)]">建议</span>　{a}</p>
         ))}
       </div>
       {onAnnotate && (
@@ -477,7 +477,7 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
   };
 
   const verdictStyle = result && result.verdict.includes("不支持")
-    ? "border-[#4d8a72]/70 text-[#57b58a]"
+    ? "border-[#4d8a72]/70 text-[var(--good)]"
     : result && (result.verdict.includes("薄弱") || result.verdict.includes("依据不足"))
       ? "border-[var(--gold)]/70 text-[var(--gold)]"
       : "border-[var(--vermillion)]/70 text-[#f0a49c]";
@@ -493,7 +493,7 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="常见断语示例">
         {DUANYU_PRESETS.map((p) => (
           <button key={p} type="button" disabled={loading} onClick={() => void submit(p)}
-            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+            className="rounded-full border border-[var(--gold)]/60 px-3 py-1.5 text-[13px] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[var(--on-accent)] disabled:opacity-50">
             {p}
           </button>
         ))}
@@ -549,7 +549,7 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             <button type="button"
               onClick={() => onAnnotate(`断语鉴定·${result.claimLabel}`, result.palaces)}
               aria-label="在主命盘标注断语鉴定相关宫位"
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
               在盘面标注相关宫位
             </button>
             <button type="button" disabled={pending}
@@ -643,20 +643,20 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
               aria-label={`关系曲线：${result.years.map((y) => `${y.year}年${y.score}分${y.level}`).join("，")}`}>
               <line x1={PAD} y1={H - 30 - ((50 - 5) / 90) * (H - 70)} x2={W - PAD}
                 y2={H - 30 - ((50 - 5) / 90) * (H - 70)}
-                stroke="rgba(201,168,106,0.35)" strokeDasharray="4 4" />
-              <path d={path} fill="none" stroke="#c9a86a" strokeWidth="2.5" strokeLinejoin="round" />
+                stroke="color-mix(in srgb, var(--gold) 35%, transparent)" strokeDasharray="4 4" />
+              <path d={path} fill="none" stroke="var(--gold)" strokeWidth="2.5" strokeLinejoin="round" />
               {points.map((p) => (
                 <g key={p.year}>
                   <circle cx={p.x} cy={p.y} r={p.year === result.sweetestYear || p.year === result.hardestYear ? 6 : 4}
                     fill={p.year === result.sweetestYear ? "#57b58a"
                       : p.year === result.hardestYear ? "#e0685c" : "#c9a86a"}
-                    stroke="#131a2c" strokeWidth="1.5" />
+                    stroke="var(--on-accent)" strokeWidth="1.5" />
                   <text x={p.x} y={p.y - 11} textAnchor="middle" fontSize="12" fontWeight="bold"
                     fill={p.year === result.sweetestYear ? "#57b58a"
-                      : p.year === result.hardestYear ? "#e0685c" : "#ece5d3"}>
+                      : p.year === result.hardestYear ? "#e0685c" : "var(--text)"}>
                     {p.score}
                   </text>
-                  <text x={p.x} y={H - 10} textAnchor="middle" fontSize="11" fill="#98a1ba">
+                  <text x={p.x} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--dim)">
                     {String(p.year).slice(2)}年
                   </text>
                 </g>
@@ -684,7 +684,7 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-ziwei-serif text-base font-bold">
                         {y.year} 年
-                        {y.year === result.sweetestYear && <span className="ml-1.5 text-[12px] text-[#57b58a]">最甜</span>}
+                        {y.year === result.sweetestYear && <span className="ml-1.5 text-[12px] text-[var(--good)]">最甜</span>}
                         {y.year === result.hardestYear && <span className="ml-1.5 text-[12px] text-[var(--vermillion)]">最需经营</span>}
                       </span>
                       <span className="text-xs text-[var(--dim)]">甲方{y.stemBranchA} · 乙方{y.stemBranchB}</span>
@@ -703,7 +703,7 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
                         {y.lines.map((l, i) => <li key={i}>· {l}</li>)}
                       </ul>
                       <p className="mt-1.5 text-[13px] leading-5">
-                        <span className="font-bold text-[#57b58a]">经营提示</span>　{y.tip}
+                        <span className="font-bold text-[var(--good)]">经营提示</span>　{y.tip}
                       </p>
                     </div>
                   )}
@@ -717,7 +717,7 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
             <button type="button"
               onClick={() => onAnnotate("关系时间线·夫妻福德命宫", result.palaces)}
               aria-label="在甲方命盘标注夫妻宫福德宫命宫"
-              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
               在盘面标注关系宫位
             </button>
             <button type="button" disabled={pending}
@@ -853,7 +853,7 @@ export function MorningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">每日晨报</h3>
         {result && (
-          <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+          <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
             {result.date} {result.weekday} · {result.level} {result.score}分
           </span>
         )}
@@ -881,7 +881,7 @@ export function MorningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             <DualSummary reasoning={result.reasoning} />
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <div className="rounded-xl border border-[#4d8a72]/60 bg-[var(--bg)] px-3.5 py-3">
-                <p className="font-ziwei-serif text-base font-bold text-[#57b58a]">今日宜</p>
+                <p className="font-ziwei-serif text-base font-bold text-[var(--good)]">今日宜</p>
                 <ul className="mt-1.5 space-y-1 text-[13px] leading-5">
                   {(result.yi.length ? result.yi : ["顺其自然"]).map((item, i) => <li key={i}>· {item}</li>)}
                 </ul>
@@ -908,7 +908,7 @@ export function MorningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
               <button type="button"
                 onClick={() => onAnnotate(`每日晨报·${result.date}`, result.palaces)}
                 aria-label="在主命盘标注今日流日四化落宫"
-                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[#131a2c]">
+                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--on-accent)]">
                 在盘面标注今日四化
               </button>
               <button type="button" disabled={pending}

@@ -18,7 +18,7 @@ type FamilyResult = ApiResponse<typeof api, "familyTree">;
 type NobleResult = ApiResponse<typeof api, "nobleRadar">;
 type AnnualResult = ApiResponse<typeof api, "annualReport">;
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const birthKey = (b: BirthInput) => `${b.date}|${b.time}|${b.gender}|${b.city ?? ""}`;
@@ -115,7 +115,7 @@ export function PanelShell({ title, badge, intro, loading, error, onRetry, child
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">{title}</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">{badge}</span>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">{badge}</span>
         <button type="button" disabled={loading} onClick={onRetry}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
           {loading ? loadingLabel : retryLabel}
@@ -291,7 +291,7 @@ export function WealthCyclePanel({ birth, pending, onAnnotate, onPushReasoning }
     () => api.wealthCycle({ ...birth }), "财运周期表生成失败（可能是图谱首次加载较慢），请重试。");
   const windowStyle: Record<string, string> = {
     "进财窗口": "bg-[#4d8a72] text-white", "破财留意": "bg-[var(--vermillion)] text-white",
-    "禄忌交战": "bg-[var(--gold)] text-[#131a2c]", "平稳": "bg-[var(--surface-2)] text-[var(--dim)]",
+    "禄忌交战": "bg-[var(--gold)] text-[var(--on-accent)]", "平稳": "bg-[var(--surface-2)] text-[var(--dim)]",
   };
   return (
     <PanelShell title="财运周期表" badge="财帛宫 · 大限曲线 · 进财/破财窗口"
@@ -371,7 +371,7 @@ export function HealthMapPanel({ birth, pending, onAnnotate, onPushReasoning }: 
                 title={y.lines.join("、") || "平稳"}
                 className={`rounded-full px-2.5 py-1 text-[12px] font-bold tabular-nums ${y.level === "多留意"
                   ? "bg-[var(--vermillion)] text-white"
-                  : y.level === "有信号" ? "bg-[var(--gold)] text-[#131a2c]"
+                  : y.level === "有信号" ? "bg-[var(--gold)] text-[var(--on-accent)]"
                   : "border border-[var(--border)] text-[var(--dim)]"}`}>
                 {y.year}
               </button>
@@ -579,7 +579,7 @@ export function NobleRadarPanel({ birth, pending, onAnnotate, onPushReasoning }:
                 aria-label={`${n.star}落${n.palace}，${n.kind}，方位${n.direction}`}
                 className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-left hover:border-[var(--gold)]">
                 <span className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-[12px] font-black text-[#131a2c]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--gold)] font-ziwei-serif text-[12px] font-black text-[var(--on-accent)]">
                     {n.star.slice(1)}
                   </span>
                   <span className="min-w-0">
@@ -669,14 +669,14 @@ export function LedgerPanel() {
   };
   const statusStyle: Record<LedgerEntry["status"], string> = {
     pending: "bg-[var(--surface-2)] text-[var(--dim)]",
-    hit: "bg-[#4d8a72] text-white", partial: "bg-[var(--gold)] text-[#131a2c]",
+    hit: "bg-[#4d8a72] text-white", partial: "bg-[var(--gold)] text-[var(--on-accent)]",
     miss: "bg-[var(--vermillion)] text-white",
   };
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">预测账本</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">断语 · 置信度 · 到期回访 · 命中率</span>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">断语 · 置信度 · 到期回访 · 命中率</span>
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">
         把每次断语记下来，到期回来核对命中与否——命理准不准，账本说了算。只存浏览器本地，不含出生信息。
@@ -873,7 +873,7 @@ export function AnnualReportPanel({ birth, pending, onAnnotate, onPushReasoning 
         {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
           <button key={y} type="button" onClick={() => setYear(y)} aria-pressed={year === y}
             className={`rounded-full px-3.5 py-1.5 text-sm font-bold tabular-nums ${year === y
-              ? "bg-[var(--gold)] text-[#131a2c]"
+              ? "bg-[var(--gold)] text-[var(--on-accent)]"
               : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
             {y}年{y === thisYear ? "（今年）" : ""}
           </button>
@@ -918,7 +918,7 @@ export function AnnualReportPanel({ birth, pending, onAnnotate, onPushReasoning 
           {(result.yi.length > 0 || result.shen.length > 0) && (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <div className="rounded-xl border border-[#4d8a72]/60 bg-[var(--bg)] px-3.5 py-2.5">
-                <p className="text-sm font-bold text-[#57b58a]">今年宜借势</p>
+                <p className="text-sm font-bold text-[var(--good)]">今年宜借势</p>
                 <ul className="mt-1 space-y-0.5 text-[13px] leading-5 text-[var(--dim)]">
                   {result.yi.map((t) => <li key={t}>· {t}</li>)}
                 </ul>
@@ -1010,7 +1010,7 @@ export function ArchivePanel() {
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">命理档案馆</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">历次解读归档 · 按账号隔离 · 不含出生原文</span>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">历次解读归档 · 按账号隔离 · 不含出生原文</span>
         <button type="button" onClick={() => setEntries(loadArchive())}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
           刷新档案

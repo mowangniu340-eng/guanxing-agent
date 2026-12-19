@@ -35,7 +35,7 @@ function highlightKeywords(text: string): ReactNode[] {
       <span key={key++}
         className={`mx-px whitespace-nowrap rounded-[4px] border px-1 py-px align-baseline text-[0.92em] font-bold tracking-normal ${isJi
           ? "border-[#d4655a]/55 bg-[#d4655a]/10 text-[#eba79e]"
-          : "border-[#c9a86a]/45 bg-[#c9a86a]/10 text-[#e6cd96]"}`}>
+          : "border-[var(--gold)]/45 bg-[#c9a86a]/10 text-[#e6cd96]"}`}>
         {word}
       </span>,
     );
@@ -62,7 +62,7 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
 }) {
   const lines = verdictLines(summary);
   return (
-    <div className={`rounded-2xl border border-[#c9a86a]/35 px-5 py-5 shadow-[inset_0_1px_0_rgba(230,205,150,0.16),0_12px_32px_rgba(0,0,0,0.35)] [background:linear-gradient(160deg,#1b2442_0%,#141c33_55%,#10182c_100%)] ${className}`}>
+    <div className={`rounded-2xl border border-[var(--gold)]/35 px-5 py-5 shadow-[inset_0_1px_0_rgba(230,205,150,0.16),0_12px_32px_rgba(0,0,0,0.35)] [background:var(--hero-card)] ${className}`}>
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--gold)]" />
         <p className="shrink-0 text-[11px] font-bold tracking-[0.42em] text-[var(--gold)]">核心结论</p>

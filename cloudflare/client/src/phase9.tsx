@@ -7,11 +7,11 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type ApiResponse } from "./api";
 import { readData, writeData } from "./storage";
 import { LectureHall, type HallChart, type SavedQuote } from "./lecture-hall";
-export type { SavedQuote } from "./lecture-hall";
 import {
 DualSummary, PanelShell, PushRow, ScoreBar, usePanel,
 type AnnotateFn, type BirthInput
 } from "./phase8";
+export type { SavedQuote } from "./lecture-hall";
 
 const FIELDS = { forkSimulator: { matter: { name: "matter", maxLength: 60 }, pathA: { name: "pathA", maxLength: 40 }, pathB: { name: "pathB", maxLength: 40 } } };
 
@@ -20,7 +20,7 @@ type MentorResult = ApiResponse<typeof api, "mentorLesson">;
 type ForkResult = ApiResponse<typeof api, "forkSimulator">;
 type TheaterResult = ApiResponse<typeof api, "yearlyTheater">;
 
-const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[#131a2c] disabled:opacity-60";
+const goldBtn = "rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60";
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const inputCls = "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--gold)]";
 const birthKey = (b: BirthInput) => `${b.date}|${b.time}|${b.gender}|${b.city ?? ""}`;
@@ -380,7 +380,7 @@ export function MentorPanel({ birth, onAnnotate, chart = null, instanceName = "�
             aria-pressed={lessonId === l.id}
             aria-label={`${l.episode} ${l.title}${progress.done.includes(l.id) ? "，已完成" : ""}`}
             className={`rounded-full border px-3 py-1.5 text-[13px] ${lessonId === l.id
-              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
               : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
             {progress.done.includes(l.id) ? "✓ " : ""}{l.episode}·{l.title}
           </button>
@@ -576,7 +576,7 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">情绪-运势日记</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
           每日心情 × 流日运势对照
         </span>
       </div>
@@ -597,7 +597,7 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
                 <button key={label} type="button" onClick={() => setMood(i + 1)}
                   aria-pressed={mood === i + 1} aria-label={`心情${label}，${i + 1}分`}
                   className={`rounded-full border px-2.5 py-1.5 text-[13px] ${mood === i + 1
-                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                    ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                     : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
                   {label}
                 </button>
@@ -723,7 +723,7 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
   const pathCard = (p: ForkResult["pathA"], tag: string) => (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
       <p className="text-sm font-bold">
-        <span className="mr-1.5 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">{tag}</span>
+        <span className="mr-1.5 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">{tag}</span>
         {p.name}
       </p>
       <p className="mt-1 text-[12px] text-[var(--dim)]">侧重{p.domain}（{p.targets.join("、")}）</p>
@@ -738,7 +738,7 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">人生分叉模拟器</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
           专业版 · 大限流年双路径推演
         </span>
       </div>
@@ -782,7 +782,7 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             <button key={y} type="button" onClick={() => setHorizon(y)} aria-pressed={horizon === y}
               aria-label={`推演未来${y}年`}
               className={`rounded-full border px-3 py-1.5 text-[13px] ${horizon === y
-                ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[#131a2c]"
+                ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
                 : "border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
               {y}年
             </button>
@@ -856,7 +856,7 @@ const theaterCache = new Map<string, TheaterResult>();
 const TAG_STYLE: Record<string, string> = {
   "进取年": "bg-[#4d8a72] text-white",
   "蓄力年": "bg-[var(--vermillion)] text-white",
-  "大限交接": "bg-[var(--gold)] text-[#131a2c]",
+  "大限交接": "bg-[var(--gold)] text-[var(--on-accent)]",
   "化忌入命": "bg-[var(--vermillion)] text-white",
   "化禄入关键宫": "bg-[#4d8a72] text-white",
 };
@@ -906,7 +906,7 @@ export function TheaterPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                       {c.age}岁 · {c.decadePalace}大限（{c.decadeRange[0]}–{c.decadeRange[1]}岁）· 流年命宫落{c.yearlyMing}
                     </span>
                     {c.isCurrent && (
-                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">今年</span>
+                      <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">今年</span>
                     )}
                     {c.tags.map((t) => (
                       <span key={t} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG_STYLE[t] ?? "bg-[var(--surface-2)] text-[var(--dim)]"}`}>{t}</span>
