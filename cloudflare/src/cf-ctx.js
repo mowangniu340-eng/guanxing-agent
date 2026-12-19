@@ -209,6 +209,9 @@ function looksValid(parsed, s) {
   });
   const firstStrings = keys.filter((k) => s.shape[k].kind === "string").slice(0, 2);
   if (firstStrings.some((k) => !String(parsed[k] || "").trim())) return false;
+  // 要点/轮次等对象数组为空 = 答案残缺（JSON Mode 偶发只给摘要），重试
+  const objArrays = keys.filter((k) => s.shape[k].kind === "array" && s.shape[k].item?.kind === "object");
+  if (objArrays.some((k) => !Array.isArray(parsed[k]) || parsed[k].length === 0)) return false;
   return present.length >= Math.ceil(keys.length * 0.6);
 }
 
@@ -224,10 +227,12 @@ export function makeCtx(env) {
         const schemaHint = opts.schema
           ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
           : "";
-        // 三级递进：JSON Mode → JSON Mode 降温压缩 → 纯文本+结构提示兜底
+        // 三级递进：文本+结构提示（质量最好）→ JSON Mode 兜底 → 文本降温强压缩
+        // 注：JSON Mode 对复杂嵌套 schema 偶发只返回摘要、要点为空，故不作首选，
+        // 且结构校验会拦截残缺结果触发下一级。
         const attempts = [
-          { jsonMode: true, limit: 10000, temperature: 0.3, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释。" },
-          { jsonMode: true, limit: 8000, temperature: 0.1, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释、不要代码块。字符串内不要直接换行。" },
+          { jsonMode: false, limit: 8500, temperature: 0.3, hint: schemaHint },
+          { jsonMode: true, limit: 9000, temperature: 0.1, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释。keyPoints 等数组必须逐条填满，不要留空数组。" },
           { jsonMode: false, limit: 6500, temperature: 0.1, hint: schemaHint },
         ];
         let lastErr = null;
