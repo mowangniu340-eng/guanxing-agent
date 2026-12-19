@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api, type ApiResponse } from "./api";
 
-const FIELDS = { analyzeYingqi: { events: { year: { name: "year", min: 1920, max: 2100 }, note: { name: "note", maxLength: 40 } } } };
+const FIELDS = { analyzeYingqi: { events: { year: { name: "year" }, note: { name: "note", maxLength: 60 } } } };
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
