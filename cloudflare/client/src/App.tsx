@@ -1,6 +1,6 @@
 import {
 useEffect, useLayoutEffect, useRef, useState,
-type FormEvent, type KeyboardEvent, type RefObject,
+type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
 } from "react";
 import { api, type ApiResponse } from "./api";
 import {
@@ -29,15 +29,27 @@ type SchoolLens, type TimeLayersResult,
 } from "./phase7";
 
 const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
-function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) {
-  return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />;
-}
+function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 type Topic = "overview" | "yearly" | "career" | "love" | "health" | "decadal" | "pattern";
 interface Birth { date: string; time: string; gender: "male" | "female"; city?: string }
+/** 方案一「对话即界面」：工具结果以卡片嵌入对话流，不再有底部抽屉 */
+type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" | "ji"
+  | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning"
+  | "yingqi" | "dual" | "heming" | "reltime" | "more";
+const TOOL_LABELS: Record<ToolKey, string> = {
+  fortune: "时间轴 + 人生K线联动", daily: "每日运势卡", atlas: "格局图鉴",
+  chain: "四化因果链", monthly: "应期到月", handover: "大限交接", ji: "化忌溯源",
+  onematter: "一事一断", duanyu: "断语鉴定", morning: "每日晨报", flying: "飞星模拟器",
+  decision: "决策沙盘", zeri: "择日助手", warning: "运势预警", yingqi: "应期推演",
+  dual: "本命 × 流年双盘对照", heming: "合盘雷达与互照", reltime: "关系时间线",
+  more: "命盘海报",
+};
 interface Msg {
   id: number; role: "user" | "agent"; text?: string;
+  // 工具卡：嵌入对话流，可展开/收起，盘面同步联动标注
+  tool?: ToolKey;
   reasoning?: Reasoning; error?: boolean; opening?: Chart;
   // 多流派对照直接在对话里出三派对照答案（reasoning 同步保留，供盘面标注/历史/长图）
   schools?: SchoolsResult;
@@ -45,6 +57,8 @@ interface Msg {
   oneMatter?: OneMatterResult;
   // 命理师会诊直接在对话里出三轮发言+共识（reasoning 同步保留标注/历史/长图）
   consult?: ConsultResult;
+  // 大脑模式双版对比：同一问题原模式 vs 大脑模式并排，用户投票判好坏
+  compare?: { question: string; plain: Reasoning; brain: Reasoning };
 }
 
 const EXAMPLE: Required<Birth> = { date: "1985-07-04", time: "20:10", gender: "male", city: "上海" };
@@ -60,11 +74,11 @@ const SHICHEN: { name: string; range: string; time: string }[] = [
 ];
 const TOPICS: { topic: Topic; label: string; ask: string }[] = [
   { topic: "overview", label: "命盘分析", ask: "帮我做一次命盘分析" },
-  { topic: "yearly", label: "流年分析", ask: "分析一下我今年的流年运势" },
+  { topic: "yearly", label: "流年", ask: "分析一下我今年的流年运势" },
   { topic: "career", label: "事业财运", ask: "看看我的事业和财运" },
-  { topic: "love", label: "感情婚姻", ask: "看看我的感情婚姻" },
-  { topic: "health", label: "健康提醒", ask: "给我一些健康方面的提醒" },
-  { topic: "decadal", label: "大限运势", ask: "我当前的大限运势如何" },
+  { topic: "love", label: "感情", ask: "看看我的感情婚姻" },
+  { topic: "health", label: "健康", ask: "给我一些健康方面的提醒" },
+  { topic: "decadal", label: "大限", ask: "我当前的大限运势如何" },
   { topic: "pattern", label: "格局解读", ask: "解读一下我命盘的格局" },
 ];
 const HEMING_TOPICS: { focus: HemingFocus; label: string; ask: string }[] = [
@@ -561,8 +575,6 @@ export function App() {
   // 三期传播留存：合盘伙伴 / 音效
   const [partner, setPartner] = useState<{ birth: Birth; chart: Chart } | null>(null);
   const [hemingSide, setHemingSide] = useState<"a" | "b">("a");
-  // 布局重构：底部功能抽屉页签（一次只展示一个模块，长内容内部滚动）
-  const [featureTab, setFeatureTab] = useState<"fortune" | "atlas" | "chain" | "monthly" | "handover" | "ji" | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning" | "yingqi" | "kline" | "dual" | "heming" | "reltime" | "more">("fortune");
   // 七期：四化因果链当前追踪星曜（点宫位翻牌/对话按钮都可带入，默认化忌星在服务端兜底）
   const [chainStar, setChainStar] = useState("");
   // 基础能力：流派切换 + 时间层选择器（大限/流年/流月/流日/流时）
@@ -583,8 +595,18 @@ export function App() {
   const [layerLoading, setLayerLoading] = useState(false);
   // 五期：飞星模拟器当前推演宫位（点宫位翻牌/对话按钮都可带入）
   const [flyPalace, setFlyPalace] = useState("命宫");
-  const [drawerOpen, setDrawerOpen] = useState(true);
-  const drawerRef = useRef<HTMLElement>(null);
+  // 输入框「+」工具菜单（分组选择，结果卡片进对话流）
+  const [plusOpen, setPlusOpen] = useState(false);
+  // 大脑模式开关（五层骨架+分步权衡+置信度+案例类比），选择存 localStorage
+  const [brainOn, setBrainOn] = useState<boolean>(() => {
+    try { return localStorage.getItem("guanxing-brain") === "on"; } catch { return false; }
+  });
+  const setBrain = (v: boolean) => {
+    setBrainOn(v);
+    try { localStorage.setItem("guanxing-brain", v ? "on" : "off"); } catch { /* 忽略 */ }
+  };
+  // 最近一轮对话解读的调用工厂（带 brain 参数），供「一键双版对比」同题重跑两版
+  const lastTurnRef = useRef<{ askText: string; call: (brain: boolean) => Promise<Reasoning> } | null>(null);
   const [soundOn, setSoundOn] = useSoundPref();
   const soundRef = useRef(soundOn);
   soundRef.current = soundOn;
@@ -593,8 +615,9 @@ export function App() {
   const retryRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    // 开场卡不自动滚底（避免标题被顶掉），有新问答后才跟随滚动
-    if (messages.length <= 1 && !pending) return;
+    // 开场卡不自动滚底（避免标题被顶掉），有新问答/工具卡后才跟随滚动
+    if (!pending && !messages.some((m) => m.role === "user")
+      && messages.filter((m) => m.tool).length <= 1) return;
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
@@ -655,14 +678,18 @@ export function App() {
 
   const startChart = (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => {
     setBirth(b); setChart(c); setPartner(p ?? null); setHemingSide("a");
-    setFeatureTab(p ? "heming" : "fortune"); setDrawerOpen(true);
+    setPlusOpen(false);
     setSelectedPalace("命宫"); setChartOpen(true); setFlyPalace("命宫");
     if (soundRef.current) playCastSound();
     setFlippedPalace(null); setActivePattern(null);
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setEntering(animOn);
-    setMessages([{ id: nextId(), role: "agent", opening: c }]);
+    // 合盘开场即在对话流里附合盘雷达卡（双人内容只谈双人，不混单人工具）
+    setMessages(p
+      ? [{ id: nextId(), role: "agent", opening: c },
+         { id: nextId(), role: "agent", tool: "heming" as ToolKey }]
+      : [{ id: nextId(), role: "agent", opening: c }]);
   };
   const reset = () => {
     setBirth(null); setChart(null); setMessages([]); setPending("");
@@ -670,10 +697,11 @@ export function App() {
     setEntering(false); setFlippedPalace(null); setActivePattern(null);
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setTimeline(null); setTimelineError(false); setHeatOn(false);
-    setPartner(null);
+    setPartner(null); setPlusOpen(false);
   };
 
-  const runTurn = async (askText: string, label: string, call: () => Promise<Reasoning>) => {
+  const runTurn = async (askText: string, label: string, call: (brain: boolean) => Promise<Reasoning>) => {
+    lastTurnRef.current = { askText, call };
     if (pending || !chart) return;
     // 新一轮问答：旧标注先清除，回答回来后按新段落重新标注盘面
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -682,7 +710,7 @@ export function App() {
     setPending(label);
     retryRef.current = () => void runTurn(askText, label, call);
     try {
-      const reasoning = await call();
+      const reasoning = await call(brainOn);
       const msgId = nextId();
       const ann = deriveAnnotations(chart, reasoning);
       setAnnotations(ann);
@@ -710,7 +738,7 @@ export function App() {
   });
   const askTopic = (t: (typeof TOPICS)[number]) =>
     void runTurn(t.ask, `「${t.label}」`,
-      async () => (await api.analyzeTopic({ ...birth, topic: t.topic, history })).reasoning);
+      async (brain) => (await api.analyzeTopic({ ...birth, topic: t.topic, history, brain })).reasoning);
   const explainPalace = (name: string) => {
     setSelectedPalace(name);
     if (partner) {
@@ -720,7 +748,7 @@ export function App() {
       return;
     }
     void runTurn(`讲讲我的${name}`, `「${name}」`,
-      async () => (await api.explainPalace({ ...birth, palace: name, history })).reasoning);
+      async (brain) => (await api.explainPalace({ ...birth, palace: name, history, brain })).reasoning);
   };
   // 点宫位：轻微翻牌展开详解（不打断对话），并同步高亮涉及该宫的关键点卡
   const flipPalace = (name: string) => {
@@ -742,8 +770,8 @@ export function App() {
   const analyzeHeming = (focus: HemingFocus, label: string, question?: string) => {
     if (!partner) return;
     void runTurn(question ?? `帮我们做一次${label}`, `「${label}」`,
-      async () => (await api.analyzeHeming({
-        a: birth, b: partner.birth, focus, question, history,
+      async (brain) => (await api.analyzeHeming({
+        a: birth, b: partner.birth, focus, question, history, brain,
       })).reasoning);
   };
   // 多流派对照：直接在 AI 对话里出三派对照答案（天纪/飞星/三合+异同对照），
@@ -856,6 +884,8 @@ export function App() {
         openFeature("reltime");
         return;
       }
+      if (/合盘雷达|双盘互照|互照连线/.test(q)) { openFeature("heming"); return; }
+      if (/合盘海报|海报/.test(q)) { openFeature("more"); return; }
       const focus: HemingFocus = /财|钱|创业|工作|事业|买房|管钱/.test(q) ? "wealth"
         : /沟通|吵架|说话|理解|冷战/.test(q) ? "communication"
         : /今年|明年|时机|结婚|婚|流年|运势/.test(q) ? "yearly"
@@ -910,6 +940,11 @@ export function App() {
       return;
     }
     if (/每日晨报|晨报/.test(q)) { openFeature("morning"); return; }
+    if (/时间轴|人生K线|K线/.test(q)) { openFeature("fortune"); return; }
+    if (/每日运势卡|运势卡/.test(q)) { openFeature("daily"); return; }
+    if (/双盘对照|双盘/.test(q)) { openFeature("dual"); return; }
+    if (/命盘海报|海报/.test(q)) { openFeature("more"); return; }
+    if (/应期推演|应期/.test(q)) { openFeature("yingqi"); return; }
     // 传用户本地日期：问「今天运势」时服务端按此推算流日，与每日运势卡同一口径
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -918,7 +953,45 @@ export function App() {
       ? `【当前选中${layerResult.label}层：${layerResult.dateLabel}，${layerResult.school === "feixing" ? "飞星" : layerResult.school === "sihua" ? "四化" : "三合"}视角，请结合该层运限】`
       : "";
     void runTurn(q, "追问",
-      async () => (await api.askAgent({ question: layerCtx + q, ...birth, today, history })).reasoning);
+      async (brain) => (await api.askAgent({ question: layerCtx + q, ...birth, today, history, brain })).reasoning);
+  };
+  // 一键双版对比：同一问题原模式与大脑模式各跑一版，并排呈现让用户判好坏。
+  // 没有上一轮问题时用命盘分析（合盘用合盘总览）作对比题。
+  const compareBrain = () => {
+    if (pending || !chart) return;
+    const fallback = partner
+      ? { askText: "帮我们做一次合盘总览", call: async (brain: boolean) =>
+          (await api.analyzeHeming({ a: birth, b: partner.birth, focus: "overview", history, brain })).reasoning }
+      : { askText: "帮我做一次命盘分析", call: async (brain: boolean) =>
+          (await api.analyzeTopic({ ...birth, topic: "overview", history, brain })).reasoning };
+    const turn = lastTurnRef.current ?? fallback;
+    setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
+    setHoverAnn(null); setHoverLink(null); setSyncSection(null);
+    setMessages((prev) => [...prev,
+      { id: nextId(), role: "user", text: `双版对比（原模式 vs 大脑模式）：${turn.askText}` }]);
+    setPending("「双版对比」");
+    retryRef.current = () => compareBrain();
+    void (async () => {
+      try {
+        const [plain, brain] = await Promise.all([turn.call(false), turn.call(true)]);
+        const msgId = nextId();
+        const ann = deriveAnnotations(chart, brain.brain ? brain : plain);
+        setAnnotations(ann);
+        setActiveSection(ann[0]?.section ?? null);
+        setActiveMsgId(msgId);
+        setPulseKey((k) => k + 1);
+        setMessages((prev) => [...prev, {
+          id: msgId, role: "agent", reasoning: brain,
+          compare: { question: turn.askText, plain, brain },
+        }]);
+        if (soundRef.current) playAnswerSound();
+      } catch {
+        setMessages((prev) => [...prev, {
+          id: nextId(), role: "agent", error: true,
+          text: "双版对比生成失败了（可能是图谱首次加载较慢）。点下方重试。",
+        }]);
+      } finally { setPending(""); }
+    })();
   };
   // 点关键点 → 盘面只标注该点涉及的宫位/因果（不抢滚动，用户想看再点「看盘面」）
   const selectSection = (msgId: number, reasoning: Reasoning, sectionIdx: number) => {
@@ -942,34 +1015,42 @@ export function App() {
       chartWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
+  // 方案一：工具结果以卡片嵌入对话流（可展开/收起），命盘常驻左栏同步联动；
+  // 同一工具已在流末尾时不重复推卡，只滚过去
+  const openFeature = (tab: ToolKey) => {
+    setPlusOpen(false);
+    setChartOpen(true);
+    setMessages((prev) => {
+      if (prev[prev.length - 1]?.tool === tab) return prev;
+      return [...prev, { id: nextId(), role: "agent" as const, tool: tab }];
+    });
+    requestAnimationFrame(() =>
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: animOn ? "smooth" : "auto" }));
+  };
+  const enterLinked = () => openFeature("fortune");
+
   // 二期：一键分析选定年份 / 选定大限（走同一图谱+大模型链路，运限参照切换到该年）
-  const analyzeYear = (year: number) =>
+  const analyzeYear = (year: number) => {
     void runTurn(`分析我${year}年运势`, `「${year}流年」`,
-      async () => (await api.analyzeTopic({ ...birth, topic: "yearly", year, history })).reasoning);
-  const analyzeDecade = (d: FortuneDecade) =>
+      async (brain) => (await api.analyzeTopic({ ...birth, topic: "yearly", year, history, brain })).reasoning); };
+  const analyzeDecade = (d: FortuneDecade) => {
     void runTurn(`分析我${d.range[0]}–${d.range[1]}岁这步大限（${d.palace}）运势`, `「${d.palace}大限」`,
-      async () => (await api.analyzeTopic({
-        ...birth, topic: "decadal", year: d.startYear + 4, history,
-      })).reasoning);
+      async (brain) => (await api.analyzeTopic({
+        ...birth, topic: "decadal", year: d.startYear + 4, history, brain,
+      })).reasoning); };
+  // 时间轴拖动、K线点大限都走这里，selectedYear 与时间层年份同步，
+  // 左栏主命盘的流年叠加、时间轴卡、K线卡同一帧更新（不再另画第二个十二宫）
+  const selectYearLinked = (year: number) => {
+    setSelectedYear(year);
+    setLayerSel((prev) => (prev.layer === "yearly" || prev.layer === "decadal")
+      ? { ...prev, year } : prev);
+  };
   const selectDecade = (d: FortuneDecade) => {
     if (selectedYear >= d.startYear && selectedYear <= d.endYear) return;
     const now = timeline?.currentYear ?? new Date().getFullYear();
-    setSelectedYear(now >= d.startYear && now <= d.endYear ? now : d.startYear);
+    selectYearLinked(now >= d.startYear && now <= d.endYear ? now : d.startYear);
   };
-  const showDual = () => {
-    setFeatureTab("dual"); setDrawerOpen(true);
-    requestAnimationFrame(() =>
-      drawerRef.current?.scrollIntoView({ behavior: animOn ? "smooth" : "auto", block: "nearest" }));
-  };
-  const openTab = (tab: typeof featureTab) => {
-    if (drawerOpen && featureTab === tab) { setDrawerOpen(false); return; }
-    setFeatureTab(tab); setDrawerOpen(true);
-  };
-  const openFeature = (tab: typeof featureTab) => {
-    setFeatureTab(tab); setDrawerOpen(true);
-    requestAnimationFrame(() =>
-      drawerRef.current?.scrollIntoView({ behavior: animOn ? "smooth" : "auto", block: "nearest" }));
-  };
+  const showDual = () => openFeature("dual");
   // 四期：应期/流派结果推入对话（复用三层回答+盘面因果标注）
   const pushReasoning = (askText: string, reasoning: Reasoning) => {
     if (pending) return;
@@ -993,6 +1074,11 @@ export function App() {
       if (interpret) {
         const schoolLabel = sch === "feixing" ? "飞星" : sch === "sihua" ? "四化" : "三合";
         pushReasoning(`以${schoolLabel}视角解读${r.label}层（${r.dateLabel}）`, r.reasoning);
+        // 手机端对话在命盘下方，解读生成后滚过去让用户直接看到
+        if (window.innerWidth < 1024) {
+          requestAnimationFrame(() =>
+            scrollRef.current?.scrollIntoView({ behavior: animOn ? "smooth" : "auto", block: "start" }));
+        }
       }
     } catch { /* 叠加失败保留旧层，不打断对话 */ }
     finally { setLayerLoading(false); }
@@ -1074,7 +1160,12 @@ export function App() {
   const selectedDecade = timeline?.decades.find(
     (d) => selectedYear >= d.startYear && selectedYear <= d.endYear) ?? null;
   const layerOverlayData = layerResult?.layers[layerResult.layer] ?? null;
-  const yearOverlay: YearOverlay | null = overlayOn && layerResult && layerOverlayData ? {
+  // 时间层结果只在与当前选中年份一致时叠加；拖动时间轴/K线切年后立即改叠该年流年四化，
+  // 不被旧年份的时间层结果盖住。须核对结果自身的年份（dateLabel 以年份开头）：
+  // selectYearLinked 会先把 layerSel.year 改成新年份，只比 layerSel 会误判旧结果为新年份
+  const layerMatchesYear = layerSel.year === selectedYear
+    && layerResult !== null && Number.parseInt(layerResult.dateLabel, 10) === selectedYear;
+  const yearOverlay: YearOverlay | null = overlayOn && layerResult && layerOverlayData && layerMatchesYear ? {
     year: layerSel.year,
     badges: layerOverlayData.mutagen,
     yearlyMingPalace: layerOverlayData.palace,
@@ -1091,22 +1182,108 @@ export function App() {
   } : null;
 
   const mingStar = chart.palaces.find((p) => p.name === "命宫")?.majorStars[0]?.name;
-  // 合盘模式：左侧可在甲方/乙方盘之间切换；功能页签只保留双人模块
+  // 合盘模式：左侧可在甲方/乙方盘之间切换；工具卡只出双人模块
   const sideChart = partner && hemingSide === "b" ? partner.chart : chart;
   const sideLabel = hemingSide === "a" ? "甲方" : "乙方";
-  const effectiveTab = partner && featureTab !== "heming" && featureTab !== "reltime" && featureTab !== "more"
-    ? "heming" : featureTab;
   const activePatternObj = chart.patterns.find((p) => p.name === activePattern);
   const patternConditions = activePatternObj ? derivePatternConditions(chart, activePatternObj) : [];
   const litConditions = patternConditions.slice(0, patternStep);
   const flipped = flippedPalace ? sideChart.palaces.find((p) => p.name === flippedPalace) : undefined;
+
+  // 工具卡内容：与原底部抽屉同一批面板，全部保留，只是改在对话流里出卡
+  const renderTool = (tool: ToolKey) => {
+    if (partner && tool !== "heming" && tool !== "reltime" && tool !== "more") return null;
+    switch (tool) {
+      case "fortune": return (
+        <div className="grid items-start gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--dim)]">
+            拖时间轴或点 K 线，流年四化、流年命宫金框、大限徽章直接标在左栏主命盘上
+            <span className="rounded-full bg-[var(--gold)] px-2.5 py-0.5 font-bold text-[#131a2c]" aria-live="polite">
+              {selectedYear} 年{yearEntry ? ` · 流年${yearEntry.stemBranch}` : ""}
+              {selectedDecade ? ` · ${selectedDecade.palace}大限` : ""}
+            </span>
+          </p>
+          <TimelineCard chart={chart} timeline={timeline} error={timelineError}
+            onRetry={() => setTimelineKey((k) => k + 1)}
+            selectedYear={selectedYear} onSelectYear={selectYearLinked}
+            overlayOn={overlayOn} onOverlayChange={setOverlayOn}
+            pending={!!pending} onAnalyzeYear={analyzeYear} onShowDual={showDual}
+            palaceScores={palaceScores} />
+          <KLineCard chart={chart} timeline={timeline} selectedYear={selectedYear}
+            onSelectDecade={selectDecade} pending={!!pending}
+            onAnalyzeDecade={analyzeDecade}
+            palaceScores={palaceScores} />
+        </div>
+      );
+      case "daily": return <div className="mx-auto max-w-xl"><DailyCard birth={birth} onAsk={askFree} /></div>;
+      case "yingqi": return <YingqiPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "flying": return <FlyingStarsPanel birth={birth} chart={chart}
+        palace={flyPalace} onPalaceChange={setFlyPalace} pending={!!pending}
+        onAnnotateFlies={annotateFlies} onPushReasoning={pushReasoning} />;
+      case "decision": return <DecisionPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "zeri": return <ZeriPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "warning": return <WarningPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "ji": return <JiTracePanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "onematter": return <OneMatterPanel pending={!!pending}
+        onRun={(matter, horizonYears) => askOneMatter(matter, horizonYears)} />;
+      case "duanyu": return <DuanyuPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "morning": return <MorningPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "atlas": return <PatternAtlasPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "chain": return <SihuaChainPanel birth={birth} star={chainStar} onStarChange={setChainStar}
+        pending={!!pending} onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "monthly": return <YingqiMonthlyPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "handover": return <DecadeHandoverPanel birth={birth} pending={!!pending}
+        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
+      case "dual": return <DualChartCard chart={chart} timeline={timeline} selectedYear={selectedYear}
+        heatOn={heatOn} palaceScores={palaceScores}
+        onSelectPalace={(name) => { flipPalace(name); showChart(); }}
+        mode={dualMode} onModeChange={setDualMode} />;
+      case "reltime": return partner ? <RelationshipTimelinePanel birthA={birth} birthB={partner.birth}
+        pending={!!pending} onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} /> : null;
+      case "heming": return partner ? <HemingCard chartA={chart} chartB={partner.chart} pending={!!pending}
+        onAnalyze={(focus, label) => analyzeHeming(focus, label)}
+        onSelectPalaceA={(name) => { flipPalace(name); showChart(); }} /> : null;
+      case "more": return (
+        <div className="mx-auto max-w-xl">
+          {partner ? (
+            <>
+              <HemingPosterCard chartA={chart} chartB={partner.chart}
+                conclusion={[...messages].reverse().find((m) => m.reasoning?.summary)?.reasoning?.summary
+                  ?? hemingOpeningSummary(chart, partner.chart).headline} />
+              <p className="mt-3 text-center text-[12px] leading-5 text-[var(--dim)]">
+                每条合盘回答下方可「生成问答长图」保存；音效与动画开关在页面右上角。
+              </p>
+            </>
+          ) : (
+            <>
+              <PosterCard chart={chart}
+                conclusion={[...messages].reverse().find((m) => m.reasoning?.summary)?.reasoning?.summary
+                  ?? openingSummary(chart).headline} />
+              <p className="mt-3 text-center text-[12px] leading-5 text-[var(--dim)]">
+                每条回答下方可「生成问答长图」保存；音效与动画开关在页面右上角。
+              </p>
+            </>
+          )}
+        </div>
+      );
+    }
+  };
 
   return (
     <div data-anim={animOn ? "on" : "off"} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <Starfield animOn={animOn} soulStar={mingStar ?? chart.soulStar} />
       <LinkOverlay link={animOn ? hoverLink : null} />
-      <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-col px-3 pb-4 lg:h-dvh lg:px-5 lg:pb-3">
+      <main className="relative z-10 mx-auto flex h-dvh w-full max-w-6xl flex-col px-3 pb-3 lg:px-5">
         <header className="flex shrink-0 items-center justify-between gap-3 pt-3">
           <p className="min-w-0 truncate text-sm text-[var(--dim)]">
             {partner ? (
@@ -1145,8 +1322,11 @@ export function App() {
           </span>
         </header>
 
-        <div className="mt-3 grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[400px_minmax(0,1fr)]">
-          <section aria-label="命盘" ref={chartWrapRef} className="chart-scroll scroll-mt-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:pb-2">
+        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-cols-[400px_minmax(0,1fr)]">
+          <section aria-label="命盘" ref={chartWrapRef}
+            className="chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[54dvh] lg:pr-1 lg:pb-2">
+            {/* 命盘区：盘面 + 点宫位菜单 + 时间层横条，徽章/详解在下方滚动 */}
+            <div className="bg-[var(--bg)] pb-1">
             <button type="button" onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen}
               className="flex w-full items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm lg:hidden">
               <span className="font-ziwei-serif font-bold">
@@ -1194,9 +1374,10 @@ export function App() {
               {!partner && (
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <SchoolSwitch school={school} onChange={changeSchool} />
-                  <span className="text-[11px] text-[var(--dim)]">
-                    {school === "feixing" ? "飞星：重宫干飞化落点"
-                      : school === "sihua" ? "四化：重禄权科忌因果链" : "三合：重三方四正会照"}
+                  <span className="hidden text-[11px] text-[var(--dim)] sm:inline">
+                    {school === "feixing" ? "飞星：流年/流月取命宫宫干飞化"
+                      : school === "sihua" ? "四化：流年取太岁干、流月取月干"
+                      : "三合：流年取太岁干、流月取月干"}
                   </span>
                 </div>
               )}
@@ -1208,7 +1389,7 @@ export function App() {
                   entering={entering && animOn} animOn={animOn} hoverAnn={hoverAnn}
                   flippedPalace={flippedPalace} flipKey={flipKey}
                   heatOn={!partner && heatOn} palaceScores={palaceScores}
-                  yearOverlay={partner ? null : yearOverlay}
+                  yearOverlay={partner ? null : yearOverlay} compact
                   patternPalaces={partner ? new Set<string>() : new Set(litConditions.map((c) => c.palace))}
                   patternStars={partner ? new Set<string>() : new Set(litConditions.flatMap((c) => c.star ? [c.star] : []))} />
                 {entering && animOn && (
@@ -1219,15 +1400,52 @@ export function App() {
                 )}
               </div>
 
-              {/* 基础能力：时间层选择器（大限/流年/流月/流日/流时） */}
+              {/* 点宫位菜单：直接解读此宫 / 飞星模拟 / 追踪因果链 */}
+              {flipped && (
+                <div className="flip-in mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  role="group" aria-label={`${flipped.name}菜单`}>
+                  <span className="shrink-0 font-ziwei-serif text-[13px] font-black text-[var(--gold)]">
+                    {partner ? `${sideLabel}·` : ""}{flipped.name}
+                  </span>
+                  <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
+                    aria-label={partner ? `结合双盘解读${sideLabel}${flipped.name}` : `解读${flipped.name}`}
+                    className="shrink-0 whitespace-nowrap rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
+                    {partner ? "结合双盘解读此宫" : "解读此宫"}
+                  </button>
+                  {!partner && (
+                    <button type="button" onClick={() => openFlying(flipped.name)}
+                      aria-label={`飞星模拟${flipped.name}宫干飞化，卡片进对话流`}
+                      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
+                      飞星模拟
+                    </button>
+                  )}
+                  {!partner && [...flipped.majorStars, ...flipped.minorStars].map((st) => (
+                    <button key={st.name} type="button" onClick={() => openChain(st.name)}
+                      aria-label={`追踪${st.name}四化因果链，卡片进对话流`}
+                      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] px-2.5 py-1.5 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                      追踪{st.name}因果链
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setFlippedPalace(null)} aria-label="关闭宫位菜单"
+                    className="shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1.5 text-[12px] text-[var(--dim)]">
+                    关闭
+                  </button>
+                </div>
+              )}
+              {/* 盘下紧凑时间层横条（大限/流年/流月/流日/流时点选叠加+解读此层） */}
               {!partner && timeline && (
                 <TimeLayerSelector
                   decades={timeline.decades} years={timeline.years}
                   birthYear={timeline.birthYear} currentYear={timeline.currentYear}
+                  school={school}
                   sel={layerSel} result={layerResult} loading={layerLoading}
                   onSelect={selectLayer}
                   onInterpret={() => void fetchLayer(layerSel, school, true)} />
               )}
+
+            </div>
+            </div>
+            <div className={chartOpen ? "" : "hidden lg:block"}>
 
               {/* 合盘：双方互照要点（替代单人格格局徽章） */}
               {partner && (
@@ -1244,7 +1462,7 @@ export function App() {
                     )}
                   </ul>
                   <p className="mt-1 text-[11px] text-[var(--dim)]">
-                    点{sideLabel}盘任意宫位看详解；下方「合盘雷达与互照」页签看双盘连线与五维雷达。
+                    点{sideLabel}盘任意宫位出菜单解读此宫；合盘雷达与双盘连线卡在右侧对话流里，点输入框「+」可再打开。
                   </p>
                 </div>
               )}
@@ -1360,26 +1578,6 @@ export function App() {
                       </button>
                     ))}
                   </p>
-                  <span className="mt-2 flex flex-wrap gap-1.5">
-                    <button type="button" disabled={!!pending} onClick={() => explainPalace(flipped.name)}
-                      className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[#131a2c] disabled:opacity-50">
-                      {partner ? `结合双盘讲${sideLabel}这一宫` : "让 Agent 讲这一宫"}
-                    </button>
-                    {!partner && (
-                      <button type="button" onClick={() => openFlying(flipped.name)}
-                        aria-label={`飞星模拟${flipped.name}宫干飞化`}
-                        className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
-                        飞星模拟这一宫
-                      </button>
-                    )}
-                    {!partner && [...flipped.majorStars, ...flipped.minorStars].map((s) => (
-                      <button key={s.name} type="button" onClick={() => openChain(s.name)}
-                        aria-label={`追踪${s.name}四化因果链：谁生它、它冲谁、应期年份`}
-                        className="rounded-full border border-[var(--border)] px-2.5 py-1.5 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
-                        追踪{s.name}因果链
-                      </button>
-                    ))}
-                  </span>
                 </div>
               )}
 
@@ -1427,10 +1625,15 @@ export function App() {
             </div>
           </section>
 
+          {/* 右栏对话为主区：回答与工具卡都在这条流里 */}
           <section aria-label="与 Agent 对话"
-            className="flex h-[78dvh] min-w-0 flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] lg:h-auto lg:min-h-0">
+            className="flex min-h-0 min-w-0 flex-1 flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
             <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4 sm:px-5">
-              {messages.map((m, mi) => (
+              {messages.map((m, mi) => m.tool ? (
+                <ToolCard key={m.id} label={TOOL_LABELS[m.tool]}>
+                  {renderTool(m.tool)}
+                </ToolCard>
+              ) : (
                 <MessageBubble key={m.id} msg={m} pending={!!pending}
                   chart={chart} partner={!!partner} partnerChart={partner?.chart}
                   question={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text ?? ""}
@@ -1455,7 +1658,9 @@ export function App() {
                 <div className="flex items-start gap-2.5" aria-live="polite">
                   <AgentAvatar />
                   <div className="rounded-2xl rounded-tl-md bg-[var(--surface-2)] px-3.5 py-2.5 text-sm text-[var(--dim)]">
-                    {pending} · {(pending.includes("会诊")
+                    {pending} · {(pending.includes("双版对比")
+                      ? ["同一问题两版并行生成中", "原模式直接成文，大脑模式走五层骨架分步权衡", "正在并排两版供你判好坏"]
+                      : pending.includes("会诊")
                       ? ["正在请三位命理师入座查图谱", "三位正在立论并互相质证", "AI 正在汇总会诊共识"]
                       : pending.includes("多流派")
                       ? ["正在查三派各自的图谱依据", "正在对照天纪、飞星、三合三种视角", "AI 正在汇总三派异同成文"]
@@ -1469,121 +1674,152 @@ export function App() {
             </div>
 
             <div className="border-t border-[var(--border)] px-3.5 pb-safe pt-3 sm:px-5">
-              <p className="mb-2 flex items-center gap-1.5 text-[11px] text-[var(--dim)]">
-                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-[#4d8a72]" />
+              <p className="mb-1 hidden items-center gap-1.5 truncate text-[11px] text-[var(--dim)] sm:flex">
+                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#4d8a72]" />
                 {partner
-                  ? "双人合盘 AI 分析已启用（内置大模型，无需配置）· 双盘 + 合盘图谱为推理依据"
-                  : "AI 综合分析已启用（内置大模型，无需配置）· 知识图谱为推理依据"}
+                  ? "双人合盘 AI 分析已启用 · 双盘 + 合盘图谱为推理依据"
+                  : "AI 综合分析已启用 · 知识图谱为推理依据"}
               </p>
               {!partner && (
                 <AgeRecommendations birthDate={birth.date} pending={!!pending} onAsk={askFree} />
               )}
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label={partner ? "合盘功能选择" : "功能选择"}>
-                {partner ? (<>
+              {/* 大脑模式：一行小开关 + 双版对比，不再占大块说明区 */}
+              <div className="mb-1.5 flex items-center gap-2 px-1">
+                <button type="button" role="switch" aria-checked={brainOn} disabled={!!pending}
+                  aria-label="大脑模式开关：开启后对话解读走五层骨架、分步权衡、置信度与案例类比"
+                  title="开启后：五层骨架（结构→动力→时间→关系→校准）+ 列矛盾信号→权衡→主次→断语 + 置信度 + 案例类比。关 = 原解读模式。"
+                  onClick={() => setBrain(!brainOn)}
+                  className="flex shrink-0 items-center gap-1.5 disabled:opacity-50">
+                  <span aria-hidden="true"
+                    className={`relative inline-block h-5 w-9 rounded-full transition-colors ${brainOn ? "bg-[var(--gold)]" : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}>
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${brainOn ? "left-[18px] bg-[#131a2c]" : "left-0.5 bg-[var(--dim)]"}`} />
+                  </span>
+                  <span className={`text-[13px] font-bold ${brainOn ? "text-[var(--gold)]" : ""}`}>大脑模式</span>
+                </button>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--dim)]">
+                  {brainOn ? "开 · 五层骨架+权衡+置信度+案例类比" : "关 · 原解读模式"}
+                </span>
+                <button type="button" disabled={!!pending} onClick={compareBrain}
+                  aria-label="一键双版对比：同一问题生成原模式与大脑模式两版并排，判断哪版更好"
+                  className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] disabled:opacity-50">
+                  双版对比
+                </button>
+              </div>
+              {partner ? (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  role="group" aria-label="合盘常用解读">
                   {HEMING_TOPICS.map((t, i) => (
                     <button key={t.label} type="button" disabled={!!pending}
                       onClick={() => analyzeHeming(t.focus, t.label, t.ask)}
-                      className={`rounded-full border bg-[var(--bg)] px-3 py-1.5 text-sm disabled:opacity-50 ${i === 0
+                      className={`shrink-0 whitespace-nowrap rounded-full border bg-[var(--bg)] px-3 py-1.5 text-sm disabled:opacity-50 ${i === 0
                         ? "border-[var(--gold)] font-bold text-[var(--gold)]"
                         : "border-[var(--border)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
                       {t.label}
                     </button>
                   ))}
-                  <button type="button" disabled={!!pending} onClick={() => openFeature("reltime")}
-                    aria-label="关系时间线，未来10年关系逐年曲线，哪年最甜哪年最需要经营"
-                    className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                    关系时间线
+                </div>
+              ) : (
+                /* 常用入口只留五个，其余工具进输入框「+」菜单或直接打字触发 */
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  role="group" aria-label="常用入口">
+                  <button type="button" disabled={!!pending}
+                    onClick={() => askFree("结合我的命盘，详细说说我今天的运势和注意事项")}
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--gold)] bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
+                    今日运势
                   </button>
-                </>) : (<>
-                <button type="button" disabled={!!pending}
-                  onClick={() => askFree("结合我的命盘，详细说说我今天的运势和注意事项")}
-                  className="rounded-full border border-[var(--gold)] bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  今日运势
-                </button>
-                {TOPICS.map((t) => (
-                  <button key={t.topic} type="button" disabled={!!pending} onClick={() => askTopic(t)}
-                    className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
-                    {t.label}
+                  {TOPICS.filter((t) => t.topic === "overview" || t.topic === "yearly").map((t) => (
+                    <button key={t.topic} type="button" disabled={!!pending} onClick={() => askTopic(t)}
+                      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+                      {t.label}
+                    </button>
+                  ))}
+                  <button type="button" disabled={!!pending} onClick={() => askConsult()}
+                    aria-label="命理师会诊，天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+                    命理师会诊
                   </button>
-                ))}
-                <button type="button" disabled={!!pending} onClick={() => openFeature("yingqi")}
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  应期推演
+                  <button type="button" onClick={enterLinked}
+                    aria-label="时间轴与人生K线联动卡片进对话流，拖年份看流年四化叠加左栏主命盘"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                    时间轴+K线
+                  </button>
+                </div>
+              )}
+              {/* 输入框「+」工具菜单：分组选择，结果卡片嵌入对话流 */}
+              {plusOpen && (
+                <div className="mt-2 max-h-[42dvh] space-y-2 overflow-y-auto rounded-xl border border-[var(--gold)]/50 bg-[var(--bg)] px-3 py-2.5"
+                  role="group" aria-label="工具菜单">
+                  {(partner ? [
+                    { group: "合盘", tools: [
+                      { label: "合盘雷达与互照", hint: "合盘雷达与双盘互照连线，卡片进对话流", run: () => openFeature("heming") },
+                      { label: "关系时间线", hint: "关系时间线，未来10年关系逐年曲线，哪年最甜哪年最需要经营", run: () => openFeature("reltime") },
+                      { label: "合盘海报", hint: "合盘海报，生成可保存的双人海报卡", run: () => openFeature("more") },
+                    ] },
+                  ] : [
+                    { group: "解读", tools: TOPICS
+                      .filter((t) => !["overview", "yearly"].includes(t.topic))
+                      .map((t) => ({ label: t.label === "感情" ? "感情婚姻" : t.label === "健康" ? "健康提醒" : t.label === "大限" ? "大限运势" : t.label,
+                        hint: `${t.label}，在对话里解读`, run: () => askTopic(t) })) },
+                    { group: "运势", tools: [
+                      { label: "时间轴+K线联动", hint: "时间轴与人生K线联动，卡片进对话流与左栏主盘同屏", run: () => openFeature("fortune") },
+                      { label: "每日运势卡", hint: "每日运势卡，流日推算可保存图片，卡片进对话流", run: () => openFeature("daily") },
+                      { label: "每日晨报", hint: "每日晨报，流日四化、今日宜慎与寄语，卡片进对话流", run: () => openFeature("morning") },
+                      { label: "运势预警", hint: "运势预警，未来12个月关键月份预警列表，卡片进对话流", run: () => openFeature("warning") },
+                      { label: "双盘对照", hint: "本命与流年双盘对照，卡片进对话流", run: () => openFeature("dual") },
+                      { label: "命盘海报", hint: "命盘海报，生成可保存的海报卡", run: () => openFeature("more") },
+                    ] },
+                    { group: "推演", tools: [
+                      { label: "应期推演", hint: "应期推演，过去大事校验与未来5年窗口，卡片进对话流", run: () => openFeature("yingqi") },
+                      { label: "应期到月", hint: "应期精确到月，大事逐月流月应象与未来12个月关键窗口，卡片进对话流", run: () => openFeature("monthly") },
+                      { label: "大限交接", hint: "大限交接推演，换大限前后三年转折带与新旧大限对照，卡片进对话流", run: () => openFeature("handover") },
+                      { label: "化忌溯源", hint: "化忌溯源倒计时，定位当前化忌冲照宫位、持续多久、何时转运，卡片进对话流", run: () => openFeature("ji") },
+                    ] },
+                    { group: "决策", tools: [
+                      { label: "一事一断", hint: "一事一断，输入一件事在对话里看成败倾向、应期窗口与变数", run: () => openFeature("onematter") },
+                      { label: "决策沙盘", hint: "决策沙盘，输入纠结事项与选项做时机推演对比，卡片进对话流", run: () => openFeature("decision") },
+                      { label: "择日助手", hint: "择日助手，按命盘逐日推算吉日排名，卡片进对话流", run: () => openFeature("zeri") },
+                      { label: "断语鉴定", hint: "断语鉴定，输入别人给的断语核查图谱依据与盘面是否真有此象，卡片进对话流", run: () => openFeature("duanyu") },
+                    ] },
+                    { group: "研习", tools: [
+                      { label: "格局图鉴", hint: "格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处，卡片进对话流", run: () => openFeature("atlas") },
+                      { label: "四化因果链", hint: "四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份，卡片进对话流", run: () => openChain() },
+                      { label: "飞星模拟器", hint: "飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络，卡片进对话流", run: () => openFlying() },
+                      { label: "多流派对照", hint: "多流派对照，直接在对话里看天纪、飞星、三合三派对照答案", run: () => askSchools() },
+                    ] },
+                  ]).map(({ group, tools }) => (
+                    <div key={group} className="flex items-start gap-2">
+                      <span className="w-9 shrink-0 pt-1.5 text-[12px] font-bold text-[var(--gold)]">{group}</span>
+                      <span className="flex min-w-0 flex-1 flex-wrap gap-1.5" role="group" aria-label={`${group}工具`}>
+                        {tools.map((t) => (
+                          <button key={t.label} type="button" disabled={!!pending}
+                            onClick={() => { setPlusOpen(false); t.run(); }}
+                            aria-label={t.hint}
+                            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+                            {t.label}
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-[var(--dim)]">
+                    也可以直接打字触发，如「一事一断：今年换工作」「格局图鉴」「时间轴」。
+                  </p>
+                </div>
+              )}
+              <div className="mt-2.5 flex items-start gap-2">
+                <button type="button" aria-expanded={plusOpen}
+                  aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、研习分组工具"}
+                  onClick={() => setPlusOpen((v) => !v)}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xl font-bold leading-none ${plusOpen
+                    ? "border-[var(--gold)] bg-[var(--gold)] text-[#131a2c]"
+                    : "border-[var(--gold)]/70 bg-[var(--bg)] text-[var(--gold)]"}`}>
+                  {plusOpen ? "×" : "+"}
                 </button>
-                <button type="button" disabled={!!pending} onClick={() => askSchools()}
-                  aria-label="多流派对照，直接在对话里看天纪、飞星、三合三派对照答案"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  多流派对照
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => askConsult()}
-                  aria-label="命理师会诊，天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文"
-                  className="rounded-full border border-[var(--gold)] bg-[var(--gold)] px-3 py-1.5 text-sm font-bold text-[#131a2c] disabled:opacity-50">
-                  命理师会诊
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFlying()}
-                  aria-label="飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  飞星模拟器
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("decision")}
-                  aria-label="决策沙盘，输入纠结事项与选项做时机推演对比"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  决策沙盘
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("zeri")}
-                  aria-label="择日助手，按命盘逐日推算吉日排名"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  择日助手
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("warning")}
-                  aria-label="运势预警，未来12个月关键月份预警列表"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  运势预警
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("ji")}
-                  aria-label="化忌溯源倒计时，定位当前化忌冲照宫位、持续多久、何时转运"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  化忌溯源
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("onematter")}
-                  aria-label="一事一断，输入一件事在对话里看成败倾向、应期窗口与变数"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  一事一断
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("duanyu")}
-                  aria-label="断语鉴定，输入别人给的断语核查图谱依据与盘面是否真有此象"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  断语鉴定
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("morning")}
-                  aria-label="每日晨报，流日四化、今日宜慎与寄语，生成晨报卡保存"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  每日晨报
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("atlas")}
-                  aria-label="格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  格局图鉴
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openChain()}
-                  aria-label="四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  四化因果链
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("monthly")}
-                  aria-label="应期精确到月，大事逐月流月应象与未来12个月关键窗口"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  应期到月
-                </button>
-                <button type="button" disabled={!!pending} onClick={() => openFeature("handover")}
-                  aria-label="大限交接推演，换大限前后三年转折带与新旧大限对照"
-                  className="rounded-full border border-[var(--gold)]/70 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-50">
-                  大限交接
-                </button>
-                </>)}
+                <div className="min-w-0 flex-1">
+                  <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
+                </div>
               </div>
-              <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
-              <p className="mt-2 text-[11px] leading-4 text-[var(--dim)]">
+              <p className="mt-2 hidden text-[11px] leading-4 text-[var(--dim)] sm:block">
                 {partner
                   ? "先看结论，点关键点展开分析，再点「依据」核对合盘图谱原文。只谈相处倾向，不作婚嫁断言。"
                   : "先看结论，点关键点展开分析，再点「依据」核对图谱原文。传统文化参考，不构成重大决策依据。"}
@@ -1592,161 +1828,6 @@ export function App() {
           </section>
         </div>
 
-        {/* 功能抽屉：页签一次只展示一个模块，长内容内部滚动，不再纵向堆叠 */}
-        <section aria-label="功能区" ref={drawerRef}
-          className="mt-3 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
-          <div className="flex items-center gap-1 overflow-x-auto px-2 py-1.5" role="tablist" aria-label="功能页签">
-            {(partner ? ([
-              ["heming", "合盘雷达与互照"], ["reltime", "关系时间线"], ["more", "合盘海报与更多"],
-            ] as const) : ([
-              ["fortune", "运势时间轴"], ["atlas", "格局图鉴"],
-              ["chain", "因果链"], ["monthly", "应期到月"],
-              ["handover", "大限交接"], ["ji", "化忌溯源"],
-              ["onematter", "一事一断"], ["duanyu", "断语鉴定"],
-              ["morning", "每日晨报"], ["flying", "飞星模拟"],
-              ["decision", "决策沙盘"], ["zeri", "择日助手"],
-              ["warning", "运势预警"], ["yingqi", "应期推演"],
-              ["kline", "人生K线"], ["dual", "双盘对照"],
-              ["more", "海报与更多"],
-            ] as const)).map(([tab, label]) => {
-              const active = drawerOpen && effectiveTab === tab;
-              return (
-                <button key={tab} type="button" role="tab" aria-selected={active}
-                  aria-expanded={active}
-                  onClick={() => openTab(tab)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm ${active
-                    ? "bg-[var(--gold)] font-bold text-[#131a2c]"
-                    : "text-[var(--dim)] hover:text-[var(--gold)]"}`}>
-                  {label}
-                </button>
-              );
-            })}
-            <button type="button" onClick={() => setDrawerOpen((v) => !v)}
-              aria-label={drawerOpen ? "收起功能区，给对话更多空间" : "展开功能区"}
-              className="ml-auto shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--dim)]">
-              {drawerOpen ? "收起 ▼" : "展开 ▲"}
-            </button>
-          </div>
-          {drawerOpen && (
-            <div className={`chart-scroll border-t border-[var(--border)] px-3 py-3 lg:overflow-y-auto ${["yingqi", "flying", "decision", "zeri", "warning", "ji", "duanyu", "morning", "reltime", "atlas", "chain", "monthly", "handover"].includes(effectiveTab) ? "lg:max-h-[62dvh]" : "lg:max-h-[40dvh]"}`}>
-              {effectiveTab === "fortune" && (
-                <div className="grid items-start gap-4 lg:grid-cols-2">
-                  <TimelineCard chart={chart} timeline={timeline} error={timelineError}
-                    onRetry={() => setTimelineKey((k) => k + 1)}
-                    selectedYear={selectedYear} onSelectYear={setSelectedYear}
-                    overlayOn={overlayOn} onOverlayChange={setOverlayOn}
-                    pending={!!pending} onAnalyzeYear={analyzeYear} onShowDual={showDual}
-                    palaceScores={palaceScores} />
-                  <DailyCard birth={birth} onAsk={askFree} />
-                </div>
-              )}
-              {effectiveTab === "yingqi" && !partner && (
-                <YingqiPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "flying" && !partner && (
-                <FlyingStarsPanel birth={birth} chart={chart}
-                  palace={flyPalace} onPalaceChange={setFlyPalace}
-                  pending={!!pending}
-                  onAnnotateFlies={annotateFlies} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "decision" && !partner && (
-                <DecisionPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "zeri" && !partner && (
-                <ZeriPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "warning" && !partner && (
-                <WarningPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "ji" && !partner && (
-                <JiTracePanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "onematter" && !partner && (
-                <OneMatterPanel pending={!!pending}
-                  onRun={(matter, horizonYears) => askOneMatter(matter, horizonYears)} />
-              )}
-              {effectiveTab === "duanyu" && !partner && (
-                <DuanyuPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "morning" && !partner && (
-                <MorningPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "atlas" && !partner && (
-                <PatternAtlasPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "chain" && !partner && (
-                <SihuaChainPanel birth={birth} star={chainStar} onStarChange={setChainStar}
-                  pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "monthly" && !partner && (
-                <YingqiMonthlyPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "handover" && !partner && (
-                <DecadeHandoverPanel birth={birth} pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "reltime" && partner && (
-                <RelationshipTimelinePanel birthA={birth} birthB={partner.birth}
-                  pending={!!pending}
-                  onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />
-              )}
-              {effectiveTab === "kline" && (
-                <div className="mx-auto max-w-3xl">
-                  <KLineCard chart={chart} timeline={timeline} selectedYear={selectedYear}
-                    onSelectDecade={selectDecade} pending={!!pending}
-                    onAnalyzeDecade={analyzeDecade} onShowChart={showChart}
-                    palaceScores={palaceScores} />
-                </div>
-              )}
-              {effectiveTab === "dual" && (
-                <DualChartCard chart={chart} timeline={timeline} selectedYear={selectedYear}
-                  heatOn={heatOn} palaceScores={palaceScores}
-                  onSelectPalace={(name) => { flipPalace(name); showChart(); }}
-                  mode={dualMode} onModeChange={setDualMode} />
-              )}
-              {effectiveTab === "heming" && partner && (
-                <HemingCard chartA={chart} chartB={partner.chart} pending={!!pending}
-                  onAnalyze={(focus, label) => analyzeHeming(focus, label)}
-                  onSelectPalaceA={(name) => { flipPalace(name); showChart(); }} />
-              )}
-              {effectiveTab === "more" && (
-                <div className="mx-auto max-w-xl">
-                  {partner ? (
-                    <>
-                      <HemingPosterCard chartA={chart} chartB={partner.chart}
-                        conclusion={[...messages].reverse().find((m) => m.reasoning?.summary)?.reasoning?.summary
-                          ?? hemingOpeningSummary(chart, partner.chart).headline} />
-                      <p className="mt-3 text-center text-[12px] leading-5 text-[var(--dim)]">
-                        每条合盘回答下方可「生成问答长图」保存；双盘连线与契合度雷达在「合盘雷达与互照」页签；
-                        音效与动画开关在页面右上角。
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <PosterCard chart={chart}
-                        conclusion={[...messages].reverse().find((m) => m.reasoning?.summary)?.reasoning?.summary
-                          ?? openingSummary(chart).headline} />
-                      <p className="mt-3 text-center text-[12px] leading-5 text-[var(--dim)]">
-                        每条回答下方可「生成问答长图」保存；每日运势卡在「运势时间轴」页签；
-                        音效与动画开关在页面右上角。
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
       </main>
     </div>
   );
@@ -2464,7 +2545,7 @@ export interface YearOverlay {
 
 function ChartGrid({ chart, selected, onSelect, annotations, activeSection, pulseKey,
   entering, animOn, hoverAnn, flippedPalace, flipKey, patternPalaces, patternStars,
-  heatOn, palaceScores, yearOverlay }: {
+  heatOn, palaceScores, yearOverlay, compact }: {
   chart: Chart; selected: string; onSelect: (name: string) => void;
   annotations: ChartAnnotation[]; activeSection: number | null; pulseKey: number;
   entering: boolean; animOn: boolean; hoverAnn: ChartAnnotation | null;
@@ -2472,6 +2553,8 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
   patternPalaces: Set<string>; patternStars: Set<string>;
   heatOn: boolean; palaceScores: Map<string, PalaceScore>;
   yearOverlay: YearOverlay | null;
+  /** 三联动舞台手机端吸顶时压缩盘面：藏大限年龄行与重排宫名，给时间轴/K线留出同屏空间 */
+  compact?: boolean;
 }) {
   const byBranch = new Map(chart.palaces.map((p) => [p.branch, p]));
   const containerRef = useRef<HTMLDivElement>(null);
@@ -2600,11 +2683,13 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
               ...(heatOn && heat && !isActivePalace && !isPatternPalace
                 ? { backgroundColor: heatTint(heat.score) } : {}),
             }}
-            className={`heat-fade relative min-h-[104px] rounded-lg border p-1.5 text-left align-top transition-shadow ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
+            className={`heat-fade relative min-h-[104px] ${compact ? "max-lg:min-h-[70px]" : ""} rounded-lg border p-1.5 text-left align-top transition-shadow ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
               ? "palace-active border-[var(--gold)] bg-[var(--surface-2)] ring-2 ring-[var(--gold)]"
               : isPatternPalace
                 ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_rgba(201,168,106,0.45)] ring-1 ring-[var(--gold)]"
-                : isSelected
+                : isYearlyMing
+                  ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_14px_rgba(201,168,106,0.35)] ring-2 ring-[var(--gold)]"
+                  : isSelected
                   ? "border-[var(--gold)] bg-[var(--surface-2)] ring-1 ring-[var(--gold)]"
                   : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--gold)]"}`}>
             <span className="flex items-baseline justify-between">
@@ -2643,23 +2728,23 @@ function ChartGrid({ chart, selected, onSelect, annotations, activeSection, puls
               ))}
             </span>
             {p.decadal && (
-              <span className="mt-0.5 block text-[9px] text-[var(--dim)]">大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
+              <span className={`mt-0.5 text-[9px] text-[var(--dim)] ${compact ? "hidden lg:block" : "block"}`}>大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
             )}
             {yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace || layerPalaceName) && (
               <span className="mt-1 flex flex-wrap gap-0.5">
                 {layerPalaceName && (
-                  <span className="rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--gold)]">
+                  <span className={`rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--gold)] ${compact ? "hidden lg:inline-block" : ""}`}>
                     {yearOverlay.label ?? "流年"}·{layerPalaceName.replace("宫", "")}
                   </span>
                 )}
                 {isYearlyMing && (
-                  <span className="rounded border border-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--gold)]">
+                  <span className="rounded bg-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[#131a2c]">
                     {yearOverlay.label ?? "流年"}命
                   </span>
                 )}
                 {isDecadePalace && (
-                  <span className="rounded border border-[var(--border)] px-1 text-[9px] leading-3.5 text-[var(--dim)]">
-                    大限宫
+                  <span className="rounded border border-[var(--gold)] px-1 text-[9px] font-bold leading-3.5 text-[var(--gold)]">
+                    大限
                   </span>
                 )}
                 {yearBadges.map((b) => (
@@ -2832,8 +2917,8 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
       </dl>
       <p className="mt-2.5 text-[13px] leading-5 text-[var(--dim)]">
         {isHeming
-          ? "点下方合盘功能按钮，或直接问我们两个人的事；左侧可切换甲方/乙方盘，点任意宫位结合双盘讲解。合盘雷达、双盘互照连线与合盘海报在底部功能页签里。"
-          : "点下方功能按钮，或直接问我；点「命理师会诊」请天纪传人、飞星高手、三合派老师傅围桌会诊同一问题，逐轮质证引用图谱原文。七期专业工具已上线：格局活体图鉴逐项点亮成格条件、四化因果链单步追踪任意星曜、应期精确到月、大限交接推演；上方已按你的年龄段推荐解读重点。点命盘任意宫位可翻牌看详解。"}
+          ? "直接问我们两个人的事，或点下方合盘解读；点命盘任意宫位出菜单结合双盘讲解，合盘雷达卡就在下方对话流里。"
+          : "对着命盘直接问我，或点下方常用入口；点命盘任意宫位出菜单解读此宫，更多工具点输入框「+」或打字触发（如「格局图鉴」），结果都以卡片出在这条对话流里。"}
       </p>
       {onAsk && (
         <div className="mt-3">
@@ -2882,6 +2967,8 @@ function MessageBubble({ msg, pending, onFollowUp, onRetry, activeSection, onSec
         {msg.opening ? (
           <OpeningCard chart={msg.opening} onAsk={onFollowUp} pending={pending}
             partner={partner} partnerChart={partnerChart} />
+        ) : msg.compare ? (
+          <BrainCompareView compare={msg.compare} />
         ) : msg.schools ? (
           <>
             <SchoolsComparisonView result={msg.schools} pending={pending}
@@ -3016,6 +3103,15 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
         <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[#131a2c]">
           AI 综合分析
         </span>
+        {reasoning.brain ? (
+          <span className="rounded-full border border-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--gold)]">
+            大脑模式 · 置信度 {reasoning.brain.confidence}%
+          </span>
+        ) : (
+          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--dim)]">
+            原模式
+          </span>
+        )}
       </div>
 
       {/* 第一层：核心结论——专业判语大字金色 + 说人话通俗说明 */}
@@ -3115,6 +3211,8 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
         })}
       </div>
 
+      {reasoning.brain && <BrainTraceView brain={reasoning.brain} defaultOpen />}
+
       {reasoning.cautions.length > 0 && (
         <p className="mt-2.5 text-[12px] leading-5 text-[var(--dim)]">
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
@@ -3141,6 +3239,154 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
         </div>
       )}
       <EvidenceDetails reasoning={reasoning} />
+    </div>
+  );
+}
+
+
+/** 大脑模式推理轨迹：置信度条 + 五层骨架 + 矛盾信号权衡 + 主次裁决 + 案例类比。 */
+function BrainTraceView({ brain, defaultOpen }: {
+  brain: NonNullable<Reasoning["brain"]>; defaultOpen?: boolean;
+}) {
+  const dirStyle: Record<string, string> = {
+    "利好": "bg-[#4d8a72] text-white", "阻力": "bg-[var(--vermillion)] text-white",
+    "中性": "bg-[var(--surface-2)] text-[var(--dim)]",
+  };
+  return (
+    <details open={defaultOpen} className="mt-2.5 rounded-xl border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+      <summary className="cursor-pointer text-[13px] font-bold text-[var(--gold)]">
+        大脑推理过程 · 五层骨架 → 信号权衡 → 主次裁决
+      </summary>
+      <div className="mt-2.5 space-y-3 text-sm leading-6">
+        <div>
+          <p className="flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="font-bold">置信度 {brain.confidence}%</span>
+            <span aria-hidden="true" className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-[var(--surface-2)]">
+              <span className="block h-full rounded-full bg-[var(--gold)]" style={{ width: `${brain.confidence}%` }} />
+            </span>
+            <span className="text-[var(--dim)]">
+              {brain.confidence >= 85 ? "多层同向，可下断语" : brain.confidence >= 70 ? "主信号一致，断语带保留"
+                : brain.confidence >= 50 ? "矛盾显著，只说倾向" : "依据薄弱，仅供参考"}
+            </span>
+          </p>
+          <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">{brain.confidenceNote}</p>
+        </div>
+        <ol className="space-y-1" aria-label="五层骨架逐层判语">
+          {brain.layers.map((l, i) => (
+            <li key={l.name} className="flex gap-2 text-[13px] leading-5">
+              <span className="shrink-0 font-bold text-[var(--gold)]">{i + 1}·{l.name}</span>
+              <span className="opacity-90">{l.verdict}</span>
+            </li>
+          ))}
+        </ol>
+        <div>
+          <p className="text-[12px] font-bold text-[var(--dim)]">矛盾信号清单（方向 · 权重）</p>
+          <ul className="mt-1 space-y-1">
+            {brain.signals.map((x, i) => (
+              <li key={i} className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-5">
+                <span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${dirStyle[x.direction] ?? ""}`}>
+                  {x.direction}·{x.weight}
+                </span>
+                <span className="font-bold">{x.signal}</span>
+                <span className="text-[var(--dim)]">{x.note}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[13px] leading-5"><span className="font-bold text-[var(--gold)]">权衡</span>　{brain.weighing}</p>
+          <p className="mt-1 text-[13px] leading-5"><span className="font-bold text-[var(--gold)]">主次裁决</span>　{brain.priority}</p>
+        </div>
+        <p className="rounded-lg bg-[var(--surface)] px-3 py-2 text-[13px] leading-5">
+          <span className="font-bold text-[var(--gold)]">案例类比</span>　{brain.analogy}
+        </p>
+      </div>
+    </details>
+  );
+}
+
+/** 双版对比：同一问题原模式 vs 大脑模式并排（手机上下堆叠），底部投票判好坏。 */
+function BrainCompareView({ compare }: { compare: NonNullable<Msg["compare"]> }) {
+  const [vote, setVote] = useState<string | null>(null);
+  const [tally, setTally] = useState<{ brain: number; plain: number; tie: number }>(() => {
+    try { return JSON.parse(localStorage.getItem("guanxing-brain-votes") ?? "") as { brain: number; plain: number; tie: number }; }
+    catch { return { brain: 0, plain: 0, tie: 0 }; }
+  });
+  const cast = (v: "brain" | "plain" | "tie") => {
+    if (vote) return;
+    const next = { ...tally, [v]: tally[v] + 1 };
+    setTally(next); setVote(v);
+    try { localStorage.setItem("guanxing-brain-votes", JSON.stringify(next)); } catch { /* 忽略 */ }
+  };
+  const col = (label: string, r: Reasoning, isBrain: boolean) => (
+    <div className={`min-w-0 rounded-xl border px-3.5 py-3 ${isBrain
+      ? "border-[var(--gold)] bg-[var(--surface-2)]" : "border-[var(--border)] bg-[var(--bg)]"}`}>
+      <p className="flex flex-wrap items-center gap-1.5">
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${isBrain
+          ? "bg-[var(--gold)] text-[#131a2c]" : "border border-[var(--border)] text-[var(--dim)]"}`}>{label}</span>
+        {isBrain && r.brain && (
+          <span className="text-[11px] font-bold text-[var(--gold)]">置信度 {r.brain.confidence}%</span>
+        )}
+        {r.mode === "template" && <span className="text-[11px] text-[var(--vermillion)]">模板回退</span>}
+      </p>
+      {r.mode === "ai" && r.summary ? (
+        <>
+          <p className="font-ziwei-serif mt-2 text-[15px] font-bold leading-snug text-[var(--gold)]">{r.summary}</p>
+          {r.summaryPlain && <p className="mt-1.5 text-[13px] leading-5 opacity-90">说人话：{r.summaryPlain}</p>}
+          <ul className="mt-2 space-y-1.5">
+            {r.sections.map((sec, i) => (
+              <li key={i} className="text-[13px] leading-5">
+                <span className="font-bold">{sec.heading}</span>
+                <span className={`ml-1 rounded-full px-1.5 py-px text-[10px] font-bold ${TONE_STYLE[sec.tone] ?? ""}`}>{sec.tone}</span>
+                <span className="block opacity-85">{sec.verdict}</span>
+              </li>
+            ))}
+          </ul>
+          {r.cautions.length > 0 && (
+            <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">提醒：{r.cautions.join("；")}</p>
+          )}
+        </>
+      ) : (
+        <p className="mt-2 whitespace-pre-line text-[13px] leading-5">{r.aiNote ?? r.conclusion}</p>
+      )}
+      {isBrain && r.brain && <BrainTraceView brain={r.brain} defaultOpen />}
+      {isBrain && !r.brain && r.mode === "ai" && (
+        <p className="mt-2 text-[12px] text-[var(--vermillion)]">大脑模式本轮未产出推理轨迹，请重试对比。</p>
+      )}
+    </div>
+  );
+  return (
+    <div>
+      <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">
+        双版对比 · 同一问题，两种解读
+      </h3>
+      <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+        问题：{compare.question}。左为原模式（直接综合成文），右为大脑模式（五层骨架+信号权衡+置信度+案例类比）。
+        看结论是否一致、大脑版的权衡是否说服你、置信度是否诚实，再投票。
+      </p>
+      <div className="mt-2.5 grid gap-2.5 md:grid-cols-2">
+        {col("原模式 · 关", compare.plain, false)}
+        {col("大脑模式 · 开", compare.brain, true)}
+      </div>
+      <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+        <p className="text-[13px] font-bold">你判哪版更好？</p>
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="双版对比投票">
+          {([["brain", "大脑版更好"], ["plain", "原版更好"], ["tie", "差不多"]] as const).map(([v, label]) => (
+            <button key={v} type="button" disabled={!!vote} onClick={() => cast(v)}
+              aria-pressed={vote === v}
+              className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold disabled:opacity-70 ${vote === v
+                ? "bg-[var(--gold)] text-[#131a2c]" : "border border-[var(--gold)]/70 text-[var(--gold)]"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[12px] text-[var(--dim)]" aria-live="polite">
+          {vote ? "已记录你的判断。" : "投票只存在本机浏览器。"}
+          累计：大脑版 {tally.brain} · 原版 {tally.plain} · 差不多 {tally.tie}
+          {tally.brain + tally.plain + tally.tie >= 3 && (
+            tally.brain > tally.plain ? "——目前大脑版占优，建议保持开启。"
+            : tally.plain > tally.brain ? "——目前原版占优，大脑模式可能还不适合你，可先关闭。"
+            : "——两版打平，按喜好开关即可。")}
+        </p>
+      </div>
     </div>
   );
 }
@@ -3214,6 +3460,27 @@ function CitationList({ title, items }: {
   );
 }
 
+/** 对话流工具卡：标题行可收起/展开，内容为原工具面板，盘面同步联动标注 */
+function ToolCard({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <article aria-label={`${label}工具卡`}
+      className="rounded-xl border border-[var(--gold)]/40 bg-[var(--bg)]/70 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="text-[var(--gold)]">✦</span>
+        <h3 className="min-w-0 flex-1 truncate font-ziwei-serif text-[15px] font-bold">{label}</h3>
+        <button type="button" aria-expanded={open}
+          aria-label={open ? `收起${label}工具卡` : `展开${label}工具卡`}
+          onClick={() => setOpen((v) => !v)}
+          className="shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+          {open ? "收起 ▴" : "展开 ▾"}
+        </button>
+      </div>
+      {open && <div className="mt-2.5">{children}</div>}
+    </article>
+  );
+}
+
 function AskForm({ pending, onAsk, partner }: {
   pending: boolean; onAsk: (q: string) => void; partner?: boolean;
 }) {
@@ -3227,7 +3494,7 @@ function AskForm({ pending, onAsk, partner }: {
           return;
         }
         setError(""); onAsk(question.trim()); setQuestion("");
-      }} className="mt-2.5">
+      }}>
       <div className="flex gap-2">
         <input aria-label={partner ? "向 Agent 提问我们两个人的事" : "向 Agent 提问"}
           placeholder={partner ? "问问我们两个人，如：我们适合一起创业吗" : "对着这张盘问我，如：我的事业宫怎么样"}
