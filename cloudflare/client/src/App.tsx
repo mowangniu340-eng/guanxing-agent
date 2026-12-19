@@ -3,6 +3,7 @@ useEffect, useLayoutEffect, useRef, useState,
 type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
 } from "react";
 import { api, type ApiResponse } from "./api";
+import { ConclusionCard } from "./conclusion-card";
 import {
 DualChartCard, HeatLegend, KLineCard, TimelineCard,
 heatChip, heatTint, locateMutagen, scorePalaces,
@@ -34,9 +35,23 @@ LedgerPanel, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
 import {
 ForkPanel, MentorPanel, MoodDiaryPanel, TheaterPanel,
 } from "./phase9";
+import {
+AccountPanel, LoginScreen, SavedChartsSection, UserChip,
+type AuthUser, type BirthLike,
+} from "./auth";
+import {
+clearGuestData, clearScopeCache, getToken, hydrateUserData, readData, setScope, setToken, writeData,
+} from "./storage";
+import {
+guestTrialUsed, setGuestMode, subscribeGuestTrial,
+} from "./guest-trial";
+import {
+TOUR_STEPS, TourOverlay, TourWaitingChip,
+guestTourDone, guestTourDoneInSession, markGuestTourDone,
+} from "./onboarding";
 
-const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
+const FIELDS = { askAgent: { question: { name: "question", maxLength: 120 } } };
 type Chart = ApiResponse<typeof api, "castChart">["chart"];
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 type Topic = "overview" | "yearly" | "career" | "love" | "health" | "decadal" | "pattern";
@@ -610,14 +625,26 @@ export function App() {
   const [flyPalace, setFlyPalace] = useState("命宫");
   // 输入框「+」工具菜单（分组选择，结果卡片进对话流）
   const [plusOpen, setPlusOpen] = useState(false);
-  // 大脑模式开关（五层骨架+分步权衡+置信度+案例类比），选择存 localStorage
-  const [brainOn, setBrainOn] = useState<boolean>(() => {
-    try { return localStorage.getItem("guanxing-brain") === "on"; } catch { return false; }
-  });
+  // 大脑模式开关（五层骨架+分步权衡+置信度+案例类比），选择按账号保存
+  const [brainOn, setBrainOn] = useState<boolean>(() => readData("brain") === "on");
   const setBrain = (v: boolean) => {
     setBrainOn(v);
-    try { localStorage.setItem("guanxing-brain", v ? "on" : "off"); } catch { /* 忽略 */ }
+    writeData("brain", v ? "on" : "off");
   };
+  // 用户账号：登录界面 + 每用户单独管理（数据按账号隔离；
+  // 游客只能体验一次：排盘 + 一次完整解读，数据不保存，见 guest-trial.ts）
+  const [authChecking, setAuthChecking] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [guest, setGuest] = useState(false);
+  const [trialUsed, setTrialUsed] = useState<boolean>(() => guestTrialUsed());
+  const [guideFlash, setGuideFlash] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
+  // 新用户功能引导：首次进入分步高亮（排盘→命盘→对话→工具→时间层→大脑），
+  // 完成/跳过后不再打扰（登录按账号存、游客存本机），可重看。见 onboarding.tsx
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [tourWaitingCast, setTourWaitingCast] = useState(false);
+  const tourCheckedRef = useRef("");
   // 最近一轮对话解读的调用工厂（带 brain 参数），供「一键双版对比」同题重跑两版
   const lastTurnRef = useRef<{ askText: string; call: (brain: boolean) => Promise<Reasoning> } | null>(null);
   const [soundOn, setSoundOn] = useSoundPref();
@@ -701,6 +728,8 @@ export function App() {
   }, [activePattern, chart, animOn]);
 
   const startChart = (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => {
+    // 功能引导第一步等排盘：盘一排好自动续到「看命盘」步
+    if (tourWaitingCast) { setTourWaitingCast(false); setTourStep(1); }
     setBirth(b); setChart(c); setPartner(p ?? null); setHemingSide("a");
     setPlusOpen(false);
     setSelectedPalace("命宫"); setChartOpen(true); setFlyPalace("命宫");
@@ -724,7 +753,173 @@ export function App() {
     setPartner(null); setPlusOpen(false);
   };
 
+  // 账号：打开页面先恢复会话（保持登录），数据作用域切到该用户并拉回账号数据
+  useEffect(() => {
+    let alive = true;
+    const token = getToken();
+    if (!token) { setAuthChecking(false); return; }
+    api.authMe({ token })
+      .then(async (r) => {
+        if (!alive) return;
+        if (r.user) {
+          setScope(r.user.id);
+          const migrated = await hydrateUserData();
+          if (!alive) return;
+          setBrainOn(readData("brain") === "on");
+          setUser(r.user);
+          if (migrated) setAuthNotice("已把本机原有的账本/档案等数据迁入你的账号，之后换设备登录也能看到。");
+        } else {
+          setToken("");
+          setScope(null);
+        }
+      })
+      .catch(() => { /* 校验失败按未登录处理，落到登录界面 */ })
+      .finally(() => { if (alive) setAuthChecking(false); });
+    return () => { alive = false; };
+  }, []);
+
+  // 游客一次解读完成/被拦截时，亮起注册引导横幅（计次在 api 层统一结算）
+  useEffect(() => subscribeGuestTrial((event) => {
+    setTrialUsed(true);
+    if (event === "blocked") setGuideFlash(true);
+  }), []);
+  useEffect(() => {
+    if (!guideFlash) return;
+    const t = setTimeout(() => setGuideFlash(false), 1800);
+    return () => clearTimeout(t);
+  }, [guideFlash]);
+
+  // 功能引导：登录/游客进入后首次自动开始（每身份只判一次），完成过不再打扰
+  const tourIdentity = user ? `u:${user.id}` : guest ? "guest" : "";
+  useEffect(() => {
+    if (!tourIdentity || tourCheckedRef.current === tourIdentity) return;
+    tourCheckedRef.current = tourIdentity;
+    const done = tourIdentity === "guest"
+      ? guestTourDone() : readData("tour") === "done";
+    if (!done) { setChartOpen(true); setTourStep(0); }
+  }, [tourIdentity]);
+
+  const finishTour = () => {
+    if (user) writeData("tour", "done");
+    else markGuestTourDone();
+    setTourStep(null);
+    setTourWaitingCast(false);
+  };
+  const replayTour = () => {
+    setAccountOpen(false);
+    setPlusOpen(false);
+    setChartOpen(true);
+    setTourWaitingCast(false);
+    setTourStep(0);
+  };
+  const tourNext = () => {
+    if (tourStep === null) return;
+    // 第一步还没排盘：先收起遮罩让用户填生日，排好后自动续下一步
+    if (tourStep === 0 && !chart) { setTourWaitingCast(true); return; }
+    if (tourStep >= TOUR_STEPS.length - 1) { finishTour(); return; }
+    setTourStep(tourStep + 1);
+  };
+  const tourExampleCast = async () => {
+    try {
+      const { chart: c } = await api.castChart(EXAMPLE);
+      setTourWaitingCast(false);
+      startChart(EXAMPLE, c);
+      setTourStep(1);
+    } catch { /* 排盘失败留在第一步，可自己填生日或跳过 */ }
+  };
+
+  const handleAuthed = async (u: AuthUser, token: string, persist: boolean) => {
+    setGuestMode(false);
+    clearGuestData();
+    setToken(token, persist);
+    setScope(u.id);
+    const migrated = await hydrateUserData();
+    // 本会话刚以游客身份看完引导又注册/登录：完成状态带进账号，不重复打扰
+    if (guestTourDoneInSession() && readData("tour") !== "done")
+      writeData("tour", "done");
+    setBrainOn(readData("brain") === "on");
+    reset();
+    setGuest(false);
+    setUser(u);
+    setAuthNotice(migrated
+      ? "已把本机原有的账本/档案等数据迁入你的账号，之后换设备登录也能看到。"
+      : `欢迎回来，${u.displayName}。你的数据只保存在自己的账号下。`);
+  };
+  const handleGuest = () => {
+    if (guestTrialUsed()) { setTrialUsed(true); return; }
+    clearGuestData();
+    setScope(null);
+    setGuestMode(true);
+    setBrainOn(readData("brain") === "on");
+    reset();
+    setTrialUsed(false);
+    setGuest(true);
+    setAuthNotice("");
+  };
+  // 离开游客模式去注册/登录：游客数据不保存，直接清掉
+  const exitGuestToLogin = () => {
+    setGuestMode(false);
+    clearGuestData();
+    reset();
+    setGuest(false);
+    setAuthNotice("");
+    setTourStep(null); setTourWaitingCast(false); tourCheckedRef.current = "";
+  };
+  // 游客一次解读已用完时拦下新的解读/工具，亮起注册引导；登录用户不受限
+  const blockGuestReading = (): boolean => {
+    if (!guest || !guestTrialUsed()) return false;
+    setTrialUsed(true);
+    setGuideFlash(true);
+    setPlusOpen(false);
+    return true;
+  };
+  const handleLogout = () => {
+    const token = getToken();
+    if (token) void api.authLogout({ token }).catch(() => { /* 忽略 */ });
+    setGuestMode(false);
+    clearGuestData();
+    clearScopeCache();
+    setToken("");
+    setScope(null);
+    setUser(null);
+    setGuest(false);
+    setAccountOpen(false);
+    setAuthNotice("");
+    setTourStep(null); setTourWaitingCast(false); tourCheckedRef.current = "";
+    reset();
+  };
+  const pickSavedChart = async (b: BirthLike) => {
+    const { chart: c } = await api.castChart(b);
+    startChart(b, c);
+  };
+  const accountPanel = accountOpen && user ? (
+    <AccountPanel user={user}
+      currentBirth={!partner && birth ? birth : null}
+      onClose={() => setAccountOpen(false)}
+      onUserChange={setUser}
+      onLogout={handleLogout}
+      onReplayTour={replayTour}
+      onPickSaved={pickSavedChart} />
+  ) : null;
+
+  const tourDef = tourStep !== null ? TOUR_STEPS[tourStep] : undefined;
+  const tourOverlay = tourStep !== null && tourDef ? (
+    tourWaitingCast ? (
+      <TourWaitingChip onSkip={finishTour} />
+    ) : (
+      <TourOverlay step={tourStep} total={TOUR_STEPS.length} def={tourDef}
+        nextLabel={tourStep === 0 && !chart ? "我来排盘 →"
+          : tourStep >= TOUR_STEPS.length - 1 ? "开始使用" : "下一步"}
+        extraAction={tourStep === 0 && !chart
+          ? { label: "用示例盘走完", run: () => void tourExampleCast() } : null}
+        onNext={tourNext}
+        onBack={() => setTourStep((s) => (s !== null && s > 0 ? s - 1 : s))}
+        onSkip={finishTour} />
+    )
+  ) : null;
+
   const runTurn = async (askText: string, label: string, call: (brain: boolean) => Promise<Reasoning>) => {
+    if (blockGuestReading()) return;
     lastTurnRef.current = { askText, call };
     if (pending || !chart) return;
     // 新一轮问答：旧标注先清除，回答回来后按新段落重新标注盘面
@@ -751,9 +946,37 @@ export function App() {
     } finally { setPending(""); }
   };
 
+  if (authChecking)
+    return (
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        <SafeAreaTopScrim backgroundColor="var(--bg)" />
+        <Starfield animOn={animOn} />
+        <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-md flex-col items-center justify-center px-5 pb-safe">
+          <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full border border-[var(--gold)] font-ziwei-serif text-2xl font-black text-[var(--gold)]">
+            紫微
+          </div>
+          <p className="mt-4 text-sm text-[var(--dim)]" aria-live="polite">正在恢复登录状态…</p>
+        </main>
+      </div>
+    );
+  if (!user && !guest)
+    return <LoginScreen starfield={<Starfield animOn={animOn} />}
+      onAuthed={(u, token, persist) => void handleAuthed(u, token, persist)}
+      onGuest={handleGuest} guestTrialUsed={trialUsed} />;
   if (!birth || !chart)
-    return <BirthEntry onCast={startChart} animOn={animOn} onAnimChange={setAnimOn}
-      soundOn={soundOn} onSoundChange={setSoundOn} />;
+    return (
+      <>
+        {accountPanel}
+        <BirthEntry onCast={startChart} animOn={animOn} onAnimChange={setAnimOn}
+          soundOn={soundOn} onSoundChange={setSoundOn}
+          user={user} notice={authNotice}
+          onOpenAccount={() => setAccountOpen(true)}
+          onBackToLogin={exitGuestToLogin}
+          onReplayTour={replayTour}
+          savedCharts={user ? <SavedChartsSection onPick={pickSavedChart} /> : null} />
+        {tourOverlay}
+      </>
+    );
 
   const history = messages.slice(-8).flatMap((m) => {
     const text = m.role === "user" ? m.text
@@ -801,6 +1024,7 @@ export function App() {
   // 多流派对照：直接在 AI 对话里出三派对照答案（天纪/飞星/三合+异同对照），
   // 不再打开底部抽屉面板。点功能按钮即出命盘总览对照；带问题则就该问题对照。
   const askSchools = (question?: string, askText?: string) => {
+    if (blockGuestReading()) return;
     if (pending || partner) return;
     const userText = askText ?? (question ? `多流派对照：${question}` : "多流派对照");
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -833,6 +1057,7 @@ export function App() {
   };
   // 六期一事一断：直接在 AI 对话里出结构化结果卡+三层回答，不跳面板
   const askOneMatter = (matter: string, horizonYears = 3) => {
+    if (blockGuestReading()) return;
     if (pending || partner) return;
     const userText = `一事一断：${matter.trim()}`;
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -866,6 +1091,7 @@ export function App() {
   // 七期命理师会诊：直接在 AI 对话里出三轮发言（立论→质证→表态）+共识结论，
   // 每条发言引用图谱原文；追问即新一轮会诊（带对话历史）。
   const askConsult = (question?: string, askText?: string) => {
+    if (blockGuestReading()) return;
     if (pending || partner) return;
     const userText = askText ?? (question ? `命理师会诊：${question}` : "命理师会诊");
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -901,6 +1127,7 @@ export function App() {
     openFeature("chain");
   };
   const askFree = (q: string) => {
+    if (blockGuestReading()) return;
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
       // 六期关系时间线：输入提到直接打开对应面板
@@ -996,6 +1223,7 @@ export function App() {
   // 一键双版对比：同一问题原模式与大脑模式各跑一版，并排呈现让用户判好坏。
   // 没有上一轮问题时用命盘分析（合盘用合盘总览）作对比题。
   const compareBrain = () => {
+    if (blockGuestReading()) return;
     if (pending || !chart) return;
     const fallback = partner
       ? { askText: "帮我们做一次合盘总览", call: async (brain: boolean) =>
@@ -1056,6 +1284,7 @@ export function App() {
   // 方案一：工具结果以卡片嵌入对话流（可展开/收起），命盘常驻左栏同步联动；
   // 同一工具已在流末尾时不重复推卡，只滚过去
   const openFeature = (tab: ToolKey) => {
+    if (blockGuestReading()) return;
     setPlusOpen(false);
     setChartOpen(true);
     setMessages((prev) => {
@@ -1105,6 +1334,7 @@ export function App() {
   };
   // 基础能力：时间层点选 → 拉五层数据叠加盘面；解读时推入对话（三层回答）
   const fetchLayer = async (sel: LayerSelection, sch: SchoolLens, interpret: boolean) => {
+    if (interpret && blockGuestReading()) return;
     setLayerLoading(true);
     try {
       const r = await api.timeLayers({ ...birth, school: sch, ...sel, interpret, history });
@@ -1375,15 +1605,30 @@ export function App() {
             )}
             <SoundToggle soundOn={soundOn} onChange={setSoundOn} />
             <AnimToggle animOn={animOn} onChange={(v) => { setAnimOn(v); if (!v) setEntering(false); }} />
-            <button type="button" onClick={reset}
-              className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm hover:border-[var(--gold)]">
-              重新排盘
+            <button type="button" onClick={replayTour} aria-label="重看功能引导"
+              title="重看功能引导"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-sm font-bold text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+              ?
             </button>
+            <UserChip user={user}
+              onClick={() => user ? setAccountOpen(true) : exitGuestToLogin()} />
+            {guest && trialUsed ? (
+              <button type="button" onClick={exitGuestToLogin}
+                className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+                登录 / 注册
+              </button>
+            ) : (
+              <button type="button" onClick={reset} data-tour="cast-form"
+                className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm hover:border-[var(--gold)]">
+                重新排盘
+              </button>
+            )}
           </span>
         </header>
+        {accountPanel}
 
         <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-cols-[400px_minmax(0,1fr)]">
-          <section aria-label="命盘" ref={chartWrapRef}
+          <section aria-label="命盘" ref={chartWrapRef} data-tour="chart"
             className="chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[54dvh] lg:pr-1 lg:pb-2">
             {/* 命盘区：盘面 + 点宫位菜单 + 时间层横条，徽章/详解在下方滚动 */}
             <div className="bg-[var(--bg)] pb-1">
@@ -1494,13 +1739,15 @@ export function App() {
               )}
               {/* 盘下紧凑时间层横条（大限/流年/流月/流日/流时点选叠加+解读此层） */}
               {!partner && timeline && (
-                <TimeLayerSelector
-                  decades={timeline.decades} years={timeline.years}
-                  birthYear={timeline.birthYear} currentYear={timeline.currentYear}
-                  school={school}
-                  sel={layerSel} result={layerResult} loading={layerLoading}
-                  onSelect={selectLayer}
-                  onInterpret={() => void fetchLayer(layerSel, school, true)} />
+                <div data-tour="time-layer">
+                  <TimeLayerSelector
+                    decades={timeline.decades} years={timeline.years}
+                    birthYear={timeline.birthYear} currentYear={timeline.currentYear}
+                    school={school}
+                    sel={layerSel} result={layerResult} loading={layerLoading}
+                    onSelect={selectLayer}
+                    onInterpret={() => void fetchLayer(layerSel, school, true)} />
+                </div>
               )}
 
             </div>
@@ -1686,7 +1933,7 @@ export function App() {
           </section>
 
           {/* 右栏对话为主区：回答与工具卡都在这条流里 */}
-          <section aria-label="与 Agent 对话"
+          <section aria-label="与 Agent 对话" data-tour="chat"
             className="flex min-h-0 min-w-0 flex-1 flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
             <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4 sm:px-5">
               {messages.map((m, mi) => m.tool ? (
@@ -1740,11 +1987,31 @@ export function App() {
                   ? "双人合盘 AI 分析已启用 · 双盘 + 合盘图谱为推理依据"
                   : "AI 综合分析已启用 · 知识图谱为推理依据"}
               </p>
+              {guest && !trialUsed && (
+                <p role="status" className="mb-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] leading-5 text-[var(--dim)]">
+                  游客体验一次：盘面可先慢慢看，完成一次完整解读后需注册或登录继续使用；游客数据不保存。
+                </p>
+              )}
+              {guest && trialUsed && (
+                <div role="status"
+                  className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-[var(--gold)]/10 px-3 py-2.5 transition-shadow ${guideFlash
+                    ? "border-[var(--gold)] shadow-[0_0_0_3px_rgba(201,168,106,0.45)]"
+                    : "border-[var(--gold)]/60"}`}>
+                  <p className="min-w-0 flex-1 text-sm leading-6">
+                    <b className="font-ziwei-serif text-[var(--gold)]">游客的一次完整解读已完成。</b>
+                    注册或登录后可继续追问、保存命盘档案、预测账本与日记，数据保存在自己的账号下。
+                  </p>
+                  <button type="button" onClick={exitGuestToLogin}
+                    className="shrink-0 rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[#131a2c]">
+                    注册 / 登录继续使用
+                  </button>
+                </div>
+              )}
               {!partner && (
                 <AgeRecommendations birthDate={birth.date} pending={!!pending} onAsk={askFree} />
               )}
               {/* 大脑模式：一行小开关 + 双版对比，不再占大块说明区 */}
-              <div className="mb-1.5 flex items-center gap-2 px-1">
+              <div className="mb-1.5 flex items-center gap-2 px-1" data-tour="brain">
                 <button type="button" role="switch" aria-checked={brainOn} disabled={!!pending}
                   aria-label="大脑模式开关：开启后对话解读走五层骨架、分步权衡、置信度与案例类比"
                   title="开启后：五层骨架（结构→动力→时间→关系→校准）+ 列矛盾信号→权衡→主次→断语 + 置信度 + 案例类比。关 = 原解读模式。"
@@ -1885,7 +2152,7 @@ export function App() {
                 </div>
               )}
               <div className="mt-2.5 flex items-start gap-2">
-                <button type="button" aria-expanded={plusOpen}
+                <button type="button" aria-expanded={plusOpen} data-tour="tools"
                   aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、实战、留存、研习分组工具"}
                   onClick={() => setPlusOpen((v) => !v)}
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xl font-bold leading-none ${plusOpen
@@ -1907,6 +2174,7 @@ export function App() {
         </div>
 
       </main>
+      {tourOverlay}
     </div>
   );
 }
@@ -2347,10 +2615,15 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
 
 const EXAMPLE_B: Required<Birth> = { date: "1990-05-20", time: "09:30", gender: "female", city: "北京" };
 
-function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
+function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange,
+  user, notice, onOpenAccount, onBackToLogin, onReplayTour, savedCharts }: {
   onCast: (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => void;
   animOn: boolean; onAnimChange: (v: boolean) => void;
   soundOn: boolean; onSoundChange: (v: boolean) => void;
+  user: AuthUser | null; notice: string;
+  onOpenAccount: () => void; onBackToLogin: () => void;
+  onReplayTour: () => void;
+  savedCharts: ReactNode;
 }) {
   const [mode, setMode] = useState<"single" | "dual">("single");
   const [first, setFirst] = useState<{ birth: Birth; chart: Chart } | null>(null);
@@ -2424,6 +2697,36 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <Starfield animOn={animOn} />
       <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-md flex-col justify-center px-5 py-6 pb-safe">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <UserChip user={user} onClick={user ? onOpenAccount : onBackToLogin} />
+          <span className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={onReplayTour} aria-label="重看功能引导"
+            className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[13px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+            功能引导
+          </button>
+          {user ? (
+            <button type="button" onClick={onOpenAccount}
+              className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+              账号管理{user.role === "admin" ? " · 用户管理" : ""}
+            </button>
+          ) : (
+            <button type="button" onClick={onBackToLogin}
+              className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
+              登录 / 注册
+            </button>
+          )}
+          </span>
+        </div>
+        {notice && (
+          <p role="status" className="mb-4 rounded-lg border border-[#4d8a72] bg-[#4d8a72]/15 px-3 py-2 text-sm leading-5">
+            {notice}
+          </p>
+        )}
+        {!user && (
+          <p className="mb-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px] leading-5 text-[var(--dim)]">
+            当前是游客体验：可排盘并完成一次完整解读，游客数据不保存。解读后注册或登录，数据保存在自己的账号下，换设备也能继续。
+          </p>
+        )}
         <div className="text-center">
           <div aria-hidden="true" className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[var(--gold)] font-ziwei-serif text-2xl font-black text-[var(--gold)]">
             紫微
@@ -2431,7 +2734,7 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
           <h1 className="font-ziwei-serif text-2xl font-bold leading-snug">
             {mode === "dual"
               ? (first ? "再输入乙方的生日" : "双人合盘，先输入甲方生日")
-              : "先排一张属于你的命盘"}
+              : user ? `${user.displayName}，先排一张属于你的命盘` : "先排一张属于你的命盘"}
           </h1>
           <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
             {mode === "dual"
@@ -2463,13 +2766,14 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
           </ol>
         </div>
 
+        {mode === "single" && savedCharts}
         {showCalibrate && date && gender && (
           <CalibrateFlow date={date} gender={gender} city={city || undefined}
             startHourIndex={calStart} endHourIndex={calEnd}
             onCast={(b, c) => onCast(b, c)}
             onBack={() => setShowCalibrate(false)} />
         )}
-        <form key={`${mode}-${first ? "b" : "a"}`} onSubmit={submit}
+        <form key={`${mode}-${first ? "b" : "a"}`} onSubmit={submit} data-tour="cast-form"
           className={`mt-5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 ${showCalibrate ? "hidden" : ""}`}>
           {mode === "dual" && (
             <p className="mb-3 flex items-center justify-between text-sm">
@@ -2599,7 +2903,7 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange }: {
             </button>
           )}
           <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-center text-[11px] leading-4 text-[var(--dim)]">
-            出生信息只用于本次排盘计算，不保存、不上传留存。
+            出生信息只用于本次排盘计算，默认不保存；登录后可主动保存命盘到自己账号。
             <AnimToggle animOn={animOn} onChange={onAnimChange} />
             <SoundToggle soundOn={soundOn} onChange={onSoundChange} />
           </p>
@@ -3192,19 +3496,9 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
         )}
       </div>
 
-      {/* 第一层：核心结论——专业判语大字金色 + 说人话通俗说明 */}
-      <div className="mt-2 rounded-xl border border-[var(--gold)]/50 bg-[var(--surface-2)] px-3.5 py-3">
-        <p className="text-[11px] tracking-wide text-[var(--gold)]">核心结论</p>
-        <p className="font-ziwei-serif mt-0.5 text-[17px] font-bold leading-snug text-[var(--gold)]">{reasoning.summary}</p>
-        {reasoning.summaryPlain && (
-          <p className="mt-2 flex items-start gap-2 border-t border-[var(--border)] pt-2 text-sm leading-6">
-            <span className="mt-0.5 shrink-0 rounded-full border border-[var(--gold)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--gold)]">
-              说人话
-            </span>
-            <span className="opacity-90">{reasoning.summaryPlain}</span>
-          </p>
-        )}
-      </div>
+      {/* 第一层：核心结论——专业判语分行+星曜四化金色标签，说人话小字注脚 */}
+      <ConclusionCard className="mt-2.5" summary={reasoning.summary}
+        summaryPlain={reasoning.summaryPlain} />
 
       {/* 第一层：关键点卡（点开进入第二层） */}
       <div className="mt-2 space-y-2">
@@ -3385,14 +3679,14 @@ function BrainTraceView({ brain, defaultOpen }: {
 function BrainCompareView({ compare }: { compare: NonNullable<Msg["compare"]> }) {
   const [vote, setVote] = useState<string | null>(null);
   const [tally, setTally] = useState<{ brain: number; plain: number; tie: number }>(() => {
-    try { return JSON.parse(localStorage.getItem("guanxing-brain-votes") ?? "") as { brain: number; plain: number; tie: number }; }
+    try { return JSON.parse(readData("brainVotes") ?? "") as { brain: number; plain: number; tie: number }; }
     catch { return { brain: 0, plain: 0, tie: 0 }; }
   });
   const cast = (v: "brain" | "plain" | "tie") => {
     if (vote) return;
     const next = { ...tally, [v]: tally[v] + 1 };
     setTally(next); setVote(v);
-    try { localStorage.setItem("guanxing-brain-votes", JSON.stringify(next)); } catch { /* 忽略 */ }
+    writeData("brainVotes", JSON.stringify(next));
   };
   const col = (label: string, r: Reasoning, isBrain: boolean) => (
     <div className={`min-w-0 rounded-xl border px-3.5 py-3 ${isBrain

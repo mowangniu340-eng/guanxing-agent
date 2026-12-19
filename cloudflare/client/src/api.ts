@@ -3,6 +3,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type ApiResponse<_T, _K extends string> = any;
 export type ApiRequest<_T, _K extends string> = any;
+import {
+  beginGuestReading, endGuestReading, isReadingAction,
+} from "./guest-trial";
 
 async function call(action: string, args: unknown): Promise<any> {
   const r = await fetch("/api/actions", {
@@ -11,46 +14,48 @@ async function call(action: string, args: unknown): Promise<any> {
     body: JSON.stringify({ action, args }),
   });
   const data = await r.json().catch(() => null);
-  if (!r.ok || !data || data.ok === false) {
+  const business = /^(auth|admin|savedCharts|userData)/.test(action);
+  if (!r.ok || !data || (data.ok === false && !business)) {
     throw new Error(data?.error || `请求失败 ${r.status}`);
   }
   return data;
 }
 
-export const api = {
-  castChart: (args: any) => call("castChart", args),
-  analyzeTopic: (args: any) => call("analyzeTopic", args),
-  explainPalace: (args: any) => call("explainPalace", args),
-  analyzeHeming: (args: any) => call("analyzeHeming", args),
-  askAgent: (args: any) => call("askAgent", args),
-  fortuneTimeline: (args: any) => call("fortuneTimeline", args),
-  calibrateChart: (args: any) => call("calibrateChart", args),
-  analyzeYingqi: (args: any) => call("analyzeYingqi", args),
-  compareSchools: (args: any) => call("compareSchools", args),
-  dailyFortune: (args: any) => call("dailyFortune", args),
-  flyingStars: (args: any) => call("flyingStars", args),
-  decisionSandbox: (args: any) => call("decisionSandbox", args),
-  chooseDay: (args: any) => call("chooseDay", args),
-  fortuneWarnings: (args: any) => call("fortuneWarnings", args),
-  jiTrace: (args: any) => call("jiTrace", args),
-  oneMatter: (args: any) => call("oneMatter", args),
-  verifyDuanyu: (args: any) => call("verifyDuanyu", args),
-  relationshipTimeline: (args: any) => call("relationshipTimeline", args),
-  morningReport: (args: any) => call("morningReport", args),
-  consultMasters: (args: any) => call("consultMasters", args),
-  patternAtlas: (args: any) => call("patternAtlas", args),
-  sihuaChain: (args: any) => call("sihuaChain", args),
-  yingqiMonthly: (args: any) => call("yingqiMonthly", args),
-  decadeHandover: (args: any) => call("decadeHandover", args),
-  timeLayers: (args: any) => call("timeLayers", args),
-  careerMap: (args: any) => call("careerMap", args),
-  wealthCycle: (args: any) => call("wealthCycle", args),
-  healthMap: (args: any) => call("healthMap", args),
-  familyTree: (args: any) => call("familyTree", args),
-  nobleRadar: (args: any) => call("nobleRadar", args),
-  annualReport: (args: any) => call("annualReport", args),
-  mentorLesson: (args: any) => call("mentorLesson", args),
-  moodDiaryDay: (args: any) => call("moodDiaryDay", args),
-  forkSimulator: (args: any) => call("forkSimulator", args),
-  yearlyTheater: (args: any) => call("yearlyTheater", args),
-};
+const ACTIONS = [
+  "castChart","fortuneTimeline","dailyFortune","explainPalace","analyzeTopic",
+  "analyzeHeming","askAgent","calibrateChart","analyzeYingqi","compareSchools",
+  "flyingStars","decisionSandbox","chooseDay","fortuneWarnings","jiTrace",
+  "oneMatter","verifyDuanyu","relationshipTimeline","morningReport",
+  "consultMasters","patternAtlas","sihuaChain","yingqiMonthly","timeLayers",
+  "decadeHandover","careerMap","wealthCycle","healthMap","familyTree",
+  "nobleRadar","annualReport","mentorLesson","moodDiaryDay","forkSimulator",
+  "yearlyTheater","authRegister","authLogin","authMe","authLogout",
+  "authUpdateProfile","authChangePassword","authDeleteAccount","userDataGet",
+  "userDataSet","savedChartsList","savedChartsAdd","savedChartsDelete",
+  "adminListUsers","adminSetUserStatus","adminSetUserRole",
+  "adminResetUserPassword","adminDeleteUser",
+] as const;
+
+const rawApi: Record<string, (args: any) => Promise<any>> = {};
+for (const name of ACTIONS) rawApi[name] = (args: any) => call(name, args);
+
+// 游客体验一次的统一拦截点（与 Space 版一致，见 guest-trial.ts）。
+export const api: any = new Proxy(rawApi, {
+  get(target, prop, receiver) {
+    const fn = Reflect.get(target, prop, receiver) as unknown;
+    if (typeof fn !== "function" || typeof prop !== "string") return fn;
+    return async (args: unknown) => {
+      if (!isReadingAction(prop, args))
+        return (fn as (a: unknown) => Promise<unknown>)(args);
+      const ticket = beginGuestReading();
+      try {
+        const result = await (fn as (a: unknown) => Promise<unknown>)(args);
+        endGuestReading(ticket, true);
+        return result;
+      } catch (err) {
+        endGuestReading(ticket, false);
+        throw err;
+      }
+    };
+  },
+});

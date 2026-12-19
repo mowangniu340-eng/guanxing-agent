@@ -1,10 +1,12 @@
 // 八期实战与留存前端：事业命盘地图 / 财运周期表 / 健康宫位图 /
 // 家族命盘树 / 贵人雷达 / 预测账本 / 年度报告 / 命理档案馆。
 // 全部以工具卡嵌入对话流（方案一），盘面同步标注；预测账本与档案馆
-// 只存浏览器本地（localStorage），不含出生信息原文，家人出生信息不保存。
+// 按当前账号隔离存储（登录同步到账号下，游客数据不保存、只放内存），不含出生信息原文，家人出生信息不保存。
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { ConclusionCard } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
+import { readData, writeData } from "./storage";
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -49,15 +51,7 @@ export function DualSummary({ reasoning }: { reasoning: Reasoning }) {
     );
   }
   return (
-    <div className="rounded-lg border border-[var(--gold)] bg-[var(--surface-2)] px-3.5 py-3">
-      <p className="text-[11px] tracking-wide text-[var(--gold)]">核心结论</p>
-      <p className="font-ziwei-serif mt-0.5 text-base font-bold leading-6 text-[var(--gold)]">{reasoning.summary}</p>
-      {reasoning.summaryPlain && (
-        <p className="mt-2 flex items-start gap-2 border-t border-[var(--border)] pt-2 text-sm leading-6">
-          <span className="mt-0.5 shrink-0 rounded-full border border-[var(--gold)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--gold)]">说人话</span>
-          <span className="opacity-90">{reasoning.summaryPlain}</span>
-        </p>
-      )}
+    <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
       {reasoning.sections.length > 0 && (
         <ul className="mt-2.5 space-y-2">
           {reasoning.sections.map((s, i) => (
@@ -87,7 +81,7 @@ export function DualSummary({ reasoning }: { reasoning: Reasoning }) {
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
-    </div>
+    </ConclusionCard>
   );
 }
 
@@ -625,15 +619,14 @@ export interface LedgerEntry {
   createdAt: string; status: "pending" | "hit" | "partial" | "miss";
   note: string; source: string;
 }
-const LEDGER_KEY = "guanxing-ledger-v1";
 export function loadLedger(): LedgerEntry[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "[]") as LedgerEntry[];
+    const raw = JSON.parse(readData("ledger") ?? "[]") as LedgerEntry[];
     return Array.isArray(raw) ? raw.filter((e) => e && e.claim) : [];
   } catch { return []; }
 }
 function saveLedger(entries: LedgerEntry[]) {
-  try { localStorage.setItem(LEDGER_KEY, JSON.stringify(entries.slice(0, 200))); } catch { /* 忽略 */ }
+  writeData("ledger", JSON.stringify(entries.slice(0, 200)));
 }
 export function addLedgerEntry(claim: string, confidence: number, dueDate: string, source: string): LedgerEntry[] {
   const entry: LedgerEntry = {
@@ -975,14 +968,13 @@ export interface ArchiveEntry {
   summary: string; summaryPlain: string;
   points: string[]; cautions: string[];
 }
-const ARCHIVE_KEY = "guanxing-archive-v1";
 /** 归档前剥除疑似出生信息原文（日期/时间），档案只留解读结论 */
 const stripBirthLike = (text: string) =>
   text.replace(/\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?/g, "〔日期已隐去〕")
     .replace(/\d{1,2}[:：]\d{2}/g, "〔时间已隐去〕");
 export function loadArchive(): ArchiveEntry[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? "[]") as ArchiveEntry[];
+    const raw = JSON.parse(readData("archive") ?? "[]") as ArchiveEntry[];
     return Array.isArray(raw) ? raw.filter((e) => e && e.title) : [];
   } catch { return []; }
 }
@@ -999,9 +991,7 @@ export function archiveReasoning(reasoning: Reasoning): void {
   };
   const prev = loadArchive();
   if (prev[0] && prev[0].title === entry.title && prev[0].summary === entry.summary) return;
-  try {
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify([entry, ...prev].slice(0, 100)));
-  } catch { /* 忽略 */ }
+  writeData("archive", JSON.stringify([entry, ...prev].slice(0, 100)));
 }
 
 export function ArchivePanel() {
@@ -1010,7 +1000,7 @@ export function ArchivePanel() {
   const [confirmClear, setConfirmClear] = useState(false);
   const persist = (next: ArchiveEntry[]) => {
     setEntries(next);
-    try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next)); } catch { /* 忽略 */ }
+    writeData("archive", JSON.stringify(next));
   };
   const shown = entries.filter((e) =>
     !query.trim() || `${e.title}${e.summary}${e.summaryPlain}${e.points.join("")}`.includes(query.trim()));
@@ -1018,14 +1008,14 @@ export function ArchivePanel() {
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">命理档案馆</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">历次解读本地归档 · 不含出生原文</span>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">历次解读归档 · 按账号隔离 · 不含出生原文</span>
         <button type="button" onClick={() => setEntries(loadArchive())}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
           刷新档案
         </button>
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">
-        每次解读的核心结论会自动归档到浏览器本地（最多100条），只留结论与关键点，出生日期时间原文不入档。换设备不跟随，清理浏览器数据会丢失。
+        每次解读的核心结论会自动归档（最多100条），只留结论与关键点，出生日期时间原文不入档。登录后档案保存在你的账号下、换设备跟随；游客数据不保存，离开即消失。
       </p>
       <label className="mt-3 block text-[12px] font-bold text-[var(--dim)]" htmlFor="archive-search">搜索档案</label>
       <input id="archive-search" value={query} maxLength={40}
