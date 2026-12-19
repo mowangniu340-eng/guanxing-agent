@@ -43,7 +43,7 @@ async function aiAnswer(env, promptArgs, template) {
         messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
         max_tokens: 4096, temperature: attempt ? 0.1 : 0.3, reasoning_effort: 'low' });
       parsed = parseAiResponse(r);
-    } catch (e) { lastErr = e; }
+    } catch (e) { lastErr = lastErr ? new Error(String(lastErr.message||lastErr)+' | '+String(e.message||e)) : e; }
   }
   if (!parsed) { if (lastErr) throw lastErr; return null; }
   return { mode: 'ai', model, conclusion: String(parsed.conclusion),
