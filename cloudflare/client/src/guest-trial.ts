@@ -4,6 +4,9 @@
 //   多流派/会诊/一事一断、时间层解读，以及工具卡生成的解读报告等）。
 //   排盘（castChart）、时间轴与时间层叠加（不解读）、定盘校正不计次，
 //   游客排盘后可先看盘面再决定把这一次用在哪个问题上。
+// - 师承模式案例库（mentorLibrary）是图谱教学内容浏览、无个人解读，
+//   不计次；课程实例解读（mentorLesson，含 AI 成文）与问老师答疑
+//   （mentorAsk）计入这一次。
 // - 同一轮并行调用（如双版对比同时跑两版）算一次；解读失败不扣次，可重试。
 // - 用完标记只存本机 localStorage（不存任何命盘/出生信息）；游客的账本、
 //   档案、日记等数据只放内存（见 storage.ts），刷新或离开即消失，不保存。
@@ -20,7 +23,7 @@ const READING_ACTIONS = new Set([
   "relationshipTimeline", "morningReport", "consultMasters", "patternAtlas",
   "sihuaChain", "yingqiMonthly", "decadeHandover", "careerMap",
   "wealthCycle", "healthMap", "familyTree", "nobleRadar", "annualReport",
-  "mentorLesson", "moodDiaryDay", "forkSimulator", "yearlyTheater",
+  "mentorLesson", "mentorAsk", "moodDiaryDay", "forkSimulator", "yearlyTheater",
 ]);
 
 export function isReadingAction(name: string, args: unknown): boolean {

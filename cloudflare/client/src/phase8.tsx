@@ -105,9 +105,11 @@ export function CitationsFold({ citations }: { citations: Reasoning["citations"]
   );
 }
 
-export function PanelShell({ title, badge, intro, loading, error, onRetry, children }: {
+export function PanelShell({ title, badge, intro, loading, error, onRetry, children,
+  retryLabel = "重新推演", loadingLabel = "推演中…", loadingText = "正在查图谱依据并推演…" }: {
   title: string; badge: string; intro: string;
   loading: boolean; error: string; onRetry: () => void; children: React.ReactNode;
+  retryLabel?: string; loadingLabel?: string; loadingText?: string;
 }) {
   return (
     <div>
@@ -116,11 +118,11 @@ export function PanelShell({ title, badge, intro, loading, error, onRetry, child
         <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[#131a2c]">{badge}</span>
         <button type="button" disabled={loading} onClick={onRetry}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
-          {loading ? "推演中…" : "重新推演"}
+          {loading ? loadingLabel : retryLabel}
         </button>
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{intro}</p>
-      {loading && <p className="mt-3 text-sm text-[var(--dim)]" aria-live="polite">正在查图谱依据并推演…</p>}
+      {loading && <p className="mt-3 text-sm text-[var(--dim)]" aria-live="polite">{loadingText}</p>}
       {error && (
         <p role="alert" className="mt-2 text-sm text-[var(--vermillion)]">
           {error}

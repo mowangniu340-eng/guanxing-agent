@@ -19,7 +19,7 @@ import {
   annualReport, careerMap, familyTree, healthMap, nobleRadar, wealthCycle,
 } from './phase8.js';
 import {
-  forkSimulator, mentorLesson, moodDiaryDay, yearlyTheater,
+  forkSimulator, mentorAsk, mentorLesson, mentorLibrary, moodDiaryDay, yearlyTheater,
 } from './phase9.js';
 import {
   USER_DATA_KINDS, addSavedChart, adminDeleteUser, adminListUsers,
@@ -147,12 +147,15 @@ export async function handleActions(req, env) {
     case 'nobleRadar': return tool(nobleRadar);
     case 'annualReport': return tool(annualReport);
     // 九期
-    case 'mentorLesson': {
-      const chart = toChart(args);
-      return json(await mentorLesson(ctx, birthOf(args), args.lessonId || 'l1',
-        (reasoning, question) => enhanceWithAi(ctx, {
-          chart, question, reasoning, history: args.history })));
-    }
+    case 'mentorLibrary':
+      return json(await mentorLibrary(ctx));
+    case 'mentorLesson':
+      return json(await mentorLesson(ctx, birthOf(args), args.lessonId || 'l1'));
+    case 'mentorAsk':
+      return json(await mentorAsk(ctx, birthOf(args), args.question, {
+        lessonId: args.lessonId, caseTitle: args.caseTitle,
+        caseDesc: args.caseDesc, caseFocus: args.caseFocus,
+      }, args.history ?? []));
     case 'moodDiaryDay':
       return json(await moodDiaryDay(ctx, birthOf(args), args.diaryDate));
     case 'forkSimulator': {

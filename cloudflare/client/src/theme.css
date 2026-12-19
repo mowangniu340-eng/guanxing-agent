@@ -202,3 +202,23 @@ input[type="range"].year-slider::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .heat-fade { transition: none; }
 }
+
+/* ---------- 教本卡片阅读 ---------- */
+@keyframes card-in-right {
+  from { opacity: 0; transform: translateX(34px) rotateY(-4deg); }
+  to { opacity: 1; transform: translateX(0) rotateY(0); }
+}
+@keyframes card-in-left {
+  from { opacity: 0; transform: translateX(-34px) rotateY(4deg); }
+  to { opacity: 1; transform: translateX(0) rotateY(0); }
+}
+.card-in-right { animation: card-in-right 0.42s cubic-bezier(0.2, 0.85, 0.3, 1) both; transform-origin: left center; }
+.card-in-left { animation: card-in-left 0.42s cubic-bezier(0.2, 0.85, 0.3, 1) both; transform-origin: right center; }
+@keyframes card-expand-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.card-expand { animation: card-expand-in 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .card-in-right, .card-in-left, .card-expand { animation: none; }
+}
