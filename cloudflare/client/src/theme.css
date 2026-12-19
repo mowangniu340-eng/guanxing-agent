@@ -222,3 +222,102 @@ input[type="range"].year-slider::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .card-in-right, .card-in-left, .card-expand { animation: none; }
 }
+
+/* ---------- 登录页：细金线星轨（动效拉满版） ----------
+   动效必须肉眼可见：星轨各环反向旋转（36/24/16s）、扫光弧与
+   轨道亮点 7/5s 绕行、椭圆轨道虚线快速流动、辉光呼吸；粒子/
+   星云/流星由 Canvas 逐帧绘制（auth.tsx LoginCanvas）。
+   用户明确要求：登录页不理会 prefers-reduced-motion，强制动。 */
+@keyframes login-spin { to { transform: rotate(360deg); } }
+@keyframes login-spin-rev { to { transform: rotate(-360deg); } }
+/* 转速全部拉到肉眼可见：外环 36s/圈、中环逆向 24s、内环 16s、
+   扫光弧与轨道亮点 7s/5s。!important 保证不被 [data-anim="off"]
+   之类全局开关误杀；登录页动效不理会 prefers-reduced-motion
+   （用户明确要求），故本节不设 reduced-motion 关闭规则。 */
+.login-spin-36 { animation: login-spin 36s linear infinite !important; will-change: transform; }
+.login-spin-rev-24 { animation: login-spin-rev 24s linear infinite !important; will-change: transform; }
+.login-spin-16 { animation: login-spin 16s linear infinite !important; will-change: transform; }
+.login-spin-7 { animation: login-spin 7s linear infinite !important; will-change: transform; }
+.login-spin-rev-5 { animation: login-spin-rev 5s linear infinite !important; will-change: transform; }
+@keyframes login-orbit-in {
+  from { opacity: 0; transform: scale(0.94) rotate(-3deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.login-orbit-in { animation: login-orbit-in 1.6s cubic-bezier(0.16, 0.9, 0.24, 1) both !important; }
+/* 椭圆轨道虚线能量流动 */
+@keyframes login-dash-move { to { stroke-dashoffset: -100; } }
+.login-dash-flow { animation: login-dash-move 2.2s linear infinite !important; }
+.login-dash-flow-rev { animation: login-dash-move 3s linear infinite reverse !important; }
+/* 星轨背后一层极淡辉光，缓慢呼吸（不抢戏） */
+@keyframes login-glow-breathe {
+  0%, 100% { opacity: 0.5; transform: scale(0.97); }
+  50% { opacity: 0.9; transform: scale(1.03); }
+}
+.login-orbit-glow {
+  background: radial-gradient(circle, rgba(214,188,138,0.16) 0%, rgba(90,84,70,0.08) 48%, transparent 72%);
+  filter: blur(18px);
+  animation: login-glow-breathe 3.5s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-rise { animation: login-rise 0.9s cubic-bezier(0.16, 0.9, 0.24, 1) both !important; }
+/* 登录卡：墨色毛玻璃 + 香槟金渐变发丝边 + 内发光边缘 + 精致投影。
+   边框用双背景裁切做渐变（上亮下沉），填充近黑带一丝暖意，
+   不用饱和蓝；投影分三层：落地深影、环境柔影、极淡金色氛围。 */
+.login-card-premium {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(168deg, rgba(22, 24, 30, 0.66) 0%, rgba(13, 15, 20, 0.76) 52%, rgba(7, 8, 12, 0.86) 100%) padding-box,
+    linear-gradient(165deg, rgba(242, 227, 187, 0.55) 0%, rgba(214, 188, 138, 0.14) 28%, rgba(214, 188, 138, 0.10) 62%, rgba(154, 125, 79, 0.42) 100%) border-box;
+  -webkit-backdrop-filter: blur(26px) saturate(1.12);
+  backdrop-filter: blur(26px) saturate(1.12);
+  box-shadow:
+    0 56px 120px -34px rgba(0, 0, 0, 0.94),
+    0 26px 64px -26px rgba(0, 0, 0, 0.82),
+    0 0 84px -22px rgba(214, 188, 138, 0.20),
+    inset 0 1px 0 rgba(255, 246, 220, 0.13),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.025),
+    inset 0 34px 64px -34px rgba(214, 188, 138, 0.09),
+    inset 0 -46px 76px -44px rgba(0, 0, 0, 0.72);
+}
+/* 标题流光：缓慢、细腻 */
+@keyframes login-title-shine {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.login-title-shine {
+  background-size: 220% 100%;
+  animation: login-title-shine 3.5s ease-in-out infinite !important;
+}
+/* 主按钮金光缓流 */
+@keyframes login-btn-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.login-btn-flow {
+  background-size: 200% 100% !important;
+  animation: login-btn-flow 2.6s linear infinite !important;
+}
+
+/* 星轨仪定位：桌面端盘心在右侧约 84% 处、整盘近一屏高，左缘渐隐
+   融入夜空、卡片居中压在其左缘之上；手机端盘心右上探出、压暗
+   作背景，不与卡片抢主体。 */
+.login-orbit-pos {
+  position: absolute; left: 88%; top: 16%;
+  width: min(150vw, 560px); aspect-ratio: 1;
+  transform: translate(-50%, -50%); opacity: 0.62;
+  -webkit-mask-image: radial-gradient(circle, black 52%, transparent 96%);
+  mask-image: radial-gradient(circle, black 52%, transparent 96%);
+}
+@media (min-width: 640px) {
+  .login-orbit-pos {
+    left: 84%; top: 50%;
+    width: min(104vmin, 940px); opacity: 0.96;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.35) 24%, black 50%);
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.35) 24%, black 50%);
+  }
+}
