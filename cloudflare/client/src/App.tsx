@@ -33,8 +33,9 @@ AnnualReportPanel, ArchivePanel, CareerMapPanel, FamilyTreePanel, HealthMapPanel
 LedgerPanel, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
 } from "./phase8";
 import {
-ForkPanel, MentorPanel, MoodDiaryPanel, TheaterPanel,
+ForkPanel, MoodDiaryPanel, TheaterPanel,
 } from "./phase9";
+import { MentorSpace } from "./mentor";
 import {
 AccountPanel, LoginScreen, SavedChartsSection, UserChip,
 type AuthUser, type BirthLike,
@@ -61,7 +62,7 @@ type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" 
   | "onematter" | "duanyu" | "morning" | "flying" | "decision" | "zeri" | "warning"
   | "yingqi" | "dual" | "heming" | "reltime" | "more"
   | "career" | "wealth" | "healthmap" | "family" | "noble" | "ledger" | "annual" | "archive"
-  | "mentor" | "mood" | "fork" | "theater";
+  | "mood" | "fork" | "theater";
 const TOOL_LABELS: Record<ToolKey, string> = {
   fortune: "时间轴 + 人生K线联动", daily: "每日运势卡", atlas: "格局图鉴",
   chain: "四化因果链", monthly: "应期到月", handover: "大限交接", ji: "化忌溯源",
@@ -72,7 +73,7 @@ const TOOL_LABELS: Record<ToolKey, string> = {
   career: "事业命盘地图", wealth: "财运周期表", healthmap: "健康宫位图",
   family: "家族命盘树", noble: "贵人雷达", ledger: "预测账本",
   annual: "年度报告", archive: "命理档案馆",
-  mentor: "师承模式", mood: "情绪-运势日记", fork: "人生分叉模拟器", theater: "流年放映厅",
+  mood: "情绪-运势日记", fork: "人生分叉模拟器", theater: "流年放映厅",
 };
 interface Msg {
   id: number; role: "user" | "agent"; text?: string;
@@ -625,6 +626,10 @@ export function App() {
   const [flyPalace, setFlyPalace] = useState("命宫");
   // 输入框「+」工具菜单（分组选择，结果卡片进对话流）
   const [plusOpen, setPlusOpen] = useState(false);
+  // 师承模式独立教学空间（入口三模式之一，不再是对话流工具卡）：
+  // 打开时整页切换到案例库/课程/实例对照/进度，返回时对话与命盘原样保留
+  const [mentorOpen, setMentorOpen] = useState(false);
+  const enterMentor = () => { setPlusOpen(false); setMentorOpen(true); };
   // 大脑模式开关（五层骨架+分步权衡+置信度+案例类比），选择按账号保存
   const [brainOn, setBrainOn] = useState<boolean>(() => readData("brain") === "on");
   const setBrain = (v: boolean) => {
@@ -750,7 +755,7 @@ export function App() {
     setEntering(false); setFlippedPalace(null); setActivePattern(null);
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setTimeline(null); setTimelineError(false); setHeatOn(false);
-    setPartner(null); setPlusOpen(false);
+    setPartner(null); setPlusOpen(false); setMentorOpen(false);
   };
 
   // 账号：打开页面先恢复会话（保持登录），数据作用域切到该用户并拉回账号数据
@@ -963,11 +968,28 @@ export function App() {
     return <LoginScreen starfield={<Starfield animOn={animOn} />}
       onAuthed={(u, token, persist) => void handleAuthed(u, token, persist)}
       onGuest={handleGuest} guestTrialUsed={trialUsed} />;
+  // 师承模式独立教学空间：未排盘也可直接进（实例盘用示例盘，空间内可换自己的盘）；
+  // 已排盘时实例盘用当前命盘（合盘用甲方盘），返回后对话原样保留
+  if (mentorOpen)
+    return (
+      <div data-anim={animOn ? "on" : "off"}>
+        <MentorSpace
+          initialBirth={birth}
+          initialChart={chart}
+          instanceLabel={partner ? "甲方命盘" : "你的命盘"}
+          exitLabel={birth ? "返回对话" : "返回入口"}
+          guest={guest}
+          guestTrialUsed={trialUsed}
+          onExit={() => setMentorOpen(false)}
+          onLogin={guest ? exitGuestToLogin : undefined} />
+      </div>
+    );
   if (!birth || !chart)
     return (
       <>
         {accountPanel}
-        <BirthEntry onCast={startChart} animOn={animOn} onAnimChange={setAnimOn}
+        <BirthEntry onCast={startChart} onEnterMentor={enterMentor}
+          animOn={animOn} onAnimChange={setAnimOn}
           soundOn={soundOn} onSoundChange={setSoundOn}
           user={user} notice={authNotice}
           onOpenAccount={() => setAccountOpen(true)}
@@ -1127,6 +1149,8 @@ export function App() {
     openFeature("chain");
   };
   const askFree = (q: string) => {
+    // 师承模式是独立教学空间（案例库可浏览），不算一轮解读，先于游客拦截与合盘分流
+    if (/^师承模式$|进入师承|师承空间|案例库/.test(q.trim())) { enterMentor(); return; }
     if (blockGuestReading()) return;
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
@@ -1145,8 +1169,9 @@ export function App() {
       analyzeHeming(focus, "合盘追问", q);
       return;
     }
-    // 九期专业向子集：师承/日记/分叉/放映厅，输入提到直接打开对应工具卡
-    if (/师承|倪师课堂|学紫微|跟.*学.*紫微|课程|测验小题/.test(q)) { openFeature("mentor"); return; }
+    // 师承模式独立教学空间：输入提到直接进入（不再是对话流工具卡）
+    if (/师承|倪师课堂|学紫微|跟.*学.*紫微|案例库|测验小题/.test(q)) { enterMentor(); return; }
+    // 九期专业向子集其余工具：日记/分叉/放映厅，输入提到直接打开对应工具卡
     if (/情绪.*日记|心情日记|运势日记|记录心情|心情.*运势/.test(q)) { openFeature("mood"); return; }
     if (/人生分叉|分叉模拟|两条路|两个选择.*推演|抉择推演/.test(q)) { openFeature("fork"); return; }
     if (/流年放映厅|未来10年|未来十年|逐年推演|关键年/.test(q)) { openFeature("theater"); return; }
@@ -1535,8 +1560,6 @@ export function App() {
       case "annual": return <AnnualReportPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "archive": return <ArchivePanel />;
-      case "mentor": return <MentorPanel birth={birth} pending={!!pending}
-        onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "mood": return <MoodDiaryPanel birth={birth} onAnnotate={annotatePalaces} />;
       case "fork": return <ForkPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
@@ -1612,6 +1635,12 @@ export function App() {
             </button>
             <UserChip user={user}
               onClick={() => user ? setAccountOpen(true) : exitGuestToLogin()} />
+            <button type="button" onClick={enterMentor}
+              aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度"
+              title="师承模式 · 独立教学空间"
+              className="shrink-0 rounded-full border border-[var(--gold)]/70 px-3 py-1.5 text-sm font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c]">
+              师承
+            </button>
             {guest && trialUsed ? (
               <button type="button" onClick={exitGuestToLogin}
                 className="rounded-full bg-[var(--gold)] px-3.5 py-1.5 text-sm font-bold text-[#131a2c]">
@@ -2125,7 +2154,7 @@ export function App() {
                       { label: "情绪-运势日记", hint: "情绪运势日记，每日记录心情与流日运势对照，月度回顾相关性，本地保存，卡片进对话流", run: () => openFeature("mood") },
                     ] },
                     { group: "研习", tools: [
-                      { label: "师承模式", hint: "师承模式，倪师课堂八集学习路径，命盘实例对照、课堂笔记原文与测验小题，卡片进对话流", run: () => openFeature("mentor") },
+                      { label: "师承模式", hint: "师承模式，进入独立教学空间：案例库、基础八集进阶四讲专题六讲课程、命盘实例对照、测验与进度", run: () => enterMentor() },
                       { label: "格局图鉴", hint: "格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处，卡片进对话流", run: () => openFeature("atlas") },
                       { label: "四化因果链", hint: "四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份，卡片进对话流", run: () => openChain() },
                       { label: "飞星模拟器", hint: "飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络，卡片进对话流", run: () => openFlying() },
@@ -2615,9 +2644,11 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
 
 const EXAMPLE_B: Required<Birth> = { date: "1990-05-20", time: "09:30", gender: "female", city: "北京" };
 
-function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange,
+function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSoundChange,
   user, notice, onOpenAccount, onBackToLogin, onReplayTour, savedCharts }: {
   onCast: (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => void;
+  /** 师承模式独立入口：点即进教学空间（案例库/课程/实例对照/进度），无需先排盘 */
+  onEnterMentor: () => void;
   animOn: boolean; onAnimChange: (v: boolean) => void;
   soundOn: boolean; onSoundChange: (v: boolean) => void;
   user: AuthUser | null; notice: string;
@@ -2741,18 +2772,27 @@ function BirthEntry({ onCast, animOn, onAnimChange, soundOn, onSoundChange,
               ? "两人各排一张盘，看夫妻宫互照、四化互入与契合度，再对着双盘和 Agent 对话分析。"
               : "输入生日生成十二宫命盘，然后对着这张盘和 Agent 对话——命盘分析、流年、事业财运，AI 结合图谱依据综合推理、结论标注出处。"}
           </p>
-          <div className="mt-4 flex justify-center" role="group" aria-label="排盘模式">
+          <div className="mt-4 flex justify-center" role="group" aria-label="选择模式：单人排盘、双人合盘或师承模式">
             <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 text-sm">
               {([["single", "单人排盘"], ["dual", "双人合盘"]] as const).map(([m, label]) => (
                 <button key={m} type="button" aria-pressed={mode === m}
                   onClick={() => { setMode(m); setFirst(null); resetFields(); }}
-                  className={`rounded-full px-4 py-1.5 ${mode === m
+                  className={`rounded-full px-3.5 py-1.5 sm:px-4 ${mode === m
                     ? "bg-[var(--gold)] font-bold text-[#131a2c]" : "text-[var(--dim)]"}`}>
                   {label}
                 </button>
               ))}
+              <button type="button" onClick={onEnterMentor}
+                aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
+                className="rounded-full px-3.5 py-1.5 font-bold text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#131a2c] sm:px-4">
+                师承模式
+              </button>
             </div>
           </div>
+          <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+            师承模式是独立教学空间：进来先看案例库（名人盘 · 课堂命例 · 格局案例），
+            再上基础、进阶、专题课程，做实例对照练习与测验，无需先排盘。
+          </p>
           <ol className="mt-4 flex items-center justify-center gap-2 text-xs text-[var(--dim)]">
             {(mode === "dual" ? ["甲方生日", "乙方生日", "合盘对话"] : ["输入生日", "生成命盘", "对话解读"]).map((s, i) => (
               <li key={s} className="flex items-center gap-2">

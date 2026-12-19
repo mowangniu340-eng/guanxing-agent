@@ -28,7 +28,7 @@ const ACTIONS = [
   "oneMatter","verifyDuanyu","relationshipTimeline","morningReport",
   "consultMasters","patternAtlas","sihuaChain","yingqiMonthly","timeLayers",
   "decadeHandover","careerMap","wealthCycle","healthMap","familyTree",
-  "nobleRadar","annualReport","mentorLesson","moodDiaryDay","forkSimulator",
+  "nobleRadar","annualReport","mentorLibrary","mentorLesson","mentorAsk","moodDiaryDay","forkSimulator",
   "yearlyTheater","authRegister","authLogin","authMe","authLogout",
   "authUpdateProfile","authChangePassword","authDeleteAccount","userDataGet",
   "userDataSet","savedChartsList","savedChartsAdd","savedChartsDelete",

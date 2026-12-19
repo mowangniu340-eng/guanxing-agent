@@ -1,15 +1,19 @@
-// 九期专业向子集前端：师承模式 / 情绪-运势日记 / 人生分叉模拟器
-// （专业版）/ 流年放映厅（专业版）。全部以工具卡嵌入对话流（方案一），
-// 盘面同步标注；学习进度与日记按当前账号隔离存储，不含出生信息原文。
-import { useMemo, useState } from "react";
+// 九期专业向子集前端：师承模式课程 / 情绪-运势日记 / 人生分叉模拟器
+// （专业版）/ 流年放映厅（专业版）。师承模式已独立为教学空间
+// （mentor.tsx：案例库/八集课程/实例对照/测验进度三模式入口之一），
+// 本文件的 MentorPanel 是空间内的课程详情；其余工具仍以卡片嵌入对话流。
+// 学习进度与日记按当前账号隔离存储，不含出生信息原文。
+import { useEffect, useMemo, useState } from "react";
 import { api, type ApiResponse } from "./api";
 import { readData, writeData } from "./storage";
+import { LectureHall, type HallChart, type SavedQuote } from "./lecture-hall";
+export type { SavedQuote } from "./lecture-hall";
+import {
+DualSummary, PanelShell, PushRow, ScoreBar, usePanel,
+type AnnotateFn, type BirthInput
+} from "./phase8";
 
 const FIELDS = { forkSimulator: { matter: { name: "matter", maxLength: 60 }, pathA: { name: "pathA", maxLength: 40 }, pathB: { name: "pathB", maxLength: 40 } } };
-import {
-  CitationsFold, DualSummary, PanelShell, PushRow, ScoreBar, usePanel,
-  type AnnotateFn, type BirthInput,
-} from "./phase8";
 
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
 type MentorResult = ApiResponse<typeof api, "mentorLesson">;
@@ -26,58 +30,351 @@ const todayStr = () => {
   return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`;
 };
 
-/* ================= 1. 师承模式 ================= */
-const LESSONS = [
-  { id: "l1", episode: "第一集", title: "排盘根基" },
-  { id: "l2", episode: "第二集", title: "十四主星" },
-  { id: "l3", episode: "第三集", title: "三方四正" },
-  { id: "l4", episode: "第四集", title: "四化动力学" },
-  { id: "l5", episode: "第五集", title: "格局成破" },
-  { id: "l6", episode: "第六集", title: "大限流年" },
-  { id: "l7", episode: "第七集", title: "飞星入门" },
-  { id: "l8", episode: "第八集", title: "断事与校验" },
+
+/* ================= 1. 师承模式课程（教学空间内） ================= */
+/** 师承课程体系三层：基础八集 → 进阶四讲 → 专题六讲，共 18 讲 */
+export const LESSONS = [
+  { id: "l1", episode: "第一集", title: "排盘根基", tier: "基础" },
+  { id: "l2", episode: "第二集", title: "十四主星", tier: "基础" },
+  { id: "l3", episode: "第三集", title: "三方四正", tier: "基础" },
+  { id: "l4", episode: "第四集", title: "四化动力学", tier: "基础" },
+  { id: "l5", episode: "第五集", title: "格局成破", tier: "基础" },
+  { id: "l6", episode: "第六集", title: "大限流年", tier: "基础" },
+  { id: "l7", episode: "第七集", title: "飞星入门", tier: "基础" },
+  { id: "l8", episode: "第八集", title: "断事与校验", tier: "基础" },
+  { id: "a1", episode: "进阶一", title: "飞星进阶", tier: "进阶" },
+  { id: "a2", episode: "进阶二", title: "四化进阶", tier: "进阶" },
+  { id: "a3", episode: "进阶三", title: "格局进阶", tier: "进阶" },
+  { id: "a4", episode: "进阶四", title: "运限进阶", tier: "进阶" },
+  { id: "t1", episode: "专题一", title: "合盘专题", tier: "专题" },
+  { id: "t2", episode: "专题二", title: "应期专题", tier: "专题" },
+  { id: "t3", episode: "专题三", title: "健康专题", tier: "专题" },
+  { id: "t4", episode: "专题四", title: "财运专题", tier: "专题" },
+  { id: "t5", episode: "专题五", title: "事业专题", tier: "专题" },
+  { id: "t6", episode: "专题六", title: "感情专题", tier: "专题" },
 ] as const;
-type LessonId = (typeof LESSONS)[number]["id"];
-interface MentorProgress { done: string[]; quiz: Record<string, number> }
-const loadProgress = (): MentorProgress => {
+export type LessonId = (typeof LESSONS)[number]["id"];
+export const LESSON_TIERS = [
+  { tier: "基础", label: "基础 · 八集", hint: "排盘根基到断事校验，先把基本功打牢" },
+  { tier: "进阶", label: "进阶 · 四讲", hint: "飞星、四化、格局、运限各深挖一层" },
+  { tier: "专题", label: "专题 · 六讲", hint: "合盘、应期、健康、财运、事业、感情按领域实战" },
+] as const;
+/** 错题本条目：答错自动收录，复习答对后标记已掌握（保留记录可回看）。 */
+export interface MentorWrongItem {
+  id: string;
+  lessonId: string;
+  lessonLabel: string;
+  kind: string;
+  q: string;
+  pickedText: string;
+  answerText: string;
+  explain: string;
+  at: number;
+  mastered: boolean;
+}
+/** 师承学习进度：完成集数/测验最佳成绩/看过的案例/上次学到的集数/
+ *  每集学习笔记/错题本。按账号隔离保存（storage 的 mentor 类，
+ *  登录同步服务端、游客只放内存）；旧版字段缺失时兼容读入。 */
+export interface MentorProgress {
+  done: string[];
+  quiz: Record<string, number>;
+  viewedCases: string[];
+  lastLesson: string;
+  notes: Record<string, string>;
+  wrong: MentorWrongItem[];
+  /** 沉浸式讲堂「你来断」已断对的节（lessonId:节序） */
+  hallDone: string[];
+  /** 金句集：讲堂里收藏的金句卡 */
+  quotes: SavedQuote[];
+}
+export const emptyMentorProgress = (): MentorProgress =>
+  ({ done: [], quiz: {}, viewedCases: [], lastLesson: "", notes: {}, wrong: [], hallDone: [], quotes: [] });
+export const loadMentorProgress = (): MentorProgress => {
   try {
     const raw = JSON.parse(readData("mentor") ?? "{}") as Partial<MentorProgress>;
-    return { done: raw.done ?? [], quiz: raw.quiz ?? {} };
-  } catch { return { done: [], quiz: {} }; }
+    return {
+      done: Array.isArray(raw.done) ? raw.done : [],
+      quiz: raw.quiz && typeof raw.quiz === "object" ? raw.quiz : {},
+      viewedCases: Array.isArray(raw.viewedCases) ? raw.viewedCases : [],
+      lastLesson: typeof raw.lastLesson === "string" ? raw.lastLesson : "",
+      notes: raw.notes && typeof raw.notes === "object" ? raw.notes : {},
+      wrong: Array.isArray(raw.wrong)
+        ? raw.wrong.filter((w) => w && typeof w.q === "string").slice(0, 200)
+        : [],
+      hallDone: Array.isArray(raw.hallDone)
+        ? raw.hallDone.filter((k): k is string => typeof k === "string") : [],
+      quotes: Array.isArray(raw.quotes)
+        ? raw.quotes.filter((q) => q && typeof q.quote === "string").slice(0, 200)
+        : [],
+    };
+  } catch { return emptyMentorProgress(); }
+};
+export const saveMentorProgress = (next: MentorProgress) => {
+  writeData("mentor", JSON.stringify(next));
 };
 const mentorCache = new Map<string, MentorResult>();
 
-export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
-  birth: BirthInput; pending: boolean; onAnnotate: AnnotateFn;
-  onPushReasoning: (askText: string, reasoning: Reasoning) => void;
+export function MentorPanel({ birth, onAnnotate, chart = null, instanceName = "实例盘",
+  lessonId: controlledLessonId, onLessonChange, hidePicker = false, onProgressChange }: {
+  birth: BirthInput;
+  /** 沉浸式讲堂左盘（实例命盘）；未排好为 null，讲堂先只显示讲解卡 */
+  chart?: HallChart | null;
+  instanceName?: string;
+  onAnnotate?: AnnotateFn;
+  /** 教学空间受控讲次（课程体系在空间里选讲）；不传则面板内自选 */
+  lessonId?: LessonId;
+  onLessonChange?: (lessonId: LessonId) => void;
+  hidePicker?: boolean;
+  onProgressChange?: (progress: MentorProgress) => void;
 }) {
-  const [lessonId, setLessonId] = useState<LessonId>("l1");
-  const [progress, setProgress] = useState<MentorProgress>(() => loadProgress());
+  const [ownLessonId, setOwnLessonId] = useState<LessonId>("l1");
+  const lessonId = controlledLessonId ?? ownLessonId;
+  const setLessonId = (id: LessonId) => {
+    if (controlledLessonId === undefined) setOwnLessonId(id);
+    onLessonChange?.(id);
+  };
+  const [progress, setProgress] = useState<MentorProgress>(() => loadMentorProgress());
   const [picked, setPicked] = useState<Record<number, number>>({});
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaved, setNoteSaved] = useState(false);
+  // 切集（空间课程路径或面板内）时清掉上一集的测验作答，载入本集笔记
+  useEffect(() => {
+    setPicked({});
+    setNoteDraft(loadMentorProgress().notes[lessonId] ?? "");
+    setNoteSaved(false);
+  }, [lessonId]);
   const { result, loading, error, retry } = usePanel(
     mentorCache, `${birthKey(birth)}|${lessonId}`,
     () => api.mentorLesson({ ...birth, lessonId }),
     "师承课堂生成失败（可能是图谱首次加载较慢），请重试。");
-  const saveProgress = (next: MentorProgress) => {
+  const saveProgress = (patch: Partial<MentorProgress>) => {
+    // 与存储里最新进度合并，避免覆盖教学空间刚记的案例浏览记录
+    const next = { ...loadMentorProgress(), ...patch };
     setProgress(next);
-    writeData("mentor", JSON.stringify(next));
+    saveMentorProgress(next);
+    onProgressChange?.(next);
   };
   const quizDone = result ? result.quiz.every((_, i) => picked[i] !== undefined) : false;
   const quizScore = result
     ? result.quiz.filter((q, i) => picked[i] === q.answer).length : 0;
   const markDone = () => {
     if (!result) return;
+    const cur = loadMentorProgress();
     saveProgress({
-      done: [...new Set([...progress.done, lessonId])],
-      quiz: { ...progress.quiz, [lessonId]: Math.max(progress.quiz[lessonId] ?? 0, quizScore) },
+      done: [...new Set([...cur.done, lessonId])],
+      quiz: { ...cur.quiz, [lessonId]: Math.max(cur.quiz[lessonId] ?? 0, quizScore) },
+      lastLesson: lessonId,
     });
   };
+  const recordAnswer = (qi: number, oi: number) => {
+    setPicked((p) => ({ ...p, [qi]: oi }));
+    if (!result) return;
+    const q = result.quiz[qi];
+    if (!q) return;
+    const cur = loadMentorProgress();
+    const id = `${lessonId}|${q.q}`;
+    if (oi !== q.answer) {
+      const item: MentorWrongItem = {
+        id, lessonId,
+        lessonLabel: `${result.lesson.episode} · ${result.lesson.title.split("：")[0]}`,
+        kind: q.kind, q: q.q,
+        pickedText: q.options[oi] ?? "", answerText: q.options[q.answer] ?? "",
+        explain: q.explain, at: Date.now(), mastered: false,
+      };
+      saveProgress({ wrong: [item, ...cur.wrong.filter((w) => w.id !== id)].slice(0, 200) });
+    } else if (cur.wrong.some((w) => w.id === id && !w.mastered)) {
+      saveProgress({
+        wrong: cur.wrong.map((w) => (w.id === id ? { ...w, mastered: true } : w)),
+      });
+    }
+  };
+  const saveNote = () => {
+    const cur = loadMentorProgress();
+    const notes = { ...cur.notes };
+    if (noteDraft.trim()) notes[lessonId] = noteDraft.trim();
+    else delete notes[lessonId];
+    saveProgress({ notes });
+    setNoteSaved(true);
+  };
+  const lessonIdx = LESSONS.findIndex((l) => l.id === lessonId);
+  const nextLesson = LESSONS[lessonIdx + 1];
+  // 师承 2.0 课程呈现：教本文章为主体（体系长文），其后案例驱动推演、
+  // 实例盘练习、新手错误对照；课堂笔记/古籍作附录折叠对照。
+  // 图谱检索总结推理只归「问老师」答疑，课程页不做检索成文。
+  const [practiceDone, setPracticeDone] = useState<Record<number, boolean>>({});
+  useEffect(() => { setPracticeDone({}); }, [lessonId]);
+  const renderLecture = () => {
+    if (!result) return null;
+    return (
+      <LectureHall key={lessonId} lessonId={lessonId}
+        lessonLabel={`${result.lesson.episode} · ${result.lesson.title}`}
+        sections={result.lesson.lecture}
+        chart={chart} instanceName={instanceName}
+        hallDone={progress.hallDone} savedQuotes={progress.quotes}
+        onHallDone={(key) => {
+          const latest = loadMentorProgress();
+          if (!latest.hallDone.includes(key))
+            saveProgress({ hallDone: [...latest.hallDone, key] });
+        }}
+        onToggleQuote={(q) => {
+          const latest = loadMentorProgress();
+          saveProgress({
+            quotes: latest.quotes.some((x) => x.id === q.id)
+              ? latest.quotes.filter((x) => x.id !== q.id)
+              : [q, ...latest.quotes].slice(0, 200),
+          });
+        }} />
+    );
+  };
+  const renderCase = () => {
+    if (!result) return null;
+    const cs = result.lesson.caseStudy;
+    return (
+      <section aria-label="案例驱动推演"
+        className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3.5">
+        <p className="text-sm font-bold text-[var(--gold)]">案例驱动 · 跟着局面推演一遍</p>
+        <p className="mt-1 font-ziwei-serif text-base font-bold">{cs.title}</p>
+        <p className="mt-1.5 text-sm leading-6 text-[var(--dim)]">{cs.situation}</p>
+        <ol className="mt-2.5 space-y-2">
+          {cs.steps.map((step, i) => (
+            <li key={step} className="text-sm leading-6">
+              <span className="mr-1.5 font-bold text-[var(--gold)]">{i + 1}.</span>{step}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm leading-6">{cs.conclusion}</p>
+        <p className="mt-1.5 text-[13px] leading-5 text-[var(--gold)]">{cs.verify}</p>
+      </section>
+    );
+  };
+  const renderPractice = () => {
+    if (!result) return null;
+    return (
+      <section aria-label="实例盘练习"
+        className="mt-4 rounded-xl border border-[var(--gold)]/50 bg-[var(--surface-2)] px-4 py-3.5">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
+          实例盘练习 · 拿这张盘动手走一遍
+          {onAnnotate && (
+            <button type="button" className={ghostBtn}
+              onClick={() => onAnnotate(`${result.lesson.episode}实例宫位`, result.palaces)}
+              aria-label="在实例对照盘面标注本集涉及的宫位">
+              盘面标注
+            </button>
+          )}
+        </p>
+        <ul className="mt-1.5 space-y-1 text-sm leading-6">
+          {result.instance.map((line) => <li key={line}>· {line}</li>)}
+        </ul>
+        <ul className="mt-3 space-y-1.5">
+          {result.lesson.practice.map((task, i) => (
+            <li key={task}>
+              <label className="flex cursor-pointer items-start gap-2 text-sm leading-6">
+                <input type="checkbox" checked={!!practiceDone[i]}
+                  onChange={(e) => setPracticeDone((p) => ({ ...p, [i]: e.target.checked }))}
+                  aria-label={`练习任务：${task}`}
+                  className="mt-1.5 h-4 w-4 shrink-0 accent-[#c9a86a]" />
+                <span className={practiceDone[i] ? "text-[var(--dim)] line-through" : ""}>{task}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  };
+  const renderTraps = () => {
+    if (!result) return null;
+    return (
+      <section aria-label="新手错误对照"
+        className="mt-4 rounded-xl border border-[var(--vermillion)]/50 bg-[var(--bg)] px-4 py-3.5">
+        <p className="text-sm font-bold text-[var(--vermillion)]">
+          新手错误对照
+          <span className="ml-2 text-[12px] font-normal text-[var(--dim)]">
+            左边是新手这样断，右边是正确读法与失效条件
+          </span>
+        </p>
+        <div className="mt-3 space-y-3">
+          {result.lesson.counterexamples.map((c) => (
+            <div key={c.title} className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
+              <p className="text-sm font-bold">{c.title}</p>
+              <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                <p className="text-sm leading-6">
+                  <span className="font-bold text-[var(--vermillion)]">新手误断：</span>{c.trap}
+                </p>
+                <p className="text-sm leading-6">
+                  <span className="font-bold text-[var(--gold)]">正确读法：</span>{c.why}
+                </p>
+              </div>
+              <p className="mt-1.5 text-[13px] leading-5 text-[var(--gold)]">{c.guard}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  };
+  const renderAppendix = () => {
+    if (!result) return null;
+    if (!result.classNotes.length && !result.ancientTexts.length) return null;
+    return (
+      <details className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3.5">
+        <summary className="cursor-pointer text-sm font-bold text-[var(--gold)]"
+          aria-label="展开附录：课堂笔记原文与古籍条目对照">
+          附录 · 课堂笔记原文与古籍对照（{result.classNotes.length + result.ancientTexts.length} 条）
+          <span className="ml-2 text-[12px] font-normal text-[var(--dim)]">
+            与教本对照阅读；有疑问点「问老师」，答疑会检索图谱依据
+          </span>
+        </summary>
+        {result.classNotes.length > 0 && (
+          <div className="mt-3">
+            <p className="text-[13px] font-bold">
+              课堂笔记原文
+              <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">
+                原文为主 · CC-BY-4.0 署名 · 共 {result.classNotes.length} 条
+              </span>
+            </p>
+            <ul className="mt-2 space-y-2.5">
+              {result.classNotes.map((c, i) => (
+                <li key={i} className="border-l-2 border-[var(--gold)]/60 pl-3 text-sm leading-6">
+                  <span className="font-bold">{c.label}</span>
+                  <span className="text-[var(--dim)]">：{c.text}</span>
+                  <span className="block text-[11px] text-[var(--dim)]">来源：{c.source} · {c.license}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {result.ancientTexts.length > 0 && (
+          <div className="mt-4">
+            <p className="text-[13px] font-bold">
+              古籍条目对照
+              <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">
+                《骨髓赋》《紫微斗数全集/全书》上游整理释义，含注疏表述，非逐字原文
+              </span>
+            </p>
+            <ul className="mt-2 space-y-2.5">
+              {result.ancientTexts.map((c, i) => (
+                <li key={i} className="text-sm leading-6">
+                  <span className="font-bold">{c.label}</span>
+                  <span className="font-ziwei-serif text-[14px] leading-6">：{c.text}</span>
+                  <span className="block text-[11px] text-[var(--dim)]">来源：{c.source} · {c.license}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </details>
+    );
+  };
   return (
-    <PanelShell title="师承模式" badge="倪师课堂八集 · 命盘实例对照 · 测验"
-      intro="按倪师课堂体系八集学紫微：每集目标要点、拿你的命盘做实例、课堂笔记原文（CC-BY 署名，原话隔离不用）、测验小题。进度按账号保存。"
-      loading={loading} error={error} onRetry={retry}>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="选择课程集数">
-        {LESSONS.map((l) => (
+    <PanelShell title="师承课程" badge="基础八集 · 进阶四讲 · 专题六讲"
+      intro="每讲是一篇深度教本文章：先读正文成体系，再跟案例推演、拿实例盘练习、对照新手错误；课堂笔记与古籍在附录对照。不懂的地方点「问老师」，答疑会检索知识图谱依据。进度按账号保存。"
+      loading={loading} error={error} onRetry={retry}
+      retryLabel="重新加载本讲" loadingLabel="加载中…" loadingText="正在加载本讲教学内容…">
+      {!hidePicker && (
+      <div className="mt-3 space-y-2" role="group" aria-label="选择课程（基础、进阶、专题三层）">
+        {LESSON_TIERS.map(({ tier, label }) => (
+        <div key={tier} className="flex flex-wrap items-center gap-1.5">
+          <span className="w-20 shrink-0 text-[12px] font-bold text-[var(--gold)]">{label}</span>
+        {LESSONS.filter((l) => l.tier === tier).map((l) => (
           <button key={l.id} type="button"
             onClick={() => { setLessonId(l.id); setPicked({}); }}
             aria-pressed={lessonId === l.id}
@@ -88,60 +385,40 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             {progress.done.includes(l.id) ? "✓ " : ""}{l.episode}·{l.title}
           </button>
         ))}
-        <span className="ml-auto self-center text-[12px] text-[var(--dim)]" aria-live="polite">
-          已完成 {progress.done.length}/8 集
-        </span>
+        </div>
+        ))}
+        <p className="text-[12px] text-[var(--dim)]" aria-live="polite">
+          已完成 {progress.done.length}/{LESSONS.length} 讲
+        </p>
       </div>
+      )}
       {result && (
         <div className="mt-3">
-          <DualSummary reasoning={result.reasoning} />
-          <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
-            <p className="font-ziwei-serif text-base font-bold">
-              {result.lesson.episode}《{result.lesson.title}》
-              <span className="ml-2 text-[12px] font-normal text-[var(--gold)]">{result.lesson.theme}</span>
+          <div className="rounded-xl border border-[var(--gold)]/50 bg-[var(--bg)] px-4 py-4">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-ziwei-serif text-lg font-black">
+                {result.lesson.episode}《{result.lesson.title}》
+              </span>
+              <span className="text-[12px] font-bold text-[var(--gold)]">{result.lesson.theme}</span>
+              <span className="rounded-full border border-[var(--gold)]/60 px-2 py-px text-[11px] text-[var(--gold)]">
+                本讲讲法：{result.lesson.narrative.voice}
+              </span>
             </p>
-            <p className="mt-2 text-[12px] font-bold text-[var(--dim)]">本集目标</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm leading-6">
-              {result.lesson.objectives.map((o) => <li key={o}>{o}</li>)}
-            </ul>
-            <p className="mt-2.5 text-[12px] font-bold text-[var(--dim)]">要点（通识整理，非原话）</p>
-            <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm leading-6">
-              {result.lesson.keyPoints.map((k) => <li key={k}>{k}</li>)}
-            </ol>
-          </div>
-          <div className="mt-3 rounded-xl border border-[var(--gold)]/50 bg-[var(--surface-2)] px-3.5 py-3">
-            <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
-              拿你的命盘对照
-              <button type="button" className={ghostBtn}
-                onClick={() => onAnnotate(`${result.lesson.episode}实例宫位`, result.palaces)}
-                aria-label="在盘面标注本集实例涉及的宫位">
-                盘面标注
-              </button>
+            <p className="mt-2.5 font-ziwei-serif text-[15px] leading-7">{result.lesson.narrative.hook}</p>
+            <p className="mt-3 text-[13px] leading-6 text-[var(--dim)]">
+              <span className="font-bold text-[var(--gold)]">这讲带走：</span>
+              {result.lesson.objectives.join("；")}。
             </p>
-            <ul className="mt-1.5 space-y-1 text-sm leading-6">
-              {result.instance.map((line) => <li key={line}>· {line}</li>)}
-            </ul>
           </div>
-          {result.classNotes.length > 0 && (
-            <details className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
-              <summary className="cursor-pointer text-sm font-bold text-[var(--gold)]">
-                课堂笔记原文（{result.classNotes.length} 条，CC-BY-4.0 署名）
-              </summary>
-              <ul className="mt-2 space-y-2.5">
-                {result.classNotes.map((c, i) => (
-                  <li key={i} className="text-[13px] leading-5">
-                    <span className="font-bold">{c.label}</span>
-                    <span className="text-[var(--dim)]">：{c.text}</span>
-                    <span className="block text-[11px] text-[var(--dim)]">来源：{c.source} · {c.license}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          {renderLecture()}
+          {renderCase()}
+          {renderPractice()}
+          {renderTraps()}
+          {renderAppendix()}
           <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
-            <p className="text-sm font-bold">测验小题
+            <p className="text-sm font-bold">{result.lesson.narrative.quizTitle} · 测验与进阶推演
               <span className="ml-2 text-[12px] font-normal text-[var(--dim)]">
-                {quizDone ? `答对 ${quizScore}/${result.quiz.length}` : "选完即出解析"}
+                {quizDone ? `答对 ${quizScore}/${result.quiz.length}` : "选完即出解析，答错自动进错题本"}
               </span>
             </p>
             {result.quiz.map((q, qi) => (
@@ -156,7 +433,7 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
                     const revealed = picked[qi] !== undefined;
                     return (
                       <button key={opt} type="button" disabled={revealed}
-                        onClick={() => setPicked((p) => ({ ...p, [qi]: oi }))}
+                        onClick={() => recordAnswer(qi, oi)}
                         aria-label={`选项：${opt}${revealed && oi === q.answer ? "，正确答案" : chosen ? "，你选的" : ""}`}
                         className={`rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-100 ${revealed && oi === q.answer
                           ? "border-[#4d8a72] bg-[#4d8a72] font-bold text-white"
@@ -177,17 +454,45 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
             ))}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" className={goldBtn} disabled={!quizDone} onClick={markDone}>
-                {progress.done.includes(lessonId) ? "已完成本集（可重测刷新成绩）" : "完成本集，打卡"}
+                {progress.done.includes(lessonId) ? "已完成本讲（可重测刷新成绩）" : "完成本讲，打卡"}
               </button>
               {!quizDone && <span className="text-[12px] text-[var(--dim)]">答完全部小题后打卡</span>}
               {progress.quiz[lessonId] !== undefined && (
                 <span className="text-[12px] text-[var(--gold)]">最佳成绩 {progress.quiz[lessonId]}/{result.quiz.length}</span>
               )}
+              {nextLesson && progress.done.includes(lessonId) && (
+                <button type="button" className={ghostBtn}
+                  onClick={() => setLessonId(nextLesson.id)}
+                  aria-label={`学下一讲，${nextLesson.episode} ${nextLesson.title}`}>
+                  下一讲：{nextLesson.episode}·{nextLesson.title} →
+                </button>
+              )}
             </div>
           </div>
-          <PushRow pending={pending} onPush={onPushReasoning}
-            askText={`师承模式 ${result.lesson.episode}《${result.lesson.title}》`} reasoning={result.reasoning} />
-          <CitationsFold citations={result.reasoning.citations} />
+          <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+            <p className="text-sm font-bold">记在课本边上 · 本讲学习笔记
+              <span className="ml-2 text-[12px] font-normal text-[var(--dim)]">
+                记下你的理解、疑问与实例盘观察，按账号保存{noteSaved ? " · 已保存" : ""}
+              </span>
+            </p>
+            <label className="mt-2 block">
+              <span className="sr-only">{result.lesson.episode}学习笔记</span>
+              <textarea value={noteDraft} rows={4} maxLength={4000}
+                aria-label={`${result.lesson.episode}学习笔记`}
+                placeholder="如：化忌入夫妻宫那条，用我的盘对照后发现……；还没想通的是……"
+                onChange={(e) => { setNoteDraft(e.target.value); setNoteSaved(false); }}
+                className={`${inputCls} resize-y leading-6`} />
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className={goldBtn} onClick={saveNote}
+                aria-label={`保存${result.lesson.episode}学习笔记`}>
+                保存笔记
+              </button>
+              <span className="text-[12px] text-[var(--dim)]" aria-live="polite">
+                错题本待复习 {progress.wrong.filter((w) => !w.mastered).length} 题 · 已掌握 {progress.wrong.filter((w) => w.mastered).length} 题（在「测验与进度」页复习）
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </PanelShell>
@@ -540,7 +845,6 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
           <div className="mt-3"><DualSummary reasoning={result.reasoning} /></div>
           <PushRow pending={pending} onPush={onPushReasoning}
             askText={`人生分叉推演：${result.matter}`} reasoning={result.reasoning} />
-          <CitationsFold citations={result.reasoning.citations} />
         </div>
       )}
     </div>
@@ -639,7 +943,6 @@ export function TheaterPanel({ birth, pending, onAnnotate, onPushReasoning }: {
           </ol>
           <PushRow pending={pending} onPush={onPushReasoning}
             askText={`流年放映厅 ${startYear}–${startYear + 9}年`} reasoning={result.reasoning} />
-          <CitationsFold citations={result.reasoning.citations} />
         </div>
       )}
     </PanelShell>

@@ -5,10 +5,10 @@
 // 计次与拦截在 guest-trial.ts + api.ts，登录用户不受限。
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, type ApiResponse } from "./api";
+import { getToken, readData } from "./storage";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 const FIELDS = { authRegister: { username: { name: "username", maxLength: 20 }, displayName: { name: "displayName", maxLength: 30 }, password: { name: "password", maxLength: 72 } }, authLogin: { username: { name: "username", maxLength: 20 }, password: { name: "password", maxLength: 72 } }, authUpdateProfile: { displayName: { name: "displayName", maxLength: 30 } }, authChangePassword: { currentPassword: { name: "currentPassword", maxLength: 72 }, newPassword: { name: "newPassword", maxLength: 72 } }, authDeleteAccount: { password: { name: "password", maxLength: 72 } } };
-import { getToken, readData } from "./storage";
 
 export type AuthUser = NonNullable<ApiResponse<typeof api, "authMe">["user"]>;
 type SavedChart = ApiResponse<typeof api, "savedChartsList">["charts"][number];
