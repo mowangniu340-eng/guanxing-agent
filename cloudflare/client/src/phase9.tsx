@@ -1,8 +1,9 @@
 // 九期专业向子集前端：师承模式 / 情绪-运势日记 / 人生分叉模拟器
 // （专业版）/ 流年放映厅（专业版）。全部以工具卡嵌入对话流（方案一），
-// 盘面同步标注；学习进度与日记只存浏览器本地，不含出生信息原文。
+// 盘面同步标注；学习进度与日记按当前账号隔离存储，不含出生信息原文。
 import { useMemo, useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { readData, writeData } from "./storage";
 
 const FIELDS = { forkSimulator: { matter: { name: "matter", maxLength: 60 }, pathA: { name: "pathA", maxLength: 40 }, pathB: { name: "pathB", maxLength: 40 } } };
 import {
@@ -37,11 +38,10 @@ const LESSONS = [
   { id: "l8", episode: "第八集", title: "断事与校验" },
 ] as const;
 type LessonId = (typeof LESSONS)[number]["id"];
-const MENTOR_KEY = "guanxing-mentor-v1";
 interface MentorProgress { done: string[]; quiz: Record<string, number> }
 const loadProgress = (): MentorProgress => {
   try {
-    const raw = JSON.parse(localStorage.getItem(MENTOR_KEY) ?? "{}") as Partial<MentorProgress>;
+    const raw = JSON.parse(readData("mentor") ?? "{}") as Partial<MentorProgress>;
     return { done: raw.done ?? [], quiz: raw.quiz ?? {} };
   } catch { return { done: [], quiz: {} }; }
 };
@@ -60,7 +60,7 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
     "师承课堂生成失败（可能是图谱首次加载较慢），请重试。");
   const saveProgress = (next: MentorProgress) => {
     setProgress(next);
-    try { localStorage.setItem(MENTOR_KEY, JSON.stringify(next)); } catch { /* 忽略 */ }
+    writeData("mentor", JSON.stringify(next));
   };
   const quizDone = result ? result.quiz.every((_, i) => picked[i] !== undefined) : false;
   const quizScore = result
@@ -74,7 +74,7 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
   };
   return (
     <PanelShell title="师承模式" badge="倪师课堂八集 · 命盘实例对照 · 测验"
-      intro="按倪师课堂体系八集学紫微：每集目标要点、拿你的命盘做实例、课堂笔记原文（CC-BY 署名，原话隔离不用）、测验小题。进度只存本地。"
+      intro="按倪师课堂体系八集学紫微：每集目标要点、拿你的命盘做实例、课堂笔记原文（CC-BY 署名，原话隔离不用）、测验小题。进度按账号保存。"
       loading={loading} error={error} onRetry={retry}>
       <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="选择课程集数">
         {LESSONS.map((l) => (
@@ -195,7 +195,6 @@ export function MentorPanel({ birth, pending, onAnnotate, onPushReasoning }: {
 }
 
 /* ================= 2. 情绪-运势日记 ================= */
-const MOOD_KEY = "guanxing-mood-v1";
 const MOODS = ["低落", "偏低", "平稳", "不错", "很好"];
 interface MoodEntry {
   date: string; mood: number; note: string;
@@ -203,7 +202,7 @@ interface MoodEntry {
 }
 const loadMoods = (): MoodEntry[] => {
   try {
-    const raw = JSON.parse(localStorage.getItem(MOOD_KEY) ?? "[]") as MoodEntry[];
+    const raw = JSON.parse(readData("mood") ?? "[]") as MoodEntry[];
     return Array.isArray(raw) ? raw : [];
   } catch { return []; }
 };
@@ -221,7 +220,7 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
   const persist = (next: MoodEntry[]) => {
     const sorted = [...next].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 400);
     setEntries(sorted);
-    try { localStorage.setItem(MOOD_KEY, JSON.stringify(sorted)); } catch { /* 忽略 */ }
+    writeData("mood", JSON.stringify(sorted));
   };
   const save = async () => {
     if (!date) { setFormError("先选日期。"); return; }

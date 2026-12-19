@@ -4,6 +4,7 @@
 // 盘面因果标注联动）。所有分数为透明规则参考分，界面明示非断言。
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { ConclusionCard } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 
 const FIELDS = { decisionSandbox: { matter: { name: "matter", maxLength: 80 }, options: { name: "options", maxLength: 40 } } };
@@ -89,15 +90,7 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
     );
   }
   return (
-    <div className="rounded-lg border border-[var(--gold)] bg-[var(--surface-2)] px-3.5 py-3">
-      <p className="text-[11px] tracking-wide text-[var(--gold)]">核心结论</p>
-      <p className="font-ziwei-serif mt-0.5 text-base font-bold leading-6 text-[var(--gold)]">{reasoning.summary}</p>
-      {reasoning.summaryPlain && (
-        <p className="mt-2 flex items-start gap-2 border-t border-[var(--border)] pt-2 text-sm leading-6">
-          <span className="mt-0.5 shrink-0 rounded-full border border-[var(--gold)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--gold)]">说人话</span>
-          <span className="opacity-90">{reasoning.summaryPlain}</span>
-        </p>
-      )}
+    <ConclusionCard summary={reasoning.summary} summaryPlain={reasoning.summaryPlain}>
       {reasoning.sections.length > 0 && (
         <ul className="mt-2.5 space-y-2">
           {reasoning.sections.map((s, i) => (
@@ -124,7 +117,7 @@ function DualSummary({ reasoning }: { reasoning: Reasoning }) {
           <span className="font-bold text-[var(--vermillion)]">提醒</span>　{reasoning.cautions.join("；")}
         </p>
       )}
-    </div>
+    </ConclusionCard>
   );
 }
 

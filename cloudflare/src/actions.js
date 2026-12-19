@@ -1,213 +1,259 @@
 // Space 版前端接口适配层：POST /api/actions {action,args}
-// 返回结构与 Muse Space 版 actions 一致，前端同一套代码零改视觉。
-// 复用 CF 现有 cast/graph/analyze + D1 紫微星图 + Workers AI；不写 D1。
-import { castChart } from './cast.js';
-import { evidenceFor, chartEntities } from './graph.js';
-import { DISCLAIMER, SIHUA_TABLE, timeIntent, flowFor, flowEntities, dailyFortune,
-  topicOf, isUnrelated, hemingFacts, hemingEntities, templateTimeAnswer,
-  templateGenericAnswer, templateHemingAnswer, unrelatedAnswer, normalizeKeyPoints,
-  sanitizeHistory, buildPrompt, parseAiResponse, parseDate, todayShanghai, addDays } from './analyze.js';
+// 与 Muse Space 版同一套前端 + 同一套服务端逻辑（cast/graph/ai/phase4-9
+// 由 Space server/src 同源转译），只换接口层：D1 图谱 + Workers AI + D1 账号表。
+import { makeCtx } from './cf-ctx.js';
+import { castChart, dailyFortune, fortuneTimeline } from './cast-space.js';
+import {
+  askReasoning, hemingReasoning, palaceReasoning, topicReasoning,
+} from './graph-reasoning.js';
+import { enhanceWithAi } from './ai-space.js';
+import { analyzeYingqi, calibrateChart, compareSchools } from './phase4.js';
+import { chooseDay, decisionSandbox, flyingStars, fortuneWarnings } from './phase5.js';
+import {
+  jiTrace, morningReport, oneMatter, relationshipTimeline, verifyDuanyu,
+} from './phase6.js';
+import {
+  consultMasters, decadeHandover, patternAtlas, sihuaChain, timeLayers, yingqiMonthly,
+} from './phase7.js';
+import {
+  annualReport, careerMap, familyTree, healthMap, nobleRadar, wealthCycle,
+} from './phase8.js';
+import {
+  forkSimulator, mentorLesson, moodDiaryDay, yearlyTheater,
+} from './phase9.js';
+import {
+  USER_DATA_KINDS, addSavedChart, adminDeleteUser, adminListUsers,
+  adminResetPassword, adminSetRole, adminSetStatus, changePassword,
+  deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getUserData,
+  listSavedCharts, loginUser, logoutUser, publicUser, registerUser,
+  requireUser, setUserData, updateProfile,
+} from './auth.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
-const emptyEvidence = () => ({ placements: [], patterns: [], duanyu: [], heming: [],
-  ancient: [], classNotes: [], searchHits: [], counts: {} });
 
-async function getEvidence(env, priority, chart, question) {
-  if (!env.DB) return emptyEvidence();
-  const entities = [...new Set([...priority, ...chartEntities(chart, question)])];
-  try { return await evidenceFor(env.DB, entities, question); }
-  catch { return emptyEvidence(); }
-}
-
-async function aiAnswer(env, promptArgs, template) {
-  if (!env.AI) return null;
-  const model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-  let parsed = null, lastErr = null;
-  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
-    try {
-      const r = await env.AI.run(model, {
-        messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
-        max_tokens: 2048, temperature: 0.3 });
-      parsed = parseAiResponse(r);
-    } catch (e) { lastErr = e; }
-  }
-  if (!parsed) { if (lastErr) throw lastErr; return null; }
-  return { mode: 'ai', conclusion: String(parsed.conclusion),
-    plain: String(parsed.plain || template.plain),
-    keyPoints: normalizeKeyPoints(parsed.keyPoints, template.keyPoints) };
-}
-
-const cite = (items, prefix) => (items || []).map((e, i) => ({
-  label: `${prefix}${i + 1}·${e.label}`, text: e.text || '', source: e.source || '', license: e.license || '',
-}));
-
-function toReasoning({ title, answer, evidence, chart, facts }) {
-  const ev = evidence || emptyEvidence();
-  const citations = [
-    ...cite(ev.placements, '依据'), ...cite(ev.duanyu, '断语'),
-    ...cite(ev.patterns, '格局'), ...cite(ev.heming, '合盘'), ...cite(ev.searchHits, '检索'),
-  ].slice(0, 24);
-  const nodes = [...(ev.placements || []), ...(ev.duanyu || []), ...(ev.patterns || []),
-    ...(ev.heming || []), ...(ev.ancient || []), ...(ev.classNotes || [])]
-    .slice(0, 40).map((e, i) => ({ id: `${e.type}-${i}-${e.label}`, label: e.label,
-      type: e.type, desc: e.text || '', source: e.source || '', license: e.license || '',
-      commercial: true }));
-  const ming = chart?.palaces?.find(p => p.name === '命宫');
-  return {
-    found: true, title,
-    facts: chart ? [
-      `命宫${ming?.majorStars?.map(s => s.name).join('、') || '无主星'}，${chart.fiveElementsClass || ''}`,
-      `生年四化：${(chart.sihua || []).map(s => `${s.star}${s.mutagen}入${s.palace}`).join('；')}`,
-      ...(chart.patterns?.length ? [`格局：${chart.patterns.map(p => p.name).join('、')}`] : []),
-      ...(facts?.echo || []),
-    ] : [],
-    steps: ['确定性排盘（iztro+真太阳时）', '紫微星图图谱检索依据',
-      answer.mode === 'ai' ? 'Workers AI 综合三方四正/四化/格局成文' : '模板综合成文（AI 不可用回退）'],
-    conclusion: answer.conclusion,
-    mode: answer.mode, aiNote: answer.note || null,
-    summary: answer.conclusion,
-    summaryPlain: String(answer.plain || '').replace(/^说人话[:：]\s*/, ''),
-    sections: (answer.keyPoints || []).map(k => ({
-      heading: k.title, verdict: k.verdict, tone: k.tag, body: k.detail,
-      evidence: citations.filter(c => (k.palaces || []).some(p => c.label.includes(p) || c.text.includes(p)))
-        .slice(0, 3).map(c => c.label),
-    })),
-    cautions: ['健康、投资、婚嫁不作确定性断言，只作传统文化参考。'],
-    followUps: [],
-    citations, nodes, connections: [], path: [],
-    ancient: { total: (ev.ancient || []).length, items: cite(ev.ancient, '古籍') },
-    classNotes: { total: (ev.classNotes || []).length, items: cite(ev.classNotes, '笔记') },
-    disclaimer: DISCLAIMER,
-  };
-}
-
-async function analyze(env, { chart, chartB, question, mode, history, baseDate }) {
-  const hist = sanitizeHistory(history);
-  const unrelated = mode !== 'heming' && isUnrelated(question);
-  let flow = null, facts = null, daily = null, topic = null, priority = [];
-  if (mode === 'heming') {
-    facts = hemingFacts(chart, chartB);
-    priority = hemingEntities(facts);
-  } else if (!unrelated) {
-    const intent = timeIntent(question);
-    if (intent) {
-      flow = flowFor(chart, baseDate, intent);
-      priority = flowEntities(flow);
-      const focusDate = intent.scope === 'week' ? baseDate : addDays(baseDate, intent.offsetDays || 0);
-      daily = dailyFortune(focusDate, chart);
-    } else {
-      topic = topicOf(question);
-      priority = topic.palaces.flatMap(p => [p,
-        ...((chart.palaces.find(x => x.name === p)?.majorStars) || []).map(s => `${s.name}在${p}`)]);
-    }
-  }
-  const evidence = unrelated ? emptyEvidence() : await getEvidence(env, priority, chart, question);
-  const template = unrelated ? unrelatedAnswer(question)
-    : mode === 'heming' ? templateHemingAnswer(facts, evidence)
-    : flow ? templateTimeAnswer(chart, evidence, flow, daily)
-    : templateGenericAnswer(chart, evidence, question, topic);
-  let ai = null;
-  if (!unrelated) {
-    ai = await aiAnswer(env,
-      { question, mode, chart, chartB, evidence, flow, facts, topic, history: hist }, template)
-      .catch(() => null);
-  }
-  const answer = ai || { mode: 'template', ...template,
-    note: unrelated ? null : 'Workers AI 未绑定或调用失败，已回退模板回答（依据仍来自紫微星图图谱）。' };
-  return { answer, evidence, facts };
-}
-
-const TOPIC_ASK = {
-  overview: '命盘分析', yearly: '流年分析', career: '事业财运', love: '感情婚姻',
-  health: '健康提醒', decadal: '大限运势', pattern: '格局解读',
-};
-const TOPIC_TITLE = {
-  overview: '命盘分析', yearly: '流年分析', career: '事业财运', love: '感情婚姻',
-  health: '健康提醒', decadal: '大限运势', pattern: '格局解读',
-};
-
-function timeline(chart, birth) {
-  const birthYear = Number(String(birth.date).slice(0, 4));
-  const currentYear = todayShanghai().getUTCFullYear();
-  const decades = chart.palaces
-    .map((p, i) => ({ p, i })).filter(({ p }) => p.decadal)
-    .sort((a, b) => a.p.decadal.range[0] - b.p.decadal.range[0])
-    .map(({ p, i }) => ({
-      palace: p.name, palaceIndex: i, range: p.decadal.range,
-      stemBranch: p.decadal.stemBranch,
-      mutagen: SIHUA_TABLE[p.decadal.stemBranch[0]] || [],
-      startYear: birthYear + p.decadal.range[0] - 1,
-      endYear: birthYear + p.decadal.range[1] - 1,
-    }));
-  const STEMS = '甲乙丙丁戊己庚辛壬癸', BRANCHES = '子丑寅卯辰巳午未申酉戌亥';
-  const years = Array.from({ length: 121 }, (_, k) => {
-    const year = birthYear + k;
-    const stemBranch = STEMS[((year - 4) % 10 + 10) % 10] + BRANCHES[((year - 4) % 12 + 12) % 12];
-    const di = decades.findIndex(d => year >= d.startYear && year <= d.endYear);
-    return { year, age: k + 1, stemBranch, mutagen: SIHUA_TABLE[stemBranch[0]] || [],
-      decadalIndex: di >= 0 ? di : null,
-      decadalStemBranch: di >= 0 ? decades[di].stemBranch : null };
-  });
-  return { birthYear, currentYear, decades, years };
-}
+const toChart = (input) => castChart({
+  date: input.date, time: input.time || '12:00',
+  gender: input.gender, city: input.city,
+});
+const birthOf = (args) => ({
+  date: args.date, time: args.time || '12:00', gender: args.gender, city: args.city,
+});
 
 export async function handleActions(req, env) {
   const { action, args = {} } = await req.json();
-  const birth = args.date ? args : null;
+  const ctx = makeCtx(env);
+  const db = env.DB;
+  const enhance = (chart, chartB) => (reasoning, question) =>
+    enhanceWithAi(ctx, { chart, chartB, question, reasoning, history: args.history, brain: args.brain });
+  const tool = async (fn, chartB) => {
+    const chart = toChart(args);
+    return json(await fn(ctx, args, enhance(chart, chartB)));
+  };
+
   switch (action) {
     case 'castChart':
-      return json({ chart: castChart(args) });
+      return json({ chart: toChart(args) });
     case 'fortuneTimeline':
-      return json(timeline(castChart(args), args));
-    case 'dailyFortune': {
-      const chart = castChart(args);
-      const date = parseDate(args.atDate) || todayShanghai();
-      const d = dailyFortune(date, chart);
-      const palace = chart.palaces.find(p => p.branch === d.branch)?.name || '命宫';
-      return json({ date: d.date, stemBranch: d.ganzhi, palace,
-        mutagen: d.sihua.map(s => ({ star: s.star, mutagen: s.mutagen.replace(/^化/, ''), palace: s.palace })),
-        monthlyStemBranch: d.monthGanzhi, yearlyStemBranch: d.yearGanzhi });
+      return json(fortuneTimeline(birthOf(args)));
+    case 'dailyFortune':
+      return json(dailyFortune(birthOf(args), args.atDate));
+    case 'explainPalace': {
+      const chart = toChart(args);
+      const reasoning = await palaceReasoning(ctx, chart, args.palace);
+      return json({ reasoning: await enhanceWithAi(ctx, {
+        chart, question: `讲讲我的${args.palace}，结合三方四正与四化综合分析`,
+        reasoning, history: args.history, brain: args.brain }) });
     }
     case 'analyzeTopic': {
-      const chart = castChart(birth);
-      const baseDate = args.year ? parseDate(`${args.year}-06-15`) : todayShanghai();
-      const question = args.topic === 'yearly' && args.year
-        ? `分析我${args.year}年运势` : (TOPIC_ASK[args.topic] || '命盘分析');
-      const { answer, evidence } = await analyze(env,
-        { chart, question, mode: 'single', history: args.history, baseDate });
-      return json({ reasoning: toReasoning({
-        title: TOPIC_TITLE[args.topic] || '命盘分析', answer, evidence, chart }) });
-    }
-    case 'explainPalace': {
-      const chart = castChart(birth);
-      const { answer, evidence } = await analyze(env,
-        { chart, question: `讲讲我的${args.palace}`, mode: 'single',
-          history: args.history, baseDate: todayShanghai() });
-      return json({ reasoning: toReasoning({
-        title: `${args.palace}讲解`, answer, evidence, chart }) });
-    }
-    case 'askAgent': {
-      if (!args.date || !args.gender) {
-        const answer = unrelatedAnswer(args.question);
-        return json({ reasoning: toReasoning({ title: '追问', answer, evidence: emptyEvidence(), chart: null }) });
-      }
-      const chart = castChart(args);
-      const { answer, evidence } = await analyze(env,
-        { chart, question: args.question, mode: 'single', history: args.history,
-          baseDate: parseDate(args.today) || todayShanghai() });
-      return json({ reasoning: toReasoning({ title: '追问', answer, evidence, chart }) });
+      const chart = args.year
+        ? castChart({ ...birthOf(args), atDate: `${args.year}-06-15` })
+        : toChart(args);
+      const reasoning = await topicReasoning(ctx, chart, args.topic);
+      const y = args.year;
+      const questions = {
+        overview: '帮我做一次命盘分析：命宫与三方四正、生年四化、格局综合看，给出整体判断',
+        yearly: y ? `分析我${y}年的流年运势：${y}年流年四化叠加本命与所处大限综合看，只谈倾向不作确定性断言`
+          : '分析一下我今年的流年运势：流年四化叠加本命与当前大限综合看',
+        career: '看看我的事业和财运：官禄宫、财帛宫与四化落点综合分析（不作投资断言）',
+        love: '看看我的感情婚姻：夫妻宫与福德宫综合分析（不作确定性断言）',
+        health: '给我一些健康方面的提醒：疾厄宫只作体质倾向参考，不作医学判断',
+        decadal: y ? `分析我${y}年所处这步大限的运势：大限宫位与大限四化叠加本命综合分析，只谈倾向不作确定性断言`
+          : '我当前的大限运势如何：大限宫位与大限四化叠加本命综合分析',
+        pattern: '解读一下我命盘的格局：命中格局与命宫三方四正、四化如何配合',
+      };
+      return json({ reasoning: await enhanceWithAi(ctx, {
+        chart, question: questions[args.topic] || questions.overview,
+        reasoning, history: args.history, brain: args.brain }) });
     }
     case 'analyzeHeming': {
-      const chartA = castChart(args.a), chartB = castChart(args.b);
-      const focusAsk = { overview: '合盘总览', love: '感情契合', communication: '沟通方式',
-        wealth: '财运互助', yearly: '婚嫁时机与流年' }[args.focus] || '合盘总览';
-      const { answer, evidence, facts } = await analyze(env,
-        { chart: chartA, chartB, question: args.question || `帮我们做一次${focusAsk}`,
-          mode: 'heming', history: args.history, baseDate: todayShanghai() });
-      return json({ chartA, chartB, reasoning: toReasoning({
-        title: '合盘分析', answer, evidence, chart: chartA, facts }) });
+      const chartA = toChart(args.a), chartB = toChart(args.b);
+      const reasoning = await hemingReasoning(ctx, chartA, chartB, args.focus);
+      const questions = {
+        overview: '帮我们做一次合盘分析：夫妻宫互照、福德宫、四化互入综合看相处倾向',
+        love: '看看我们两人的感情契合：夫妻宫与福德宫互参，只谈倾向与经营建议',
+        communication: '看看我们两人的沟通模式：命宫星性互动与夫妻宫互照',
+        wealth: '看看我们两人的财运与生活配合：财帛宫、田宅宫与四化互入（不作投资断言）',
+        yearly: '看看我们今年的相处运势：双方当前大限流年背景下合盘综合看，只谈倾向',
+      };
+      return json({ chartA, chartB, reasoning: await enhanceWithAi(ctx, {
+        chart: chartA, chartB, question: args.question || questions[args.focus] || questions.overview,
+        reasoning, history: args.history, brain: args.brain }) });
+    }
+    case 'askAgent': {
+      const chart = args.date && args.gender ? toChart(args) : null;
+      const reasoning = await askReasoning(ctx, args.question, chart, args.today);
+      return json({ reasoning: await enhanceWithAi(ctx, {
+        chart, question: args.question, reasoning,
+        history: args.history, brain: args.brain }) });
+    }
+    // 四期
+    case 'calibrateChart': return json(await calibrateChart(ctx, args));
+    case 'analyzeYingqi': return tool(analyzeYingqi);
+    case 'compareSchools': return json(await compareSchools(ctx, args));
+    // 五期
+    case 'flyingStars': return tool(flyingStars);
+    case 'decisionSandbox': return tool(decisionSandbox);
+    case 'chooseDay': return tool(chooseDay);
+    case 'fortuneWarnings': return tool(fortuneWarnings);
+    // 六期
+    case 'jiTrace': return tool(jiTrace);
+    case 'oneMatter': return tool(oneMatter);
+    case 'verifyDuanyu': return tool(verifyDuanyu);
+    case 'relationshipTimeline': {
+      const chartA = toChart(args.a), chartB = toChart(args.b);
+      return json(await relationshipTimeline(ctx, args, enhance(chartA, chartB)));
+    }
+    case 'morningReport': return tool(morningReport);
+    // 七期
+    case 'consultMasters': return json(await consultMasters(ctx, args));
+    case 'patternAtlas': return tool(patternAtlas);
+    case 'sihuaChain': return tool(sihuaChain);
+    case 'yingqiMonthly': return tool(yingqiMonthly);
+    case 'timeLayers': {
+      const chart = toChart(args);
+      return json(await timeLayers(ctx, args, args,
+        (reasoning, question) => enhanceWithAi(ctx, {
+          chart, question, reasoning, history: args.history }),
+        args.interpret ?? true));
+    }
+    case 'decadeHandover': return tool(decadeHandover);
+    // 八期
+    case 'careerMap': return tool(careerMap);
+    case 'wealthCycle': return tool(wealthCycle);
+    case 'healthMap': return tool(healthMap);
+    case 'familyTree': return tool(familyTree);
+    case 'nobleRadar': return tool(nobleRadar);
+    case 'annualReport': return tool(annualReport);
+    // 九期
+    case 'mentorLesson': {
+      const chart = toChart(args);
+      return json(await mentorLesson(ctx, birthOf(args), args.lessonId || 'l1',
+        (reasoning, question) => enhanceWithAi(ctx, {
+          chart, question, reasoning, history: args.history })));
+    }
+    case 'moodDiaryDay':
+      return json(await moodDiaryDay(ctx, birthOf(args), args.diaryDate));
+    case 'forkSimulator': {
+      const chart = toChart(args);
+      return json(await forkSimulator(ctx, birthOf(args), args,
+        (reasoning, question) => enhanceWithAi(ctx, {
+          chart, question, reasoning, history: args.history })));
+    }
+    case 'yearlyTheater': {
+      const chart = toChart(args);
+      return json(await yearlyTheater(ctx, birthOf(args),
+        args.startYear ?? new Date().getFullYear(), args.spanYears ?? 10,
+        (reasoning, question) => enhanceWithAi(ctx, {
+          chart, question, reasoning, history: args.history })));
+    }
+    // 账号：登录界面 + 用户单独管理
+    case 'authRegister': {
+      const r = await registerUser(db, args.username, args.displayName ?? '', args.password);
+      return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
+        : { ok: false, error: r.error, token: '', user: null });
+    }
+    case 'authLogin': {
+      const r = await loginUser(db, args.username, args.password);
+      return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
+        : { ok: false, error: r.error, token: '', user: null });
+    }
+    case 'authMe': {
+      const user = await requireUser(db, args.token);
+      return json({ user: user ? publicUser(user) : null });
+    }
+    case 'authLogout':
+      await logoutUser(db, args.token);
+      return json({ ok: true });
+    case 'authUpdateProfile': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, error: '登录已失效，请重新登录。', user: null });
+      return json({ ok: true, error: '', user: await updateProfile(db, user, args.displayName) });
+    }
+    case 'authChangePassword': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, error: '登录已失效，请重新登录。' });
+      return json(await changePassword(db, user, args.currentPassword, args.newPassword));
+    }
+    case 'authDeleteAccount': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, error: '登录已失效，请重新登录。' });
+      return json(await deleteOwnAccount(db, user, args.password));
+    }
+    case 'userDataGet': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, items: [] });
+      return json({ ok: true, items: await getUserData(db, user.id) });
+    }
+    case 'userDataSet': {
+      const user = await requireUser(db, args.token);
+      if (!user || !USER_DATA_KINDS.includes(args.kind)) return json({ ok: false });
+      await setUserData(db, user.id, args.kind, String(args.payload ?? '').slice(0, 400_000));
+      return json({ ok: true });
+    }
+    case 'savedChartsList': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, charts: [] });
+      return json({ ok: true, charts: await listSavedCharts(db, user.id) });
+    }
+    case 'savedChartsAdd': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, error: '登录已失效，请重新登录。', chart: null });
+      return json(await addSavedChart(db, user.id, args));
+    }
+    case 'savedChartsDelete': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false });
+      await deleteSavedChart(db, user.id, args.chartId);
+      return json({ ok: true });
+    }
+    case 'adminListUsers': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能管理用户。', users: [] });
+      return json({ ok: true, error: '', users: await adminListUsers(db) });
+    }
+    case 'adminSetUserStatus': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin') return json({ ok: false, error: '只有管理员能管理用户。' });
+      return json(await adminSetStatus(db, user, args.targetId, args.status));
+    }
+    case 'adminSetUserRole': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin') return json({ ok: false, error: '只有管理员能管理用户。' });
+      return json(await adminSetRole(db, user, args.targetId, args.role));
+    }
+    case 'adminResetUserPassword': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能管理用户。', tempPassword: '' });
+      return json(await adminResetPassword(db, args.targetId));
+    }
+    case 'adminDeleteUser': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin') return json({ ok: false, error: '只有管理员能管理用户。' });
+      return json(await adminDeleteUser(db, user, args.targetId));
     }
     default:
       return json({ ok: false, error: `unknown action ${action}` }, 400);
