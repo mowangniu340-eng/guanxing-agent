@@ -9,6 +9,7 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
 import { handleActions } from './actions.js';
+import { jarvisComplete } from './cf-ctx.js';
 import { ASSETS } from './assets.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -26,9 +27,16 @@ async function getEvidence(env, priorityEntities, chart, question) {
 }
 
 async function aiAnswer(env, promptArgs, template) {
-  if (!env.AI) return null;
-  const model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  let model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   let parsed = null, lastErr = null;
+  if (env.JARVIS_API_KEY) {
+    try {
+      const raw = await jarvisComplete(env, '', buildPrompt(promptArgs));
+      parsed = parseAiResponse({ response: raw });
+      if (parsed) model = env.JARVIS_MODEL || 'gpt-6.1-sol';
+    } catch (e) { lastErr = e; }
+  }
+  if (!parsed && !env.AI) { if (lastErr) throw lastErr; return null; }
   for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
     try {
       const r = await env.AI.run(model, {

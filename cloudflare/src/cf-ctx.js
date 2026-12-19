@@ -215,12 +215,71 @@ function looksValid(parsed, s) {
   return present.length >= Math.ceil(keys.length * 0.6);
 }
 
+
+// ---- jarvisai Responses 接口（优先成文，失败回退 Workers AI）----
+// 密钥只经 Worker secret JARVIS_API_KEY 注入，不入仓库。
+export async function jarvisComplete(env, system, prompt) {
+  if (!env.JARVIS_API_KEY) throw new Error("JARVIS_API_KEY 未配置");
+  const base = (env.JARVIS_BASE_URL || "https://jarvisai.to/v1").replace(/\/$/, "");
+  const model = env.JARVIS_MODEL || "gpt-6.1-sol";
+  const r = await fetch(base + "/responses", {
+    method: "POST",
+    headers: {
+      "authorization": "Bearer " + env.JARVIS_API_KEY,
+      "content-type": "application/json",
+      "x-openai-actor-authorization": "local-image-extension",
+      "user-agent": "codex_cli_rs/0.1.0",
+      "accept": "text/event-stream",
+    },
+    body: JSON.stringify({
+      model, stream: true, store: false,
+      ...(system ? { instructions: system } : {}),
+      input: [{ role: "user", content: [{ type: "input_text", text: prompt }] }],
+    }),
+  });
+  if (!r.ok) throw new Error("jarvisai HTTP " + r.status);
+  const text = await r.text();
+  let out = "", done = "";
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === "[DONE]") continue;
+    try {
+      const ev = JSON.parse(data);
+      if (ev.type === "response.output_text.delta") out += ev.delta || "";
+      else if (ev.type === "response.output_text.done") done = ev.text || done;
+      else if (ev.type === "response.completed" && ev.response?.output) {
+        for (const item of ev.response.output)
+          for (const c of item.content || [])
+            if (c.type === "output_text" && c.text) done = c.text;
+      } else if (ev.type === "error" || ev.type === "response.failed")
+        throw new Error("jarvisai 流式错误");
+    } catch (e) { if (e.message === "jarvisai 流式错误") throw e; }
+  }
+  const result = done || out;
+  if (!result.trim()) throw new Error("jarvisai 无文本输出");
+  return result;
+}
+
 export function makeCtx(env) {
   return {
     DB: env.DB,
     env,
     inference: {
       async complete(prompt, opts = {}) {
+        const schemaHint0 = opts.schema
+          ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
+          : "";
+        if (env.JARVIS_API_KEY) {
+          try {
+            const raw = await jarvisComplete(env,
+              opts.system ? compressPrompt(opts.system, 6000) : "",
+              compressPrompt(prompt, 24000) + schemaHint0);
+            const parsed = parseJsonLoose(raw);
+            if (parsed && looksValid(parsed, opts.schema))
+              return normalize(parsed, opts.schema);
+          } catch { /* 回退 Workers AI */ }
+        }
         if (!env.AI) throw new Error("Workers AI 未绑定");
         const model = env.AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
         const jsonSchema = opts.schema ? toJsonSchema(opts.schema) : null;
