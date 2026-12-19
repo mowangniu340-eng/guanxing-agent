@@ -222,7 +222,10 @@ export async function jarvisComplete(env, system, prompt) {
   if (!env.JARVIS_API_KEY) throw new Error("JARVIS_API_KEY 未配置");
   const base = (env.JARVIS_BASE_URL || "https://jarvisai.to/v1").replace(/\/$/, "");
   const model = env.JARVIS_MODEL || "gpt-6.1-sol";
-  const r = await fetch(base + "/responses", {
+  let r = null, lastErr = null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      r = await fetch(base + "/responses", {
     method: "POST",
     headers: {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
@@ -232,12 +235,18 @@ export async function jarvisComplete(env, system, prompt) {
       "accept": "text/event-stream",
     },
     body: JSON.stringify({
-      model, stream: true, store: false,
+      model, stream: true, store: false, reasoning: { effort: "low" },
       ...(system ? { instructions: system } : {}),
       input: [{ role: "user", content: [{ type: "input_text", text: prompt }] }],
     }),
-  });
-  if (!r.ok) throw new Error("jarvisai HTTP " + r.status + " " + (await r.text()).slice(0,200));
+      });
+      if (r.ok) break;
+      lastErr = new Error("jarvisai HTTP " + r.status + " " + (await r.text()).slice(0,200));
+      if (r.status < 500) throw lastErr;
+    } catch (e) { lastErr = e; if (i === 2) throw e; }
+    await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+  }
+  if (!r || !r.ok) throw lastErr || new Error("jarvisai 调用失败");
   const text = await r.text();
   let out = "", done = "";
   for (const line of text.split(/\r?\n/)) {
