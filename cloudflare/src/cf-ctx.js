@@ -226,7 +226,7 @@ export async function jarvisComplete(env, system, prompt) {
   for (let i = 0; i < 3; i++) {
     try {
       r = await fetch(base + "/responses", {
-    signal: AbortSignal.timeout(75000),
+    signal: AbortSignal.timeout(45000),
     method: "POST",
     headers: {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
@@ -288,7 +288,7 @@ export function makeCtx(env) {
             const parsed = parseJsonLoose(raw);
             if (parsed && looksValid(parsed, opts.schema))
               return normalize(parsed, opts.schema);
-          } catch { /* 回退 Workers AI */ }
+          } catch (e) { if (e?.name === "TimeoutError" || e?.name === "AbortError") throw e; /* 其余回退 Workers AI */ }
         }
         if (!env.AI) throw new Error("Workers AI 未绑定");
         const model = env.AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
