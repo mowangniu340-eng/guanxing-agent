@@ -1332,6 +1332,12 @@ export function App() {
   const [pending, setPending] = useState("");
   const [selectedPalace, setSelectedPalace] = useState("命宫");
   const [chartOpen, setChartOpen] = useState(true);
+  // 手机端高级适配：命盘吸顶（布局上常驻对话上方），滚动对话自动缩成
+  // 缩略星图条；点要点/星图条展开全盘投影并钉住，继续大幅滚动对话后
+  // 再自动收回星图条。桌面端（lg+）命盘常驻左栏，不受此逻辑影响。
+  const chartPinnedRef = useRef(false);
+  const pinScrollTopRef = useRef(0);
+  const chartAutoCollapseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [annotations, setAnnotations] = useState<ChartAnnotation[]>([]);
   const [activeSection, setActiveSection] = useState<number | null>(null);
   // 点选标注（年份/格局/宫位/时间层/工具卡/生年四化）：优先级高于要点标注，
@@ -1523,6 +1529,8 @@ export function App() {
   const [trialUsed, setTrialUsed] = useState<boolean>(() => guestTrialUsed());
   const [guideFlash, setGuideFlash] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  // 手机端顶栏设置菜单（主题/音效/动画/帮助收纳，桌面端仍内联显示）
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
   // 第三方授权回调失败提示，传给登录页显示（绑定失败时也进 authNotice）
   const [oauthNotice, setOauthNotice] = useState("");
@@ -1637,6 +1645,15 @@ export function App() {
     setBirth(b); setChart(c); setPartner(p ?? null); setHemingSide("a");
     setPlusOpen(false);
     setSelectedPalace("命宫"); setChartOpen(true); setFlyPalace("命宫");
+    // 手机端：排盘仪式与全盘先完整呈现，约 4.2 秒后自动缩成吸顶
+    // 星图条，把屏幕让给对话；用户已钉住展开则不收。
+    chartPinnedRef.current = false;
+    if (chartAutoCollapseRef.current) clearTimeout(chartAutoCollapseRef.current);
+    if (window.innerWidth < 1024) {
+      chartAutoCollapseRef.current = setTimeout(() => {
+        if (!chartPinnedRef.current) setChartOpen(false);
+      }, 4200);
+    }
     if (soundRef.current) playCastSound();
     setFlippedPalace(null); setActivePattern(null);
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
@@ -2322,7 +2339,18 @@ export function App() {
       } finally { setPending(""); }
     })();
   };
-  // 点关键点 → 盘面只标注该点涉及的宫位/因果（不抢滚动，用户想看再点「看盘面」）；
+  // 手机端展开全盘投影：钉住命盘不被对话滚动自动收起，并把命盘区
+  // 内部滚动回顶部，让标注投影的完整盘面第一时间可见。
+  const expandChartProjection = () => {
+    if (chartAutoCollapseRef.current) clearTimeout(chartAutoCollapseRef.current);
+    chartPinnedRef.current = true;
+    pinScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
+    setChartOpen(true);
+    requestAnimationFrame(() => {
+      if (chartWrapRef.current) chartWrapRef.current.scrollTop = 0;
+    });
+  };
+  // 点关键点 → 盘面只标注该点涉及的宫位/因果；手机端同步展开全盘投影，
   // 该点提到某一年时，时间层同步切到该年流年，盘面标出该年流年命宫与四化
   const selectSection = (msgId: number, reasoning: Reasoning, sectionIdx: number,
     deselect = false) => {
@@ -2342,7 +2370,7 @@ export function App() {
     setActiveSection(sectionIdx + 1);
     setActiveMsgId(msgId);
     setPulseKey((k) => k + 1);
-    setChartOpen(true);
+    expandChartProjection();
   };
   // hover/聚焦关键点卡 → 左侧宫位同步亮起 + 飞线连接；离开恢复点击选中的标注
   const hoverSection = (msgId: number, reasoning: Reasoning, sectionIdx: number | null) => {
@@ -2356,7 +2384,7 @@ export function App() {
     setHoverLink(palace ? { cardKey: `${msgId}-${sectionIdx}`, palace } : null);
   };
   const showChart = () => {
-    setChartOpen(true);
+    expandChartProjection();
     requestAnimationFrame(() =>
       chartWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
@@ -2366,7 +2394,8 @@ export function App() {
   const openFeature = (tab: ToolKey) => {
     if (blockGuestReading()) return;
     setPlusOpen(false);
-    setChartOpen(true);
+    // 手机端工具卡进对话流时命盘保持星图条，不展开抢屏；桌面照旧。
+    if (window.innerWidth >= 1024) setChartOpen(true);
     setMessages((prev) => {
       if (prev[prev.length - 1]?.tool === tab) return prev;
       return [...prev, { id: nextId(), role: "agent" as const, tool: tab }];
@@ -2484,7 +2513,7 @@ export function App() {
     setActiveSection(null);
     if (spot?.focus) setSelectedPalace(spot.focus);
     setPulseKey((k) => k + 1);
-    setChartOpen(true);
+    expandChartProjection();
   };
   const selectLayer = (sel: LayerSelection) => {
     setLayerSel(sel);
@@ -2533,8 +2562,9 @@ export function App() {
     setActiveMsgId(null);
     if (spot.focus) setSelectedPalace(spot.focus);
     setPulseKey((k) => k + 1);
-    // silent：逐项点亮/单步追踪时只更新标注不抢滚动，用户想看再点「在主盘看」
-    if (silent) setChartOpen(true);
+    // silent：逐项点亮/单步追踪时只更新标注不抢屏（手机端星图条同步
+    // 高亮），用户想看全盘再点星图条或「在主盘看」
+    if (silent) { if (window.innerWidth >= 1024) setChartOpen(true); }
     else showChart();
   };
   // 五期：飞星模拟器把选中宫的飞化箭头标注回主盘（自化为落宫自环标注条目）
@@ -2561,7 +2591,7 @@ export function App() {
     setActiveMsgId(null);
     setSelectedPalace(flies[0]!.fromPalace);
     setPulseKey((k) => k + 1);
-    if (silent) setChartOpen(true);
+    if (silent) { if (window.innerWidth >= 1024) setChartOpen(true); }
     else showChart();
   };
   // 推演舞台三联动：点星轨步/自动播放 → 该步标注直接投影左侧主盘
@@ -2591,7 +2621,7 @@ export function App() {
     setActiveMsgId(msgId);
     setSelectedPalace(proj.focus);
     setPulseKey((k) => k + 1);
-    setChartOpen(true);
+    expandChartProjection();
   };
   const projectStageFly = (path: FlyingPathLike) => {
     const palace = chart.palaces.find((p) => p.name === path.fromPalace);
@@ -2638,7 +2668,7 @@ export function App() {
     setActiveMsgId(msgId);
     if (ann.palaces[0]) setSelectedPalace(ann.palaces[0]);
     setPulseKey((k) => k + 1);
-    setChartOpen(true);
+    expandChartProjection();
   };
   const palaceScores = scorePalaces(chart);
   const yearEntry = timeline?.years.find((y) => y.year === selectedYear) ?? null;
@@ -2793,30 +2823,30 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <DepthSky animOn={animOn} soulStar={mingStar ?? chart.soulStar} />
       <LinkOverlay link={animOn ? hoverLink : null} />
-      <main className="relative z-10 mx-auto flex h-dvh w-full max-w-[1440px] flex-col px-4 pb-3 sm:px-6 lg:px-8">
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] pb-2.5 pt-3.5 max-lg:flex-col max-lg:items-stretch">
+      <main className="app-main relative z-10 mx-auto flex h-dvh w-full max-w-[1440px] flex-col px-4 pb-3 sm:px-6 lg:px-8">
+        <header className="app-header relative flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] pb-2.5 pt-3.5">
           {/* 标题处是排盘人的位置：排盘人头像 + 姓名为主标题，日期/五行局等作副信息；
               未填姓名时主标题回退为日期 · 五行局（默认显示）。
               平台 logo 只留对话命理师头像处（AgentAvatar），不在这里出现。 */}
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="header-identity flex min-w-0 items-center gap-2.5">
             {partner ? (
-              <span className="flex shrink-0 -space-x-2" aria-hidden="true">
+              <span className="header-avatar flex shrink-0 -space-x-2" aria-hidden="true">
                 <AvatarView name={birth?.name || "甲"} spec={null} size={34} />
                 <AvatarView name={partner.birth.name || "乙"} spec={null} size={34} />
               </span>
             ) : user && (!birth?.name || birth.name === user.displayName) ? (
-              <MyAvatar name={user.displayName} size={36} />
+              <span className="header-avatar shrink-0"><MyAvatar name={user.displayName} size={36} /></span>
             ) : (
-              <AvatarView name={birth?.name || "命"} spec={null} size={36} />
+              <span className="header-avatar shrink-0"><AvatarView name={birth?.name || "命"} spec={null} size={36} /></span>
             )}
             {partner ? (
               <span className="min-w-0">
-                <span className="block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
+                <span className="header-title block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
                   {birth?.name || partner.birth.name
                     ? `${birth?.name || "甲方"} × ${partner.birth.name || "乙方"}`
                     : "双人合盘"}
                 </span>
-                <span className="block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
+                <span className="header-subtitle block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
                   {birth?.name || "甲方"}{chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命 · {chart.fiveElementsClass}
                   {" × "}{partner.birth.name || "乙方"}{partner.chart.palaces.find((x) => x.name === "命宫")?.majorStars.map((x) => x.name).join("、") || "无主星"}坐命 · {partner.chart.fiveElementsClass}
                   {" · "}契合度参考分 {computeCompatibility(chart, partner.chart).overall}
@@ -2824,63 +2854,132 @@ export function App() {
               </span>
             ) : (
               <span className="min-w-0">
-                <span className="block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
+                <span className="header-title block truncate font-ziwei-serif text-[19px] font-black leading-tight tracking-wide text-[var(--text)]">
                   {birth?.name || `${chart.lunarDate} · ${chart.fiveElementsClass}`}
                 </span>
-                <span className="block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
+                <span className="header-subtitle block truncate text-[11.5px] leading-tight tracking-wide text-[var(--dim)]">
                   {birth?.name ? `${chart.lunarDate} · ${chart.fiveElementsClass} · ` : ""}
                   命宫在{chart.soulPalaceBranch} · 身宫在{chart.bodyPalaceBranch} · {chart.zodiac}／{chart.sign}
                 </span>
               </span>
             )}
           </div>
-          <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1 max-lg:justify-between">
-            <ThemeSwitcher compact align="left" />
-            {partner && (
-              <span className="hidden rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)] sm:inline">
-                双人合盘中
-              </span>
-            )}
-            <SoundToggle soundOn={soundOn} onChange={setSoundOn} />
-            <AnimToggle animOn={animOn} onChange={(v) => { setAnimOn(v); if (!v) setEntering(false); }} />
-            <button type="button" onClick={replayTour} aria-label="重看功能引导"
-              title="重看功能引导"
-              className="btn-ghost flex h-8 w-8 shrink-0 items-center justify-center text-sm font-bold">
-              ?
-            </button>
-            <span aria-hidden="true" className="basis-full lg:hidden" />
+          <span className="header-actions flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
+            {/* 桌面/平板内联控制；手机端收进下方设置菜单，顶栏只留一行 */}
+            <span className="header-inline-controls flex items-center gap-x-1">
+              <ThemeSwitcher compact align="left" />
+              {partner && (
+                <span className="hidden rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)] sm:inline">
+                  双人合盘中
+                </span>
+              )}
+              <SoundToggle soundOn={soundOn} onChange={setSoundOn} />
+              <AnimToggle animOn={animOn} onChange={(v) => { setAnimOn(v); if (!v) setEntering(false); }} />
+              <button type="button" onClick={replayTour} aria-label="重看功能引导"
+                title="重看功能引导"
+                className="btn-ghost flex h-8 w-8 shrink-0 items-center justify-center text-sm font-bold">
+                ?
+              </button>
+            </span>
             <UserChip user={user}
               onClick={() => user ? setAccountOpen(true) : exitGuestToLogin()} />
             {guest && trialUsed ? (
               <button type="button" onClick={exitGuestToLogin}
-                className="btn-primary rounded-full px-4 py-1.5 text-sm font-bold">
+                className="header-recast btn-primary rounded-full px-4 py-1.5 text-sm font-bold">
                 登录 / 注册
               </button>
             ) : (
               <button type="button" onClick={reset} data-tour="cast-form"
-                className="btn-ghost px-2 py-1.5 text-sm font-bold">
+                className="header-recast btn-ghost px-2 py-1.5 text-sm font-bold">
                 重新排盘
               </button>
             )}
+            <button type="button" aria-expanded={settingsOpen}
+              aria-label={settingsOpen ? "收起设置菜单" : "打开设置菜单：主题、音效、动画与功能引导"}
+              onClick={() => setSettingsOpen((v) => !v)}
+              className="header-settings-btn btn-ghost hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-base leading-none">
+              {settingsOpen ? "×" : "⋯"}
+            </button>
           </span>
+          {settingsOpen && (
+            <div className="header-settings-menu absolute right-0 top-full z-40 mt-1.5 hidden items-center gap-1 rounded-2xl border border-[var(--gold)]/40 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] px-2 py-1.5 shadow-[0_20px_44px_-16px_rgba(0,0,0,0.85)] backdrop-blur-md"
+              role="group" aria-label="设置：主题、音效、动画与功能引导">
+              <ThemeSwitcher compact align="left" />
+              <SoundToggle soundOn={soundOn} onChange={setSoundOn} />
+              <AnimToggle animOn={animOn} onChange={(v) => { setAnimOn(v); if (!v) setEntering(false); }} />
+              <button type="button" onClick={() => { setSettingsOpen(false); replayTour(); }}
+                aria-label="重看功能引导" title="重看功能引导"
+                className="btn-ghost flex h-8 w-8 shrink-0 items-center justify-center text-sm font-bold">
+                ?
+              </button>
+            </div>
+          )}
         </header>
         {accountPanel}
 
-        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4 lg:grid lg:grid-cols-[470px_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[520px_minmax(0,1fr)]">
+        <div className="main-split mt-4 flex min-h-0 flex-1 flex-col gap-4 max-lg:mt-2.5 max-lg:gap-2.5 lg:grid lg:grid-cols-[470px_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[520px_minmax(0,1fr)]">
           <section aria-label="命盘" ref={chartWrapRef} data-tour="chart"
-            className="chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[54dvh] lg:pb-4 lg:pr-2">
+            className="chart-section chart-scroll min-h-0 shrink-0 overflow-y-auto pr-0.5 max-lg:max-h-[44dvh] lg:pb-4 lg:pr-2">
             {/* 命盘区：盘面 + 点宫位菜单 + 时间层横条，徽章/详解在下方滚动 */}
             <div className="pb-1">
-            <button type="button" onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen}
-              className="flex w-full items-center justify-between py-1 text-sm lg:hidden">
-              <span className="font-ziwei-serif font-bold">
-                {partner ? `双人命盘 · ${sideLabel}盘` : "十二宫命盘"}{(spotAnn || (activeSection !== null && annotations.length > 0)) && (
-                  <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
-                    {spotAnn ? `已标注 ${spotAnn.heading}` : `已标注第 ${activeSection} 点`}
+            {/* 手机端命盘吸顶条：展开时是标题行+收起，收起时缩成缩略
+                星图条（十二宫一字格，标注宫金亮、本宫描边），点条展开
+                全盘投影。桌面端不渲染此条，左栏命盘原样常驻。 */}
+            <button type="button" aria-expanded={chartOpen}
+              aria-label={chartOpen ? "收起命盘为缩略星图条" : "展开全盘查看标注投影"}
+              onClick={() => {
+                if (chartOpen) {
+                  if (chartAutoCollapseRef.current) clearTimeout(chartAutoCollapseRef.current);
+                  chartPinnedRef.current = false; setChartOpen(false);
+                }
+                else expandChartProjection();
+              }}
+              className="w-full text-left text-sm lg:hidden">
+              {chartOpen ? (
+                <span className="flex w-full items-center justify-between py-1">
+                  <span className="min-w-0 truncate font-ziwei-serif font-bold">
+                    {partner ? `双人命盘 · ${sideLabel}盘` : "十二宫命盘"}{(spotAnn || (activeSection !== null && annotations.length > 0)) && (
+                      <span className="ml-2 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
+                        {spotAnn ? `投影中 · ${spotAnn.heading}` : `投影中 · 第 ${activeSection} 点`}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-              <span className="text-[var(--dim)]">{chartOpen ? "收起 ▲" : "展开看标注 ▼"}</span>
+                  <span className="shrink-0 text-[var(--dim)]">收起 ▲</span>
+                </span>
+              ) : (() => {
+                const ann = spotAnn ?? annotations.find((a) => a.section === activeSection);
+                const lit = new Set(ann?.palaces ?? ["命宫"]);
+                const focus = ann?.focus ?? selectedPalace;
+                return (
+                  <span className="star-strip flex w-full items-center gap-2 rounded-2xl border border-[var(--gold)]/35 bg-[color-mix(in_srgb,var(--surface)_86%,transparent)] px-2.5 py-2 shadow-[0_16px_36px_-18px_rgba(0,0,0,0.85)] backdrop-blur-md">
+                    <span className="shrink-0 leading-tight">
+                      <span className="block font-ziwei-serif text-[13px] font-black tracking-[0.14em] text-[var(--gold)]">
+                        {partner ? `${sideLabel}盘` : "命盘"}
+                      </span>
+                      <span className="block max-w-[64px] truncate text-[10px] text-[var(--dim)]">
+                        {ann ? ann.heading : "默认标注"}
+                      </span>
+                    </span>
+                    <span className="grid min-w-0 flex-1 grid-cols-12 gap-[3px]" aria-hidden="true">
+                      {sideChart.palaces.map((p) => (
+                        <span key={p.name}
+                          className={`star-strip-cell rounded-md px-0 py-1 text-center leading-none ${lit.has(p.name)
+                            ? "bg-[var(--gold)] font-black text-[var(--on-accent)]"
+                            : "bg-[var(--deep)]/70 text-[var(--dim)]"} ${p.name === focus
+                            ? "ring-1 ring-[var(--gold-bright)] ring-offset-1 ring-offset-[var(--bg)]" : ""}`}>
+                          <span className="block text-[11px]">{p.name.slice(0, 1)}</span>
+                          <span className={`mt-0.5 block text-[8px] ${lit.has(p.name) ? "opacity-75" : "opacity-60"}`}>
+                            {p.branch}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                    <span className="shrink-0 font-ziwei-serif text-[12px] font-black text-[var(--gold)]">
+                      展开 ▾
+                    </span>
+                  </span>
+                );
+              })()}
             </button>
             <div className={chartOpen ? "mt-2 lg:mt-0" : "hidden lg:block"}>
               <div className="mb-2 flex items-baseline justify-between gap-2 max-lg:hidden">
@@ -2916,7 +3015,7 @@ export function App() {
                 )}
               </div>
               {!partner && (
-                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                <div className="school-row mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
                   <SchoolSwitch school={school} onChange={changeSchool} />
                   <button type="button" role="switch" aria-checked={heatOn}
                     aria-label="吉凶热力图开关（手机端），十二宫按吉凶强弱上色"
@@ -3271,8 +3370,20 @@ export function App() {
 
           {/* 右栏对话为主区：回答与工具卡都在这条流里 */}
           <section aria-label="与 Agent 对话" data-tour="chat"
-            className="flex min-h-0 min-w-0 flex-1 flex-col lg:border-l lg:border-[var(--border)] lg:pl-8">
-            <div ref={scrollRef} className="min-h-0 flex-1 space-y-7 overflow-y-auto px-0.5 py-2 lg:pr-2">
+            className="chat-section flex min-h-0 min-w-0 flex-1 flex-col lg:border-l lg:border-[var(--border)] lg:pl-8">
+            <div ref={scrollRef} className="chat-scroll min-h-0 flex-1 space-y-7 overflow-y-auto px-0.5 py-2 lg:pr-2"
+              onScroll={(e) => {
+                // 手机端：滚动对话时命盘自动缩成吸顶星图条让出阅读空间；
+                // 点要点展开投影后钉住，继续大幅滚动（>700px）才收回。
+                if (window.innerWidth >= 1024 || !chartOpen) return;
+                const top = e.currentTarget.scrollTop;
+                if (chartPinnedRef.current) {
+                  if (Math.abs(top - pinScrollTopRef.current) > 700) {
+                    chartPinnedRef.current = false;
+                    setChartOpen(false);
+                  }
+                } else if (top > 280) setChartOpen(false);
+              }}>
               {messages.map((m, mi) => m.tool ? (
                 <ToolCard key={m.id} label={TOOL_LABELS[m.tool]}>
                   {renderTool(m.tool)}
@@ -3329,8 +3440,9 @@ export function App() {
               )}
             </div>
 
-            <div className="border-t border-[var(--border)] px-0.5 pb-safe pt-3 lg:pr-2">
-              <p className="mb-1 hidden items-center gap-1.5 truncate text-[11px] text-[var(--dim)] sm:flex">
+            <div data-chart-open={chartOpen ? "true" : "false"}
+              className="composer-zone border-t border-[var(--border)] px-0.5 pb-safe pt-3 max-lg:border-t-0 max-lg:pt-2 lg:pr-2">
+              <p className="composer-status mb-1 hidden items-center gap-1.5 truncate text-[11px] text-[var(--dim)] sm:flex">
                 <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ke)]" />
                 {partner
                   ? "双人合盘 AI 分析已启用 · 双盘 + 合盘图谱为推理依据"
@@ -3344,7 +3456,7 @@ export function App() {
               )}
               {guest && trialUsed && (
                 <div role="status"
-                  className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-[var(--gold)]/10 px-3 py-2.5 transition-shadow ${guideFlash
+                  className={`guest-done mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-[var(--gold)]/10 px-3 py-2.5 transition-shadow ${guideFlash
                     ? "border-[var(--gold)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold)_45%,transparent)]"
                     : "border-[var(--gold)]/60"}`}>
                   <p className="min-w-0 flex-1 text-sm leading-6">
@@ -3358,10 +3470,12 @@ export function App() {
                 </div>
               )}
               {!partner && (
-                <AgeRecommendations birthDate={birth.date} pending={!!pending} onAsk={askFree} />
+                <div className="composer-extra">
+                  <AgeRecommendations birthDate={birth.date} pending={!!pending} onAsk={askFree} />
+                </div>
               )}
               {/* 大脑模式：一行小开关 + 双版对比，不再占大块说明区 */}
-              <div className="mb-1.5 flex items-center gap-2 px-1" data-tour="brain">
+              <div className="composer-extra brain-row mb-1.5 flex items-center gap-2 px-1" data-tour="brain">
                 <button type="button" role="switch" aria-checked={brainOn} disabled={!!pending}
                   aria-label="大脑模式开关：开启后对话解读显式走完实际看盘七步、分步权衡、置信度与案例类比"
                   title="所有解读都先按实际看盘七步规划：定问题→定主问宫·三方四正→宫内组合·四宫合看→生年与运限四化→飞星来路去向→叠大限流年→结论连依据。口诀：三合看结构，星曜看表现，四化看变化性质，飞星看变化路径，限年看什么时候被触动。开启后另显式给出七步逐层判语+矛盾信号权衡+置信度+案例类比。"
@@ -3373,7 +3487,7 @@ export function App() {
                   </span>
                   <span className={`text-[13px] font-bold ${brainOn ? "text-[var(--gold)]" : ""}`}>大脑模式</span>
                 </button>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--dim)]">
+                <span className="brain-desc min-w-0 flex-1 truncate text-[11px] text-[var(--dim)]">
                   {brainOn ? "开 · 实际看盘七步显式判语+权衡+置信度" : "关 · 实际看盘七步规划成文"}
                 </span>
                 <button type="button" disabled={!!pending} onClick={compareBrain}
@@ -3383,7 +3497,7 @@ export function App() {
                 </button>
               </div>
               {partner ? (
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                <div className="composer-extra quick-row flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="group" aria-label="合盘常用解读">
                   {HEMING_TOPICS.map((t, i) => (
                     <button key={t.label} type="button" disabled={!!pending}
@@ -3397,7 +3511,7 @@ export function App() {
                 </div>
               ) : (
                 /* 常用入口只留五个，其余工具进输入框「+」菜单或直接打字触发 */
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                <div className="composer-extra quick-row flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="group" aria-label="常用入口">
                   <button type="button" disabled={!!pending}
                     onClick={() => askFree("结合我的命盘，详细说说我今天的运势和注意事项")}
@@ -3501,11 +3615,13 @@ export function App() {
                   </p>
                 </div>
               )}
-              <div className="mt-3 flex items-start gap-2.5">
+              {/* 手机端输入悬浮胶囊：「+」与输入框收进一条浮起的胶囊，
+                  毛玻璃+金边+落地影，贴安全区上方；桌面端保持原排版。 */}
+              <div className="composer-capsule mt-3 flex items-start gap-2.5 max-lg:mt-2 max-lg:items-center max-lg:gap-1.5 max-lg:rounded-[30px] max-lg:border max-lg:border-[var(--gold)]/35 max-lg:bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] max-lg:p-1.5 max-lg:shadow-[0_20px_44px_-18px_rgba(0,0,0,0.85)] max-lg:backdrop-blur-md">
                 <button type="button" aria-expanded={plusOpen} data-tour="tools"
                   aria-label={plusOpen ? "收起工具菜单" : "打开工具菜单：解读、运势、推演、决策、实战、留存、研习分组工具"}
                   onClick={() => setPlusOpen((v) => !v)}
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-xl font-light leading-none transition-colors ${plusOpen
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-xl font-light leading-none transition-colors max-lg:h-11 max-lg:w-11 max-lg:border-transparent ${plusOpen
                     ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--on-accent)]"
                     : "border-[var(--border)] text-[var(--gold)] hover:border-[var(--gold)]/70"}`}>
                   {plusOpen ? "×" : "+"}
@@ -3514,7 +3630,7 @@ export function App() {
                   <AskForm pending={!!pending} onAsk={askFree} partner={!!partner} />
                 </div>
               </div>
-              <p className="mt-2 hidden text-[11px] leading-4 text-[var(--dim)] sm:block">
+              <p className="composer-disclaimer mt-2 hidden text-[11px] leading-4 text-[var(--dim)] sm:block">
                 {partner
                   ? "先看结论，点关键点展开分析，再点「依据」核对合盘图谱原文。只谈相处倾向，不作婚嫁断言。"
                   : "先看结论，点关键点展开分析，再点「依据」核对图谱原文。传统文化参考，不构成重大决策依据。"}
@@ -4050,7 +4166,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
     <div data-anim={animOn ? "on" : "off"} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <DepthSky animOn={animOn} />
-      <main className="relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-[560px] flex-col px-6 py-6 pb-safe sm:justify-center sm:py-10">
+      <main className="entry-main relative z-10 mx-auto flex min-h-dvh-safe w-full max-w-[560px] flex-col px-6 py-6 pb-safe sm:justify-center sm:py-10">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <UserChip user={user} onClick={user ? onOpenAccount : onBackToLogin} />
           <span className="flex flex-wrap items-center justify-end gap-2">
@@ -4470,24 +4586,24 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
         <span className="ritual-core-burst" />
       </div>
     )}
-    <div className={`grid grid-cols-4 gap-1.5 ${entering ? "chart-condense" : ""}`} role="grid"
+    <div className={`chart-grid grid grid-cols-4 gap-1.5 ${entering ? "chart-condense" : ""}`} role="grid"
       data-trine-focus={trineFocus} data-trine-palaces={trineNames.join("、")}
       data-active-annotation={activeAnn?.heading ?? "默认标注"}
       data-spot-key={activeAnn?.spotKey ?? ""}
       aria-label={`十二宫命盘盘面，三方四正以${trineFocus}为本宫，对宫${trineNames[0] ?? ""}，三合${trineNames[1] ?? ""}与${trineNames[2] ?? ""}`}>
-      <div className={`chart-center-3d relative col-span-2 col-start-2 row-span-2 row-start-2 flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] p-3 text-center bg-[var(--surface-2)] ${entering ? "cell-in" : ""}`}
+      <div className={`chart-center chart-center-3d relative col-span-2 col-start-2 row-span-2 row-start-2 flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] p-3 text-center bg-[var(--surface-2)] ${entering ? "cell-in" : ""}`}
         style={entering ? { animationDelay: "300ms" } : undefined}>
         <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[150%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--text)]/8" />
         <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[108%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[var(--text)]/12" />
-        <p className="relative font-ziwei-serif text-[15px] font-bold tracking-[0.12em] leading-6 sm:text-base">{chart.lunarDate}</p>
-        <p className="relative mt-0.5 text-[11px] tracking-[0.3em] leading-4 text-[var(--dim)]">{chart.chineseDate}</p>
-        <p className="font-ziwei-serif relative mt-2 text-[30px] font-black leading-none tracking-[0.22em] text-[var(--gold-bright)] [text-shadow:0_0_26px_color-mix(in_srgb,var(--gold)_55%,transparent)] sm:text-[34px]">{chart.fiveElementsClass}</p>
-        <p className="relative mt-2.5 text-[12px] leading-5 text-[var(--dim)]">
+        <p className="center-date relative font-ziwei-serif text-[15px] font-bold tracking-[0.12em] leading-6 sm:text-base">{chart.lunarDate}</p>
+        <p className="center-ganzhi relative mt-0.5 text-[11px] tracking-[0.3em] leading-4 text-[var(--dim)]">{chart.chineseDate}</p>
+        <p className="center-ju font-ziwei-serif relative mt-2 text-[30px] font-black leading-none tracking-[0.22em] text-[var(--gold-bright)] [text-shadow:0_0_26px_color-mix(in_srgb,var(--gold)_55%,transparent)] sm:text-[34px]">{chart.fiveElementsClass}</p>
+        <p className="center-masters relative mt-2.5 text-[12px] leading-5 text-[var(--dim)]">
           命主 <span className="font-ziwei-serif font-bold text-[var(--text)]">{chart.soulStar}</span>
           <span aria-hidden="true" className="mx-1.5 text-[var(--dim)]">·</span>
           身主 <span className="font-ziwei-serif font-bold text-[var(--text)]">{chart.bodyStar}</span>
         </p>
-        <p className="relative text-[10px] tracking-wide leading-4 text-[var(--dim)]/80">
+        <p className="center-solar relative text-[10px] tracking-wide leading-4 text-[var(--dim)]/80">
           {chart.trueSolar.hourName} · 真太阳时 {chart.trueSolar.offsetMinutes > 0 ? "+" : ""}{chart.trueSolar.offsetMinutes} 分钟
         </p>
       </div>
@@ -4527,7 +4643,7 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
               ...(heatOn && heat && !isActivePalace && !isPatternPalace
                 ? { backgroundColor: heatTint(heat.score) } : {}),
             }}
-            className={`palace-3d heat-fade relative min-h-[124px] ${isActivePalace || isSelected || isYearlyMing || isPatternPalace ? "palace-raised" : ""} ${compact ? "max-lg:min-h-[96px]" : ""} rounded-xl border p-2 text-left align-top transition-shadow sm:p-2.5 ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
+            className={`palace-cell palace-3d heat-fade relative min-h-[124px] ${isActivePalace || isSelected || isYearlyMing || isPatternPalace ? "palace-raised" : ""} ${compact ? "max-lg:min-h-[96px]" : ""} rounded-xl border p-2 text-left align-top transition-shadow sm:p-2.5 ${entering ? "cell-in" : ""} ${flippedPalace === p.name && flipKey > 0 ? "palace-flip" : ""} ${isActivePalace
               ? "palace-active border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_18%,var(--surface))] ring-2 ring-[var(--gold)]"
               : isPatternPalace
                 ? "border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_13%,var(--surface))] ring-1 ring-[var(--gold)]"
@@ -4539,7 +4655,7 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
                     ? "border-[var(--gold)]/55 bg-[var(--surface)] hover:border-[var(--gold)]"
                     : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--text)]/35"}`}>
             <span className="flex items-baseline justify-between">
-              <span className={`font-ziwei-serif whitespace-nowrap text-[13px] font-black tracking-[0.08em] ${p.name === "命宫" ? "text-[var(--gold-bright)]" : "text-[var(--text)]/90"}`}>
+              <span className={`palace-name font-ziwei-serif whitespace-nowrap text-[13px] font-black tracking-[0.08em] ${p.name === "命宫" ? "text-[var(--gold-bright)]" : "text-[var(--text)]/90"}`}>
                 {p.name}{p.isBodyPalace ? <span className="seal ml-1 align-middle text-[9px]" style={{ width: 15, height: 15, borderRadius: 4 }}>身</span> : null}
               </span>
               <span className="flex items-center gap-1">
@@ -4548,13 +4664,13 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
                     {heat.score}
                   </span>
                 )}
-                <span className="text-[10px] tracking-wider text-[var(--dim)]/85">{p.stemBranch}</span>
+                <span className="palace-branch text-[10px] tracking-wider text-[var(--dim)]/85">{p.stemBranch}</span>
               </span>
             </span>
-            <span className="mt-1.5 block leading-snug">
+            <span className="palace-major mt-1.5 block leading-snug">
               {p.majorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)}`} style={starStyle(s.name)}>
-                  <span className={`font-ziwei-serif text-[15px] font-black tracking-wide sm:text-[16px] ${highlightedStars.has(s.name) || patternStars.has(s.name)
+                  <span className={`palace-major-name font-ziwei-serif text-[15px] font-black tracking-wide sm:text-[16px] ${highlightedStars.has(s.name) || patternStars.has(s.name)
                     ? "rounded bg-[var(--gold)] px-0.5 text-[var(--on-accent)]" : ""}`}>{s.name}</span>
                   {s.brightness && <span className="align-super text-[9px] text-[var(--dim)]">{s.brightness}</span>}
                   {s.mutagen && (
@@ -4562,9 +4678,9 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
                   )}
                 </span>
               ))}
-              {p.majorStars.length === 0 && <span className="font-ziwei-serif text-[12px] tracking-[0.2em] text-[var(--dim)]/75">无主星</span>}
+              {p.majorStars.length === 0 && <span className="palace-nomajor font-ziwei-serif text-[12px] tracking-[0.2em] text-[var(--dim)]/75">无主星</span>}
             </span>
-            <span className="mt-1 block text-[11px] leading-[1.55] text-[var(--dim)]">
+            <span className="palace-minor mt-1 block text-[11px] leading-[1.55] text-[var(--dim)]">
               {p.minorStars.map((s) => (
                 <span key={s.name} className={`mr-1 inline-block ${starCls(s.name)} ${highlightedStars.has(s.name) || patternStars.has(s.name)
                   ? "rounded bg-[var(--gold)] px-0.5 font-bold text-[var(--on-accent)]" : ""}`}
@@ -4574,11 +4690,11 @@ function ChartGrid({ chart, selected, onSelect, onBlankClick, annotations, activ
               ))}
             </span>
             {p.decadal && (
-              <span className={`mt-1 text-[9px] tracking-wider text-[var(--dim)]/75 ${compact ? "hidden lg:block" : "block"}`}>大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
+              <span className={`palace-decadal mt-1 text-[9px] tracking-wider text-[var(--dim)]/75 ${compact ? "hidden lg:block" : "block"}`}>大限 {p.decadal.range[0]}–{p.decadal.range[1]}岁</span>
             )}
             {((yearOverlay && (yearBadges.length > 0 || isYearlyMing || isDecadePalace || layerPalaceName))
               || extraMarks.length > 0) && (
-              <span className="mt-1 flex flex-wrap gap-0.5">
+              <span className="palace-badges mt-1 flex flex-wrap gap-0.5">
                 {yearOverlay && layerPalaceName && (
                   <span className={`rounded bg-[var(--surface-2)] px-1 text-[9px] leading-3.5 text-[var(--dim)] ${compact ? "hidden lg:inline-block" : ""}`}>
                     {yearOverlay.label ?? "流年"}·{layerPalaceName.replace("宫", "")}
@@ -4844,7 +4960,7 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
         {isHeming ? "双盘已排好 · 合盘核心" : "命盘已排好 · 核心一眼看"}
         <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-[var(--gold)]/50 to-transparent" />
       </p>
-      <p className="font-ziwei-serif mt-4 text-[26px] font-black leading-[1.45] tracking-wide sm:text-[30px]">{headline}</p>
+      <p className="opening-headline font-ziwei-serif mt-4 text-[26px] font-black leading-[1.45] tracking-wide sm:text-[30px]">{headline}</p>
       <dl className="mt-6">
         {points.map((p) => (
           <div key={p.label} className="flex gap-4 border-t border-[var(--border)] py-3 text-[14px] leading-6 last:border-b">
@@ -5504,7 +5620,7 @@ function ToolCard({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <article aria-label={`${label}工具卡`}
-      className="max-w-[760px] rounded-[20px] border border-[var(--border)] bg-[var(--surface)]/70 px-5 py-5 shadow-[0_28px_56px_-36px_rgba(0,0,0,0.9)]">
+      className="tool-card max-w-[760px] rounded-[20px] border border-[var(--border)] bg-[var(--surface)]/70 px-5 py-5 shadow-[0_28px_56px_-36px_rgba(0,0,0,0.9)]">
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-[var(--gold)]" />
         <h3 className="min-w-0 flex-1 truncate font-ziwei-serif text-[17px] font-black tracking-wide">{label}</h3>
@@ -5538,10 +5654,10 @@ function AskForm({ pending, onAsk, partner }: {
         <input aria-label={partner ? "向 Agent 提问我们两个人的事" : "向 Agent 提问"}
           placeholder={partner ? "问问我们两个人…" : "问这张盘，如：事业宫怎么样"}
           {...FIELDS.askAgent.question}
-          className="min-h-12 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--deep)] px-5 py-3 text-[15px] placeholder:text-[var(--dim)]/70 focus:border-[var(--gold)]/70"
+          className="min-h-12 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--deep)] px-5 py-3 text-[15px] placeholder:text-[var(--dim)]/70 focus:border-[var(--gold)]/70 max-lg:min-h-11 max-lg:border-0 max-lg:bg-transparent max-lg:px-2.5 max-lg:py-2.5 max-lg:outline-none"
           value={question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="submit" disabled={pending}
-          className="btn-primary min-h-12 shrink-0 rounded-full px-6 py-3 font-ziwei-serif text-[15px] font-black tracking-[0.2em] disabled:opacity-50">
+          className="btn-primary min-h-12 shrink-0 rounded-full px-6 py-3 font-ziwei-serif text-[15px] font-black tracking-[0.2em] disabled:opacity-50 max-lg:min-h-11 max-lg:px-5 max-lg:py-2.5">
           {pending ? "思考中" : "发送"}
         </button>
       </div>

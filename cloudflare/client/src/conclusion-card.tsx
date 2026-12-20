@@ -143,7 +143,7 @@ export function KeyPointRows({ sections, showEvidence = false }: {
           <li key={i}
             className={`answer-point ${i > 0 ? "border-t border-[var(--border)]/60" : ""}`}
             style={{ "--d": `${420 + i * 110}ms` } as CSSProperties}>
-            <div className="flex items-start gap-3.5 py-3.5">
+            <div className="keypoint-row flex items-start gap-3.5 py-3.5">
               <span aria-hidden="true"
                 className="font-ziwei-serif mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--gold)]/45 text-[12px] font-bold tabular-nums text-[var(--gold)]">
                 {i + 1}
@@ -191,19 +191,19 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
   const lines = verdictLines(summary);
   const hasChildren = Children.toArray(children).length > 0;
   return (
-    <div className={`answer-card rounded-[22px] px-5 py-7 sm:px-8 sm:py-8 ${className}`}>
+    <div className={`answer-card conclusion-card rounded-[22px] px-5 py-7 sm:px-8 sm:py-8 ${className}`}>
       <div className="relative z-[1]">
         {/* ① 先总结说结论：宋体大判语逐行浮现，右上朱砂小印落款 */}
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <CardSectionLabel label="批注" />
-            <div className="mt-5 space-y-3">
+            <div className="verdict-lines mt-5 space-y-3">
               {lines.map((line, i) => (
                 <p key={i} className="answer-rise flex items-start gap-3.5"
                   style={{ "--d": `${140 + i * 160}ms` } as CSSProperties}>
                   <span aria-hidden="true"
                     className="mt-[1.08em] h-px w-4 shrink-0 bg-gradient-to-r from-[var(--gold)]/75 to-[var(--gold)]/25" />
-                  <span className="font-ziwei-serif text-[21px] font-medium leading-[1.9] tracking-[0.03em] text-[var(--text)] sm:text-[23px]">
+                  <span className="verdict-text font-ziwei-serif text-[21px] font-medium leading-[1.9] tracking-[0.03em] text-[var(--text)] sm:text-[23px]">
                     {highlightKeywords(line)}
                   </span>
                 </p>
@@ -218,17 +218,17 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
 
         {/* ② 再做直白的讲解：引言式大字排版，读起来是讲解不是注脚 */}
         {summaryPlain && (
-          <div className="answer-rise mt-8"
+          <div className="answer-rise explain-block mt-8"
             style={{ "--d": `${300 + lines.length * 120}ms` } as CSSProperties}>
             <CardSectionLabel label="解释" />
-            <p className="mt-3.5 text-[15px] leading-[1.95] tracking-[0.01em] text-[var(--text)]/90 sm:text-base">
+            <p className="explain-text mt-3.5 text-[15px] leading-[1.95] tracking-[0.01em] text-[var(--text)]/90 sm:text-base">
               {summaryPlain}
             </p>
           </div>
         )}
 
         {/* ③ 要点讲解等卡内内容（要点行自带依次入场） */}
-        {hasChildren && <div className="mt-8">{children}</div>}
+        {hasChildren && <div className="conclusion-children mt-8">{children}</div>}
       </div>
     </div>
   );
