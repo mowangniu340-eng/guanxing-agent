@@ -117,29 +117,82 @@ export async function handleActions(req, env) {
         reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
     }
     case 'askAgent': {
-      const chart = args.date && args.gender ? toChart(args) : null;
-      let reasoning;
+      // 提问永不 503：38s 硬预算，图谱/模型真取消，超时或异常一律 200 模板兜底。
+      // 旧版 50s Promise.race 只放弃等待、后台模型续跑，平台在约 51s 掐断响应。
+      const deadlineAt = Date.now() + 38000;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 38000);
+      const askCtx = makeCtx(env, { signal: controller.signal, deadlineAt });
+      const withDeadline = async (promise, label) => {
+        let t;
+        try {
+          return await Promise.race([promise, new Promise((_, reject) => {
+            t = setTimeout(() => { const e = new Error(label); e.name = 'TimeoutError'; reject(e); },
+              Math.max(1, deadlineAt - Date.now()));
+          })]);
+        } finally { clearTimeout(t); }
+      };
+      const clip = (v, n) => String(v ?? '').slice(0, n);
+      const slim = (r) => ({
+        ...r,
+        conclusion: clip(r.conclusion, 6000),
+        facts: (r.facts || []).slice(0, 24).map((x) => clip(x, 500)),
+        steps: (r.steps || []).slice(0, 24).map((x) => clip(x, 500)),
+        citations: (r.citations || []).slice(0, 18).map((c) => ({ ...c, text: clip(c.text, 600) })),
+        nodes: (r.nodes || []).slice(0, 24).map((n) => ({ ...n, desc: clip(n.desc, 400) })),
+        connections: (r.connections || []).slice(0, 24).map((c) => ({ ...c, desc: clip(c.desc, 300) })),
+        ancient: r.ancient ? { ...r.ancient, items: (r.ancient.items || []).slice(0, 8).map((c) => ({ ...c, text: clip(c.text, 500) })) } : r.ancient,
+        classNotes: r.classNotes ? { ...r.classNotes, items: (r.classNotes.items || []).slice(0, 10).map((c) => ({ ...c, text: clip(c.text, 500) })) } : r.classNotes,
+      });
+      const template = (reasoning, note) => json({ reasoning: slim({
+        ...reasoning, mode: 'template', brain: null, aiNote: note,
+        summary: reasoning.summary || '', summaryPlain: reasoning.summaryPlain || '',
+        sections: reasoning.sections || [], cautions: reasoning.cautions || [],
+        followUps: reasoning.followUps || [],
+      }) });
+      let chart = null;
+      try { chart = args.date && args.gender ? toChart(args) : null; } catch { chart = null; }
+      const fallbackReasoning = () => {
+        const ming = chart?.palaces?.find((x) => x.name === '命宫');
+        const facts = ming ? [`本盘事实：命宫（${ming.stemBranch}）主星 ${ming.majorStars.map((x) => x.name).join('、') || '无主星'}。`] : [];
+        return { found: !!chart, title: '追问回答', facts,
+          steps: ['本轮查询或成文超时，已回退模板'],
+          conclusion: chart
+            ? `这一轮图谱或 AI 成文超时，先按命盘事实回退：${facts[0] || ''}请稍后再问一次，或换个更具体的问题。`
+            : '这一轮图谱依据没取到，先不硬答。请稍后再问一次，或换个问法。',
+          citations: [], nodes: [], connections: [], path: [],
+          ancient: { total: 0, items: [] }, classNotes: { total: 0, items: [] } };
+      };
       try {
-        reasoning = await askReasoning(ctx, args.question, chart, args.today, (args.history ?? []).map((x) => x.text));
+        let reasoning;
+        try {
+          reasoning = await withDeadline(
+            askReasoning(askCtx, String(args.question || ''), chart, args.today, (args.history ?? []).map((x) => x.text)),
+            '图谱查询超时');
+        } catch (e) {
+          console.error('askAgent reasoning fallback', String(e?.message || e).slice(0, 200));
+          return template(fallbackReasoning(), '图谱查询暂时失败或超时，本轮未调用 AI 编造。');
+        }
+        if (deadlineAt - Date.now() < 4000)
+          return template(reasoning, '本轮预算已用完，已自动回退图谱模板回答，依据仍可展开核对。');
+        try {
+          const enhanced = await withDeadline(
+            enhanceWithAi(askCtx, { chart, question: args.question, reasoning,
+              history: args.history, brain: args.brain, signal: controller.signal, deadlineAt }),
+            'AI 成文超时');
+          return json({ reasoning: slim(enhanced) });
+        } catch (e) {
+          console.error('askAgent enhance fallback', String(e?.message || e).slice(0, 200));
+          return template({ ...reasoning,
+            steps: [...(reasoning.steps || []), 'AI 成文超时或失败，已回退模板拼装'] },
+            'AI 成文超时或失败，本轮已自动回退图谱模板回答，依据仍可展开核对。');
+        }
       } catch (e) {
-        // 图谱/D1 异常不抛 503：模板兜底，明说依据未取到
-        reasoning = { found: false, title: '追问回答', facts: [], steps: ['图谱查询暂时失败，已回退模板'],
-          conclusion: '这一轮图谱依据没取到，先不硬答。请稍后再问一次，或换个问法。',
-          citations: [], note: String(e?.message || e).slice(0, 200) };
-        return json({ reasoning: { ...reasoning, mode: 'template', brain: null,
-          aiNote: '图谱查询暂时失败，本轮未调用 AI 编造。', summary: '', summaryPlain: '',
-          sections: [], cautions: [], followUps: [] } });
+        console.error('askAgent outer fallback', String(e?.message || e).slice(0, 200));
+        return template(fallbackReasoning(), '本轮暂时失败，已回退模板回答。');
+      } finally {
+        clearTimeout(timer);
       }
-      // 模型总时限 50s：超时直接模板，不让平台 503
-      const enhanced = await Promise.race([
-        enhanceWithAi(ctx, { chart, question: args.question, reasoning,
-          history: args.history, brain: args.brain }),
-        new Promise((res) => setTimeout(() => res(null), 50000)),
-      ]).catch(() => null);
-      return json({ reasoning: enhanced ?? { ...reasoning, mode: 'template', brain: null,
-        aiNote: 'AI 成文超时，本轮已自动回退图谱模板回答，依据仍可展开核对。',
-        summary: '', summaryPlain: '', sections: [], cautions: [], followUps: [],
-        steps: [...(reasoning.steps || []), 'AI 成文超时（50s），已回退模板拼装'] } });
     }
     // 四期
     case 'calibrateChart': return json(await calibrateChart(ctx, args));
