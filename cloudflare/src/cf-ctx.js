@@ -49,11 +49,23 @@ export function combinedSignal(signal, deadlineAt, capMs) {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+// 图谱查询走独立图谱服务（service binding，内存索引，不读 D1）；
+// 未绑定 GRAPH 时回退 D1（本地 dev）。D1 只留账号/用户数据。
+export async function graphQuery(env, text, params, signal) {
+  const res = await env.GRAPH.fetch('https://graph.internal/query', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text, params }), signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('图谱服务 ' + res.status));
+  return data.results || [];
+}
 export function dbOf(ctx) {
   const DB = ctx.DB;
   return {
     async all(q) {
       throwIfExpired(ctx.signal, ctx.deadlineAt);
+      if (ctx.GRAPH) return graphQuery(ctx, q.text, q.params, ctx.signal);
       const stmt = DB.prepare(mapSql(q.text));
       const bound = q.params.length ? stmt.bind(...q.params) : stmt;
       const r = await bound.all();
@@ -290,6 +302,7 @@ export async function jarvisComplete(env, system, prompt, opts = {}) {
 export function makeCtx(env, opts = {}) {
   return {
     DB: env.DB,
+    GRAPH: env.GRAPH,
     env,
     signal: opts.signal,
     deadlineAt: opts.deadlineAt,
