@@ -22,7 +22,7 @@ export const BASE_KEYS: Record<DataKind, string> = {
   avatar: "guanxing-avatar-v1",
 };
 
-const TOKEN_KEY = "guanxing-session-token";
+export const TOKEN_KEY = "guanxing-session-token";
 const LEGACY_CLAIMED_KEY = "guanxing-legacy-claimed";
 
 let scope = "guest";

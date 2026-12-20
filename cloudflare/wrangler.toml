@@ -21,6 +21,10 @@ AI_MODEL = "@cf/qwen/qwen3.8-27b"
 # jarvisai Responses 接口优先成文；密钥经 Worker secret JARVIS_API_KEY 注入
 JARVIS_BASE_URL = "https://jarvisai.to/v1"
 JARVIS_MODEL = "gpt-6.1-sol"
+# 第三方一键登录 Client ID（公开标识，非密钥；管理员配置区可覆盖）
+# Client Secret 只经 Worker secret 注入：GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET
+GITHUB_CLIENT_ID = "Ov23libHOJ7drm8om1AZ"
+GOOGLE_CLIENT_ID = "500059764011-o41fk7q97f7chsbgcl180iffp0o5jc03.apps.googleusercontent.com"
 
 # 紫微星图图谱库（D1）。创建后把 database_id 填回：
 #   npx wrangler d1 create ziwei-xingtu

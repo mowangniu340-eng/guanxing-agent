@@ -6,6 +6,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
+import {
+OAUTH_PROVIDER_NAME, buildAuthorizeUrl, oauthCallbackUrl,
+type OAuthProviderId,
+} from "./oauth";
 import { getToken, readData } from "./storage";
 import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 import { AvatarPicker, AvatarView, MyAvatar, parseAvatarSpec } from "./avatar";
@@ -895,21 +899,174 @@ function LoginBackdrop() {
   );
 }
 
-export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
+
+/* ---- 第三方一键登录（GitHub / Google 跳转授权） ----
+   点按钮直接跳 provider 授权页（authorization-code + PKCE + state，
+   Google 另带 nonce），授权后回调根路径由 App 完成换令牌登录/绑定；
+   不再输授权码、不再加载 GIS 组件。Client ID 与 Client Secret 都
+   配置完整才启用；未配置完整时点击明确提示站长去后台补哪一项，
+   不回退旧流程假装可用。linkToken 非空时为「绑定到当前账号」模式。
+   内嵌环境（iframe）里授权页在新窗口打开，登录完成后原窗口经
+   storage 事件自动同步登录状态；独立站点则同窗口跳转。 */
+const GithubIcon = (
+  <svg viewBox="0 0 16 16" className="h-5 w-5 shrink-0" fill="currentColor" aria-hidden="true">
+    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+  </svg>
+);
+const GoogleIcon = (
+  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+    <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.87c2.26-2.09 3.58-5.16 3.58-8.81Z" />
+    <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.92l-3.87-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.1A11.99 11.99 0 0 0 12 24Z" />
+    <path fill="#FBBC05" d="M5.27 14.27a7.2 7.2 0 0 1 0-4.54V6.63H1.29a12 12 0 0 0 0 10.74l3.98-3.1Z" />
+    <path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.58 1.8l3.44-3.44A11.98 11.98 0 0 0 1.29 6.63l3.98 3.1C6.22 6.88 8.87 4.77 12 4.77Z" />
+  </svg>
+);
+
+type ProvidersState = ApiResponse<typeof api, "authProviders">;
+
+export function OAuthButtons({ linkToken, boundProviders, dark, persist, onNotice }: {
+  /** 非空=绑定模式（已登录账号），空=登录/注册模式。 */
+  linkToken: string;
+  boundProviders?: string[];
+  /** 登录页深色卡片样式；账号面板用默认样式。 */
+  dark?: boolean;
+  /** 登录成功后是否保持登录 30 天（登录页勾选状态，绑定模式忽略）。 */
+  persist?: boolean;
+  onNotice: (msg: string, isError: boolean) => void;
+}) {
+  const [providers, setProviders] = useState<ProvidersState | null>(null);
+  const [busy, setBusy] = useState("");
+  /* 已发起跳转时的授权页地址：内嵌环境新窗口被拦截时给手动入口。 */
+  const [redirect, setRedirect] = useState<{ provider: OAuthProviderId; url: string } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api.authProviders({})
+      .then((r) => { if (alive) setProviders(r); })
+      .catch(() => {
+        if (alive) setProviders({
+          githubEnabled: false, googleEnabled: false,
+          githubClientId: "", googleClientId: "",
+          githubSecretConfigured: false, googleSecretConfigured: false,
+        });
+      });
+    return () => { alive = false; };
+  }, []);
+
+  const start = async (provider: OAuthProviderId) => {
+    const name = OAUTH_PROVIDER_NAME[provider];
+    if (!providers) {
+      onNotice("正在读取一键登录配置，请稍候再点。", true);
+      return;
+    }
+    const clientId = provider === "github"
+      ? providers.githubClientId : providers.googleClientId;
+    const secretConfigured = provider === "github"
+      ? providers.githubSecretConfigured : providers.googleSecretConfigured;
+    const enabled = provider === "github"
+      ? providers.githubEnabled : providers.googleEnabled;
+    if (!enabled) {
+      const missing = !clientId && !secretConfigured
+        ? `${name} Client ID 与 Client Secret`
+        : !clientId ? `${name} Client ID` : `${name} Client Secret`;
+      onNotice(
+        `${name} 一键登录尚未配置完整：管理员在「用户管理 → 第三方一键登录」确认 Client ID，并在 Cloudflare Worker secret 填入 ${missing} 后即可启用。`,
+        true);
+      return;
+    }
+    setBusy(provider);
+    try {
+      const url = await buildAuthorizeUrl(provider, clientId, {
+        linkToken, persist: persist !== false,
+      });
+      setRedirect({ provider, url });
+      if (window.self === window.top) {
+        window.location.href = url;
+      } else {
+        const opened = window.open(url, "_blank");
+        if (!opened)
+          onNotice(`浏览器拦截了新窗口，请点下方链接打开 ${name} 授权页。`, true);
+      }
+    } catch {
+      setBusy("");
+      setRedirect(null);
+      onNotice(`无法发起 ${name} 授权，请稍后重试。`, true);
+    }
+  };
+
+  const btnCls = dark
+    ? "flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[var(--login-accent)]/35 bg-[var(--login-accent)]/[0.06] px-2 py-2.5 text-[14px] font-bold text-[var(--login-ink)] transition hover:border-[var(--login-accent)]/70 hover:bg-[var(--login-accent)]/[0.12] disabled:opacity-60"
+    : "flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-2.5 text-[14px] font-bold text-[var(--text)] transition hover:border-[var(--gold)] disabled:opacity-60";
+  const githubBound = boundProviders?.includes("github");
+  const googleBound = boundProviders?.includes("google");
+  const verb = linkToken ? "绑定" : "登录";
+  const bothShown = !githubBound && !googleBound;
+
+  return (
+    <div>
+      <div className={`grid gap-2.5 ${bothShown ? "grid-cols-2" : "grid-cols-1"}`}>
+        {!githubBound && (
+          <button type="button" disabled={!!busy} onClick={() => void start("github")}
+            aria-label={`使用 GitHub 一键${verb}`}
+            className={btnCls}>
+            {GithubIcon}
+            {busy === "github" ? "跳转中…" : `GitHub ${verb}`}
+          </button>
+        )}
+        {!googleBound && (
+          <button type="button" disabled={!!busy} onClick={() => void start("google")}
+            aria-label={`使用 Google 一键${verb}`}
+            className={btnCls}>
+            {GoogleIcon}
+            {busy === "google" ? "跳转中…" : `Google ${verb}`}
+          </button>
+        )}
+      </div>
+      {redirect && (
+        <div role="status"
+          className={`mt-3 rounded-xl border px-4 py-3 text-center text-sm leading-6 ${dark
+            ? "border-[var(--login-accent)]/40 bg-[var(--login-accent)]/[0.07] text-[var(--login-ink-2)]"
+            : "border-[var(--gold)]/50 bg-[var(--gold)]/[0.07] text-[var(--text)]"}`}>
+          <p>
+            正在前往 {OAUTH_PROVIDER_NAME[redirect.provider]} 授权页，
+            授权后自动{linkToken ? "完成绑定" : "入阁"}。
+          </p>
+          <a href={redirect.url} target="_blank" rel="noreferrer"
+            className={`font-bold underline underline-offset-4 ${dark ? "text-[var(--login-bright)]" : "text-[var(--gold)]"}`}>
+            若未自动跳转，点此打开 {OAUTH_PROVIDER_NAME[redirect.provider]} 授权页 →
+          </a>
+          <div>
+            <button type="button"
+              onClick={() => { setRedirect(null); setBusy(""); }}
+              className="mt-1 text-[12px] underline underline-offset-4 opacity-75 hover:opacity-100">
+              取消
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
   starfield: ReactNode;
   onAuthed: (user: AuthUser, token: string, persist: boolean) => void;
   onGuest: () => void;
   /** 本机游客体验（排盘 + 一次完整解读）是否已用完，用完只引导注册/登录。 */
   guestTrialUsed: boolean;
+  /** 第三方授权回调失败等外部提示，进页即显示在表单上方。 */
+  notice?: string;
 }) {
   const [tab, setTab] = useState<"login" | "register">("login");
+  const [regMode, setRegMode] = useState<"username" | "email">("email");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [persist, setPersist] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(notice ?? "");
   const [busy, setBusy] = useState(false);
   // 文案随主题变：副标题/tagline/游客文案各套气质不同（theme.tsx copy）
   const [theme] = useTheme();
@@ -918,7 +1075,15 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const name = username.trim();
-    if (name.length < 3) { setError("用户名至少 3 个字符。"); return; }
+    const mail = email.trim();
+    if (tab === "login" && name.length < 1) { setError("请填写用户名或邮箱。"); return; }
+    if (tab === "register" && regMode === "username" && name.length < 3) {
+      setError("用户名至少 3 个字符。"); return;
+    }
+    if (tab === "register" && regMode === "email"
+      && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) {
+      setError("邮箱格式不对，请检查后重试。"); return;
+    }
     if (password.length < 8) { setError("密码至少 8 位。"); return; }
     if (tab === "register" && password !== confirm) {
       setError("两次输入的密码不一致，请重新确认。"); return;
@@ -926,7 +1091,11 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
     setError(""); setBusy(true);
     try {
       const r = tab === "register"
-        ? await api.authRegister({ username: name, displayName: displayName.trim() || undefined, password })
+        ? await api.authRegister({
+            username: regMode === "username" ? name : undefined,
+            email: regMode === "email" ? mail : undefined,
+            displayName: displayName.trim() || undefined, password,
+          })
         : await api.authLogin({ username: name, password });
       if (r.ok && r.user) onAuthed(r.user, r.token, persist);
       else setError(r.error || "操作失败，请重试。");
@@ -940,6 +1109,11 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
     "auth-username": (
       <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5" strokeLinecap="round" />
+      </svg>
+    ),
+    "auth-email": (
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m4 7 8 6 8-6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     ),
     "auth-display": (
@@ -1045,7 +1219,30 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
               ))}
             </div>
 
-            {underlineField("auth-username", "用户名", (
+            {tab === "register" && (
+              <div className="mt-4 flex justify-center gap-2" role="group" aria-label="注册方式">
+                {([["email", "邮箱注册"], ["username", "用户名注册"]] as const).map(([m, label]) => (
+                  <button key={m} type="button" aria-pressed={regMode === m}
+                    onClick={() => { setRegMode(m); setError(""); }}
+                    className={`rounded-full px-4 py-1.5 text-[13px] transition-colors ${regMode === m
+                      ? "bg-[var(--login-accent)]/20 font-bold text-[var(--login-ink)]"
+                      : "text-[var(--login-faint)] hover:text-[var(--login-ink-2)]"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {tab === "register" && regMode === "email" ? underlineField("auth-email", "邮箱", (
+              <input id="auth-email" type="email" value={email} {...FIELDS.authRegister.email}
+                autoComplete="email" autoCapitalize="none"
+                onChange={(e) => setEmail(e.target.value)} className={lineInputCls}
+                placeholder="邮箱" />
+            )) : tab === "login" ? underlineField("auth-username", "用户名或邮箱", (
+              <input id="auth-username" type="text" value={username} {...FIELDS.authLogin.username}
+                autoComplete="username" autoCapitalize="none"
+                onChange={(e) => setUsername(e.target.value)} className={lineInputCls}
+                placeholder="用户名或邮箱" />
+            )) : underlineField("auth-username", "用户名", (
               <input id="auth-username" type="text" value={username} {...FIELDS.authRegister.username}
                 autoComplete="username" autoCapitalize="none"
                 onChange={(e) => setUsername(e.target.value)} className={lineInputCls}
@@ -1085,6 +1282,13 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
               {busy ? (tab === "register" ? "创建中…" : "入阁中…")
                 : tab === "register" ? "注册入阁" : "入 阁 →"}
             </button>
+            <div aria-hidden="true" className="mx-auto mb-4 mt-7 flex w-52 items-center gap-3">
+              <span className="h-px flex-1 bg-[var(--login-accent)]/15" />
+              <span className="text-[11px] tracking-[0.3em] text-[var(--login-faint)] [text-indent:0.3em]">一键登录</span>
+              <span className="h-px flex-1 bg-[var(--login-accent)]/15" />
+            </div>
+            <OAuthButtons linkToken="" dark persist={persist}
+              onNotice={(msg) => setError(msg)} />
             {guestTrialUsed ? (
               <p role="status"
                 className="mt-5 rounded-lg border border-[var(--login-accent)]/30 bg-[var(--login-accent)]/[0.06] px-3.5 py-2.5 text-center text-[13px] leading-6 text-[var(--login-ink-2)]">
@@ -1106,7 +1310,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed }: {
               </div>
             )}
             <p className="mt-6 text-center text-[11px] leading-4 text-[var(--login-faint)]">
-              密码加密存储；出生信息默认不保存，主动点「保存命盘」才存入账号。
+              密码加密存储；邮箱仅用于登录。出生信息默认不保存，主动点「保存命盘」才存入账号。
             </p>
           </form>
         </div>
@@ -1215,7 +1419,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
               )}
             </p>
             <p className="truncate text-[12px] text-[var(--dim)]">
-              用户名 {user.username} · 注册于 {fmtDate(user.createdAt)}
+              用户名 {user.username}{user.email ? ` · ${user.email}` : ""} · 注册于 {fmtDate(user.createdAt)}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="关闭账号管理"
@@ -1273,6 +1477,8 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
   fail: (m: string) => void;
 }) {
   const [displayName, setDisplayName] = useState(user.displayName);
+  const [bindMail, setBindMail] = useState(user.email);
+  const [bindPw, setBindPw] = useState("");
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [deletePw, setDeletePw] = useState("");
@@ -1290,6 +1496,21 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
       else fail(r.error || "更新失败，请重试。");
     } catch { fail("更新失败，请稍后重试。"); } finally { setBusy(""); }
   };
+  const saveEmail = async () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(bindMail.trim())) {
+      fail("邮箱格式不对，请检查后重试。"); return;
+    }
+    setBusy("email");
+    try {
+      const r = await api.authBindEmail({
+        token: getToken(), email: bindMail.trim(), password: bindPw,
+      });
+      if (r.ok && r.user) {
+        onUserChange(r.user); setBindPw("");
+        flash("登录邮箱已绑定，之后可用邮箱+密码登录。");
+      } else fail(r.error || "绑定失败，请重试。");
+    } catch { fail("绑定失败，请稍后重试。"); } finally { setBusy(""); }
+  };
   const savePw = async () => {
     if (newPw.length < 8) { fail("新密码至少 8 位。"); return; }
     setBusy("pw");
@@ -1297,7 +1518,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
       const r = await api.authChangePassword({
         token: getToken(), currentPassword: currentPw, newPassword: newPw,
       });
-      if (r.ok) { setCurrentPw(""); setNewPw(""); flash("密码已修改，下次登录用新密码。"); }
+      if (r.ok) { setCurrentPw(""); setNewPw(""); flash("密码已保存，下次登录可用新密码。"); }
       else fail(r.error || "修改失败，请重试。");
     } catch { fail("修改失败，请稍后重试。"); } finally { setBusy(""); }
   };
@@ -1347,18 +1568,68 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
       </div>
 
       <div className="mt-5 border-t border-[var(--border)] pt-4">
-        <p className="text-sm font-bold">修改密码</p>
-        <label htmlFor="pw-current" className="mt-2 block text-[12px] text-[var(--dim)]">当前密码</label>
-        <input id="pw-current" type="password" value={currentPw} {...FIELDS.authChangePassword.currentPassword}
-          autoComplete="current-password"
-          onChange={(e) => setCurrentPw(e.target.value)} className={inputCls} />
+        <p className="text-sm font-bold">登录邮箱</p>
+        <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
+          {user.email
+            ? <>当前邮箱 <b className="text-[var(--text)]">{user.email}</b>，可用邮箱+密码登录。</>
+            : "尚未绑定邮箱。绑定后可用邮箱+密码登录，换设备更方便。"}
+        </p>
+        <label htmlFor="bind-email" className="mt-2 block text-[12px] text-[var(--dim)]">邮箱</label>
+        <input id="bind-email" type="email" value={bindMail} {...FIELDS.authBindEmail.email}
+          autoComplete="email" autoCapitalize="none" placeholder="you@example.com"
+          onChange={(e) => setBindMail(e.target.value)} className={inputCls} />
+        {user.hasPassword && (
+          <>
+            <label htmlFor="bind-email-pw" className="mt-2 block text-[12px] text-[var(--dim)]">当前密码（确认身份）</label>
+            <input id="bind-email-pw" type="password" value={bindPw} {...FIELDS.authBindEmail.password}
+              autoComplete="current-password"
+              onChange={(e) => setBindPw(e.target.value)} className={inputCls} />
+          </>
+        )}
+        <button type="button" disabled={busy === "email" || !bindMail.trim()
+          || (user.hasPassword && !bindPw)}
+          onClick={() => void saveEmail()} className={`${ghostBtn} mt-3`}>
+          {busy === "email" ? "绑定中…" : user.email ? "更换邮箱" : "绑定邮箱"}
+        </button>
+      </div>
+
+      <div className="mt-5 border-t border-[var(--border)] pt-4">
+        <p className="text-sm font-bold">第三方一键登录</p>
+        <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
+          {user.providers.length > 0
+            ? <>已绑定：{user.providers.map((p) => p === "github" ? "GitHub" : "Google").join("、")}，下次可一键入阁。</>
+            : "绑定后下次不用输密码，一键入阁。"}
+        </p>
+        {user.providers.length < 2 && (
+          <div className="mt-2.5">
+            <OAuthButtons linkToken={getToken()} boundProviders={user.providers}
+              onNotice={(msg, isError) => { if (isError) fail(msg); else flash(msg); }} />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-5 border-t border-[var(--border)] pt-4">
+        <p className="text-sm font-bold">{user.hasPassword ? "修改密码" : "设置密码"}</p>
+        {!user.hasPassword && (
+          <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
+            你是第三方一键注册的账号，还没有密码。设置后也能用用户名/邮箱+密码登录。
+          </p>
+        )}
+        {user.hasPassword && (
+          <>
+            <label htmlFor="pw-current" className="mt-2 block text-[12px] text-[var(--dim)]">当前密码</label>
+            <input id="pw-current" type="password" value={currentPw} {...FIELDS.authChangePassword.currentPassword}
+              autoComplete="current-password"
+              onChange={(e) => setCurrentPw(e.target.value)} className={inputCls} />
+          </>
+        )}
         <label htmlFor="pw-new" className="mt-2 block text-[12px] text-[var(--dim)]">新密码（至少 8 位）</label>
         <input id="pw-new" type="password" value={newPw} {...FIELDS.authChangePassword.newPassword}
           autoComplete="new-password"
           onChange={(e) => setNewPw(e.target.value)} className={inputCls} />
-        <button type="button" disabled={busy === "pw" || !currentPw || !newPw}
+        <button type="button" disabled={busy === "pw" || (user.hasPassword && !currentPw) || !newPw}
           onClick={() => void savePw()} className={`${ghostBtn} mt-3`}>
-          {busy === "pw" ? "修改中…" : "确认修改密码"}
+          {busy === "pw" ? "保存中…" : user.hasPassword ? "确认修改密码" : "确认设置密码"}
         </button>
       </div>
 
@@ -1389,14 +1660,19 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
         ) : (
           <div className="rounded-lg border border-[var(--vermillion)]/60 bg-[var(--vermillion)]/5 p-3">
             <p className="text-sm leading-5">
-              注销后账号、命盘档案、账本、档案、日记与进度全部删除，<b>不可恢复</b>。输入密码确认：
+              注销后账号、命盘档案、账本、档案、日记与进度全部删除，<b>不可恢复</b>。
+              {user.hasPassword ? "输入密码确认：" : "确认要注销吗？"}
             </p>
-            <label htmlFor="delete-pw" className="mt-2 block text-[12px] text-[var(--dim)]">账号密码</label>
-            <input id="delete-pw" type="password" value={deletePw} {...FIELDS.authDeleteAccount.password}
-              autoComplete="current-password"
-              onChange={(e) => setDeletePw(e.target.value)} className={inputCls} />
+            {user.hasPassword && (
+              <>
+                <label htmlFor="delete-pw" className="mt-2 block text-[12px] text-[var(--dim)]">账号密码</label>
+                <input id="delete-pw" type="password" value={deletePw} {...FIELDS.authDeleteAccount.password}
+                  autoComplete="current-password"
+                  onChange={(e) => setDeletePw(e.target.value)} className={inputCls} />
+              </>
+            )}
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy === "delete" || !deletePw}
+              <button type="button" disabled={busy === "delete" || (user.hasPassword && !deletePw)}
                 onClick={() => void deleteAccount()}
                 className="rounded-lg bg-[var(--vermillion)] px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
                 {busy === "delete" ? "注销中…" : "确认注销"}
@@ -1529,6 +1805,17 @@ function AdminTab({ me, flash, fail }: {
   const [busy, setBusy] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
   const [tempPw, setTempPw] = useState<{ username: string; password: string } | null>(null);
+  const [ghClientId, setGhClientId] = useState("");
+  const [googleClientId, setGoogleClientId] = useState("");
+  /* Client Secret 只写不回显：输入框只承载新填的值，保存后立即清空；
+     已配置状态单独显示，可替换（填新值保存）或清空（勾选后保存）。 */
+  const [ghSecret, setGhSecret] = useState("");
+  const [googleSecret, setGoogleSecret] = useState("");
+  const [ghSecretConfigured, setGhSecretConfigured] = useState(false);
+  const [googleSecretConfigured, setGoogleSecretConfigured] = useState(false);
+  const [clearGhSecret, setClearGhSecret] = useState(false);
+  const [clearGoogleSecret, setClearGoogleSecret] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(false);
 
   const reload = async () => {
     try {
@@ -1538,6 +1825,47 @@ function AdminTab({ me, flash, fail }: {
     } catch { setUsers([]); fail("读取用户列表失败，请稍后重试。"); }
   };
   useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    let alive = true;
+    api.adminGetAuthConfig({ token: getToken() })
+      .then((r) => {
+        if (!alive) return;
+        if (r.ok) {
+          setGhClientId(r.githubClientId); setGoogleClientId(r.googleClientId);
+          setGhSecretConfigured(r.githubSecretConfigured);
+          setGoogleSecretConfigured(r.googleSecretConfigured);
+        }
+        setConfigLoaded(true);
+      })
+      .catch(() => { if (alive) setConfigLoaded(true); });
+    return () => { alive = false; };
+  }, []);
+  const saveConfig = async () => {
+    setBusy("config");
+    try {
+      const r = await api.adminSetAuthConfig({
+        token: getToken(),
+        githubClientId: ghClientId.trim(),
+        googleClientId: googleClientId.trim(),
+      });
+      if (r.ok) {
+        setGhSecret(""); setGoogleSecret("");
+        setClearGhSecret(false); setClearGoogleSecret(false);
+        setGhSecretConfigured(r.githubSecretConfigured);
+        setGoogleSecretConfigured(r.googleSecretConfigured);
+        flash("Client ID 已保存；Client Secret 请确认已填入 Cloudflare Worker secret，齐备后登录页立即启用。");
+      } else fail(r.error || "保存失败，请重试。");
+    } catch { fail("保存失败，请稍后重试。"); } finally { setBusy(""); }
+  };
+  const copyCallback = async (provider: OAuthProviderId) => {
+    const url = oauthCallbackUrl(provider);
+    try {
+      await navigator.clipboard.writeText(url);
+      flash(`${OAUTH_PROVIDER_NAME[provider]} 回调 URL 已复制。`);
+    } catch {
+      fail("复制失败，请长按或手动选中下方回调 URL 复制。");
+    }
+  };
 
   const act = async (key: string, fn: () => Promise<{ ok: boolean; error: string }>, done: string) => {
     setBusy(key);
@@ -1559,11 +1887,84 @@ function AdminTab({ me, flash, fail }: {
   };
 
   const shown = (users ?? []).filter((u) =>
-    !query.trim() || `${u.username}${u.displayName}`.includes(query.trim()));
+    !query.trim() || `${u.username}${u.displayName}${u.email}`.includes(query.trim()));
   const activeCount = (users ?? []).filter((u) => u.status === "active").length;
 
   return (
     <div>
+      <section aria-label="第三方一键登录配置"
+        className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+        <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">第三方一键登录</p>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+          点按钮直接跳 GitHub / Google 授权页登录，不再输授权码。
+          每家需同时配置 Client ID 与 Client Secret 才启用（跳转授权换令牌需要密钥）；
+          Client ID 在下方保存；Client Secret 不经本站保存，请在 Cloudflare 后台
+          Worker「guanxing」→ Settings → Variables and Secrets 里以 Secret 类型填入
+          GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET（不要填到这里，也不要发到聊天）。
+          下方回调 URL 是当前站点要登记的完整地址，在哪个域名用一键登录，
+          就把该域名下的回调 URL 原样登记到对应控制台（每个域名各登记一份）。
+        </p>
+        <label htmlFor="cfg-github" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          GitHub Client ID
+        </label>
+        <input id="cfg-github" type="text" value={ghClientId} {...FIELDS.adminSetAuthConfig.githubClientId}
+          autoCapitalize="none" placeholder="未配置"
+          onChange={(e) => setGhClientId(e.target.value)} className={inputCls} />
+        <p className="mt-3 text-[12px] leading-5 text-[var(--dim)]">
+          GitHub Client Secret（Worker secret：<code>GITHUB_CLIENT_SECRET</code>）
+          {ghSecretConfigured ? "（已配置）" : "（未配置，请到 Cloudflare 后台填入）"}
+        </p>
+        <label htmlFor="cfg-github-callback" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          GitHub 回调 URL（登记到 OAuth App 的 Authorization callback URL）
+        </label>
+        <div className="flex items-center gap-2">
+          <input id="cfg-github-callback" type="text" readOnly
+            aria-label="GitHub 回调 URL" title={oauthCallbackUrl("github")}
+            value={oauthCallbackUrl("github")}
+            onFocus={(e) => e.target.select()} className={`${inputCls} min-w-0 flex-1 font-mono text-[12px]`} />
+          <button type="button" aria-label="复制 GitHub 回调 URL"
+            onClick={() => void copyCallback("github")} className={`${ghostBtn} mt-1 shrink-0`}>
+            复制
+          </button>
+        </div>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+          GitHub → Settings → Developer settings → OAuth Apps：Homepage URL 填本站根地址，
+          Authorization callback URL 填上方回调 URL；复制 Client ID，
+          生成 Client Secret 后填到 Cloudflare Worker secret GITHUB_CLIENT_SECRET。不再需要 Enable Device Flow。
+        </p>
+        <label htmlFor="cfg-google" className="mt-4 block text-[12px] font-bold text-[var(--dim)]">
+          Google Client ID
+        </label>
+        <input id="cfg-google" type="text" value={googleClientId} {...FIELDS.adminSetAuthConfig.googleClientId}
+          autoCapitalize="none" placeholder="未配置"
+          onChange={(e) => setGoogleClientId(e.target.value)} className={inputCls} />
+        <p className="mt-3 text-[12px] leading-5 text-[var(--dim)]">
+          Google Client Secret（Worker secret：<code>GOOGLE_CLIENT_SECRET</code>）
+          {googleSecretConfigured ? "（已配置）" : "（未配置，请到 Cloudflare 后台填入）"}
+        </p>
+        <label htmlFor="cfg-google-callback" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          Google 回调 URL（登记到「已获授权的重定向 URI」）
+        </label>
+        <div className="flex items-center gap-2">
+          <input id="cfg-google-callback" type="text" readOnly
+            aria-label="Google 回调 URL" title={oauthCallbackUrl("google")}
+            value={oauthCallbackUrl("google")}
+            onFocus={(e) => e.target.select()} className={`${inputCls} min-w-0 flex-1 font-mono text-[12px]`} />
+          <button type="button" aria-label="复制 Google 回调 URL"
+            onClick={() => void copyCallback("google")} className={`${ghostBtn} mt-1 shrink-0`}>
+            复制
+          </button>
+        </div>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+          Google Cloud 控制台 → API 和服务 → 凭据 → OAuth 客户端 ID（Web 应用）：
+          在「已获授权的重定向 URI」加入上方回调 URL，复制客户端 ID 填到上方，客户端密钥填到 Cloudflare Worker secret GOOGLE_CLIENT_SECRET。
+        </p>
+        <button type="button" disabled={busy === "config" || !configLoaded}
+          onClick={() => void saveConfig()}
+          className="mt-3 rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
+          {busy === "config" ? "保存中…" : "保存配置"}
+        </button>
+      </section>
       <p className="text-sm leading-5 text-[var(--dim)]">
         共 {users?.length ?? 0} 位用户（正常 {activeCount} · 停用 {(users?.length ?? 0) - activeCount}）。
         每位用户的数据单独隔离；停用后对方不能登录且现有会话立即失效。
@@ -1572,7 +1973,7 @@ function AdminTab({ me, flash, fail }: {
         搜索用户
       </label>
       <input id="admin-search" type="text" value={query}
-        placeholder="用户名或昵称"
+        placeholder="用户名、昵称或邮箱"
         onChange={(e) => setQuery(e.target.value)} className={inputCls} />
 
       {tempPw && (
@@ -1604,6 +2005,11 @@ function AdminTab({ me, flash, fail }: {
                     {u.id === me.id && <span className="ml-1.5 text-[12px] text-[var(--gold)]">（我）</span>}
                   </span>
                   <span className="block text-[12px] leading-5 text-[var(--dim)]">
+                    {u.email ? `${u.email} · ` : "未绑邮箱 · "}
+                    {u.providers.length > 0
+                      ? `一键登录 ${u.providers.map((p) => p === "github" ? "GitHub" : "Google").join("、")} · `
+                      : ""}
+                    {u.hasPassword ? "" : "未设密码 · "}
                     注册 {fmtDate(u.createdAt)} · 最近登录 {fmtDate(u.lastLoginAt)} · 命盘档案 {u.chartCount} 张
                     {u.dataKinds.length > 0 && (
                       <> · 已存{u.dataKinds.map((k) => DATA_KIND_LABELS[k] ?? k).join("、")}</>
