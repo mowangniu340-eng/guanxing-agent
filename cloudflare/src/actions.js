@@ -118,10 +118,28 @@ export async function handleActions(req, env) {
     }
     case 'askAgent': {
       const chart = args.date && args.gender ? toChart(args) : null;
-      const reasoning = await askReasoning(ctx, args.question, chart, args.today, (args.history ?? []).map((x) => x.text));
-      return json({ reasoning: await enhanceWithAi(ctx, {
-        chart, question: args.question, reasoning,
-        history: args.history, brain: args.brain }) });
+      let reasoning;
+      try {
+        reasoning = await askReasoning(ctx, args.question, chart, args.today, (args.history ?? []).map((x) => x.text));
+      } catch (e) {
+        // 图谱/D1 异常不抛 503：模板兜底，明说依据未取到
+        reasoning = { found: false, title: '追问回答', facts: [], steps: ['图谱查询暂时失败，已回退模板'],
+          conclusion: '这一轮图谱依据没取到，先不硬答。请稍后再问一次，或换个问法。',
+          citations: [], note: String(e?.message || e).slice(0, 200) };
+        return json({ reasoning: { ...reasoning, mode: 'template', brain: null,
+          aiNote: '图谱查询暂时失败，本轮未调用 AI 编造。', summary: '', summaryPlain: '',
+          sections: [], cautions: [], followUps: [] } });
+      }
+      // 模型总时限 50s：超时直接模板，不让平台 503
+      const enhanced = await Promise.race([
+        enhanceWithAi(ctx, { chart, question: args.question, reasoning,
+          history: args.history, brain: args.brain }),
+        new Promise((res) => setTimeout(() => res(null), 50000)),
+      ]).catch(() => null);
+      return json({ reasoning: enhanced ?? { ...reasoning, mode: 'template', brain: null,
+        aiNote: 'AI 成文超时，本轮已自动回退图谱模板回答，依据仍可展开核对。',
+        summary: '', summaryPlain: '', sections: [], cautions: [], followUps: [],
+        steps: [...(reasoning.steps || []), 'AI 成文超时（50s），已回退模板拼装'] } });
     }
     // 四期
     case 'calibrateChart': return json(await calibrateChart(ctx, args));
