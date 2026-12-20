@@ -1,0 +1,14 @@
+# 紫微星图图谱查询服务（独立 Worker，观星阁经 service binding 调用）
+name = "ziwei-xingtu-graph"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# 图谱数据打包静态资产：public/graph.json.gz（列式瘦身，仅可见节点）
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = true
+
+[observability]
+enabled = true

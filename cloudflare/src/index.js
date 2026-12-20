@@ -9,7 +9,7 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
 import { handleActions } from './actions.js';
-import { combinedSignal, jarvisComplete, remainingMs } from './cf-ctx.js';
+import { combinedSignal, jarvisComplete, remainingMs, graphQuery } from './cf-ctx.js';
 import { ASSETS } from './assets.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -33,11 +33,19 @@ const withSecurity = (res) => {
 const emptyEvidence = () => ({ placements: [], patterns: [], duanyu: [], heming: [],
   ancient: [], classNotes: [], searchHits: [], counts: {} });
 
+// 图谱 DB 垫片：优先独立图谱服务（不读 D1），未绑定时回退 D1
+function graphDb(env) {
+  if (!env.GRAPH) return env.DB;
+  return { prepare(text) { let params = []; return {
+    bind(...p) { params = p; return this; },
+    async all() { return { results: await graphQuery(env, text, params) }; },
+    async first() { return (await graphQuery(env, text, params))[0] || null; },
+  }; } };
+}
 async function getEvidence(env, priorityEntities, chart, question) {
-  if (!env.DB) return { ...emptyEvidence(), error: 'D1 未绑定' };
-  // evidenceFor 实体上限 80（D1 绑定参数限制）：优先实体在前，命盘实体补后
+  if (!env.GRAPH && !env.DB) return { ...emptyEvidence(), error: '图谱服务未绑定' };
   const entities = [...new Set([...priorityEntities, ...chartEntities(chart, question)])];
-  try { return await evidenceFor(env.DB, entities, question); }
+  try { return await evidenceFor(graphDb(env), entities, question); }
   catch (e) { return { ...emptyEvidence(), error: String(e.message || e) }; }
 }
 
@@ -139,7 +147,7 @@ async function handle(req, env, url) {
     try {
       if (url.pathname === '/api/health') {
         return json({ ok: true, app: '观星阁 Guanxing',
-          graph: env.DB ? await graphStats(env.DB).catch(e => ({ error: String(e.message || e) })) : 'DB 未绑定',
+          graph: await graphStats(graphDb(env)).catch(e => ({ error: String(e.message || e) })),
           ai: !!env.AI,
           endpoints: ['POST /api/cast', 'POST /api/analyze', 'GET /api/daily?date=',
             'GET /api/graph/search?q=', 'GET /api/graph/explain?q='] });
@@ -159,11 +167,11 @@ async function handle(req, env, url) {
         return json({ ok: true, daily: dailyFortune(date, chart) });
       }
       if (url.pathname === '/api/graph/search' || url.pathname === '/api/graph/explain') {
-        if (!env.DB) return json({ ok: false, error: 'D1 未绑定：先按 README 创建并导入紫微星图数据' }, 503);
+        if (!env.GRAPH && !env.DB) return json({ ok: false, error: '图谱服务未绑定' }, 503);
         const q = url.searchParams.get('q') || '';
         const limit = Math.min(60, Number(url.searchParams.get('limit') || 20));
         const fn = url.pathname.endsWith('explain') ? explainGraph : searchGraph;
-        return json({ ok: true, ...(await fn(env.DB, q, limit)) });
+        return json({ ok: true, ...(await fn(graphDb(env), q, limit)) });
       }
       if (url.pathname === '/api/actions' && req.method === 'POST') {
         return await handleActions(req, env);
