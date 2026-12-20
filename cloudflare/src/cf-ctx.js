@@ -242,7 +242,7 @@ export async function jarvisComplete(env, system, prompt, opts = {}) {
     throwIfExpired(opts.signal, opts.deadlineAt);
     try {
       r = await fetch(base + "/responses", {
-    signal: combinedSignal(opts.signal, opts.deadlineAt, 20000),
+    signal: combinedSignal(opts.signal, opts.deadlineAt, 14000),
     method: "POST",
     headers: {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
@@ -341,7 +341,7 @@ export function makeCtx(env, opts = {}) {
             };
             if (att.jsonMode && jsonSchema)
               body.response_format = { type: "json_schema", json_schema: jsonSchema };
-            const r = await env.AI.run(model, body, { signal: combinedSignal(signal, deadlineAt, 20000) });
+            const r = await env.AI.run(model, body, { signal: combinedSignal(signal, deadlineAt, 14000) });
             const raw = typeof r === "string" ? r
               : (r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? "");
             const parsed = parseJsonLoose(raw);
