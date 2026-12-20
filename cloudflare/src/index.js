@@ -9,7 +9,7 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
 import { handleActions } from './actions.js';
-import { jarvisComplete } from './cf-ctx.js';
+import { combinedSignal, jarvisComplete, remainingMs } from './cf-ctx.js';
 import { ASSETS } from './assets.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -42,21 +42,23 @@ async function getEvidence(env, priorityEntities, chart, question) {
 }
 
 async function aiAnswer(env, promptArgs, template) {
+  const deadlineAt = Date.now() + 35000;
   let model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   let parsed = null, lastErr = null;
   if (env.JARVIS_API_KEY) {
     try {
-      const raw = await jarvisComplete(env, '', buildPrompt(promptArgs));
+      const raw = await jarvisComplete(env, '', buildPrompt(promptArgs), { deadlineAt });
       parsed = parseAiResponse({ response: raw });
       if (parsed) model = env.JARVIS_MODEL || 'gpt-6.1-sol';
     } catch (e) { lastErr = e; }
   }
-  if (!parsed && !env.AI) { if (lastErr) throw lastErr; return null; }
-  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+  if (!parsed && (!env.AI || remainingMs(deadlineAt) < 10000)) { if (lastErr) throw lastErr; return null; }
+  for (let attempt = 0; attempt < 2 && !parsed && remainingMs(deadlineAt) >= 10000; attempt++) {
     try {
       const r = await env.AI.run(model, {
         messages: [{ role: 'user', content: buildPrompt(promptArgs) }],
-        max_tokens: 4096, temperature: attempt ? 0.1 : 0.3, reasoning_effort: 'low' });
+        max_tokens: 3072, temperature: attempt ? 0.1 : 0.3, reasoning_effort: 'low' },
+        { signal: combinedSignal(null, deadlineAt, 20000) });
       parsed = parseAiResponse(r);
     } catch (e) { lastErr = lastErr ? new Error(String(lastErr.message||lastErr)+' | '+String(e.message||e)) : e; }
   }
