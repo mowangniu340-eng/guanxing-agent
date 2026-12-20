@@ -483,10 +483,19 @@ async function settleOAuth(db, profile, linkToken) {
       user: await publicUser(db, linkUser) };
   }
   if (profile.verifiedEmail) {
-    const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
+    // verifiedEmail 仅来自 provider 已验证邮箱（Google email_verified / GitHub verified），
+    // 同邮箱视为同一人：自动绑定到已有账号并登录，不再报错让用户手动绑定。
+    const hit = await db.prepare("SELECT * FROM users WHERE email_lower = ?")
       .bind(profile.verifiedEmail.toLowerCase()).first();
-    if (hit) return { status: "error",
-      error: "该邮箱已注册观星阁账号。请先用邮箱+密码登录，再到账号管理里绑定第三方一键登录。" };
+    if (hit) {
+      if (hit.status !== "active")
+        return { status: "error", error: "这个账号已被管理员停用，请联系管理员恢复。" };
+      await insertIdentity(hit.id);
+      const now = Date.now();
+      await db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, hit.id).run();
+      return { status: "ok", created: false, token: await createSession(db, hit.id),
+        user: await publicUser(db, { ...hit, last_login_at: now }) };
+    }
   }
   const username = await generateUsername(db, profile.usernameSeed);
   const salt = randomHex(16);

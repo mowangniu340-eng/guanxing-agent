@@ -445,15 +445,23 @@ async function attachedTexts(ctx, type, labels, limit = 6) {
   const uniq = [...new Set(labels.filter(Boolean))];
   if (!uniq.length) return [];
   const db = dbOf(ctx);
-  const ph = sql.join(uniq.map((l) => sql`${l}`), sql`, `);
-  const rows = await db.all(sql`
-    SELECT DISTINCT d.label AS label, d.desc AS desc, d.source AS source, d.license AS license
-    FROM graph_edges e
-    JOIN graph_nodes d ON d.id = e.source_id
-    JOIN graph_nodes t ON t.id = e.target_id
-    WHERE d.type = ${type} AND d.commercial = 1
-      AND t.label IN (${ph}) AND length(d.desc) BETWEEN 24 AND 420
-    ORDER BY length(d.desc) DESC LIMIT ${type === "class_note" ? limit * 40 : limit}`);
+  // D1 变量上限 100：labels 分批 80 查询后合并去重排序
+  const rowMap = new Map();
+  for (let i = 0; i < uniq.length; i += 80) {
+    const part = uniq.slice(i, i + 80);
+    const ph = sql.join(part.map((l) => sql`${l}`), sql`, `);
+    const partRows = await db.all(sql`
+      SELECT DISTINCT d.label AS label, d.desc AS desc, d.source AS source, d.license AS license
+      FROM graph_edges e
+      JOIN graph_nodes d ON d.id = e.source_id
+      JOIN graph_nodes t ON t.id = e.target_id
+      WHERE d.type = ${type} AND d.commercial = 1
+        AND t.label IN (${ph}) AND length(d.desc) BETWEEN 24 AND 420
+      ORDER BY length(d.desc) DESC LIMIT ${type === "class_note" ? limit * 40 : limit}`);
+    for (const r of partRows) rowMap.set(`${r.label}|${r.desc}`, r);
+  }
+  const rows = [...rowMap.values()].sort((a, b) => b.desc.length - a.desc.length)
+    .slice(0, type === "class_note" ? limit * 40 : limit);
   let picked = rows;
   if (type === "class_note") {
     const visual = [
