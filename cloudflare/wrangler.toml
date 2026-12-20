@@ -33,3 +33,6 @@ binding = "DB"
 database_name = "ziwei-xingtu"
 database_id = "1abcee12-b76d-4c28-be6b-421a533df2be"
 
+
+[observability]
+enabled = true
