@@ -226,7 +226,7 @@ export async function jarvisComplete(env, system, prompt) {
   for (let i = 0; i < 3; i++) {
     try {
       r = await fetch(base + "/responses", {
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(30000),
     method: "POST",
     headers: {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
@@ -302,7 +302,6 @@ export function makeCtx(env) {
         const attempts = [
           { jsonMode: false, limit: 8500, temperature: 0.3, hint: schemaHint },
           { jsonMode: true, limit: 9000, temperature: 0.1, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释。keyPoints 等数组必须逐条填满，不要留空数组。" },
-          { jsonMode: false, limit: 6500, temperature: 0.1, hint: schemaHint },
         ];
         let lastErr = null;
         for (const att of attempts) {
