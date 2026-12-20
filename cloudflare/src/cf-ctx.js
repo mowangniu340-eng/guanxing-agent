@@ -226,6 +226,7 @@ export async function jarvisComplete(env, system, prompt) {
   for (let i = 0; i < 3; i++) {
     try {
       r = await fetch(base + "/responses", {
+    signal: AbortSignal.timeout(75000),
     method: "POST",
     headers: {
       "authorization": "Bearer " + env.JARVIS_API_KEY,
@@ -243,7 +244,7 @@ export async function jarvisComplete(env, system, prompt) {
       if (r.ok) break;
       lastErr = new Error("jarvisai HTTP " + r.status + " " + (await r.text()).slice(0,200));
       if (r.status < 500) throw lastErr;
-    } catch (e) { lastErr = e; if (i === 2) throw e; }
+    } catch (e) { lastErr = e; if (i === 2 || e?.name === "TimeoutError" || e?.name === "AbortError") throw e; }
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
   }
   if (!r || !r.ok) throw lastErr || new Error("jarvisai 调用失败");
@@ -282,8 +283,8 @@ export function makeCtx(env) {
         if (env.JARVIS_API_KEY) {
           try {
             const raw = await jarvisComplete(env,
-              opts.system ? compressPrompt(opts.system, 6000) : "",
-              compressPrompt(prompt, 24000) + schemaHint0);
+              opts.system ? compressPrompt(opts.system, 4000) : "",
+              compressPrompt(prompt, 14000) + schemaHint0);
             const parsed = parseJsonLoose(raw);
             if (parsed && looksValid(parsed, opts.schema))
               return normalize(parsed, opts.schema);
