@@ -574,6 +574,11 @@ function LoginCanvas() {
         ctx.fillText("北 极 星", px + 16, py);
       }
     };
+    /* 手机端卡下挖空：缓存登录卡矩形（每 30 帧刷新一次，应对
+       注册/登录切换与键盘顶起），draw 末尾把卡下星辰清掉，
+       特效只在卡外动，卡片区域不再逐帧重绘。桌面不挖。 */
+    let shieldFrame = 0;
+    let shieldRect: { x: number; y: number; w: number; h: number } | null = null;
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h);
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
@@ -728,6 +733,14 @@ function LoginCanvas() {
         ctx.beginPath(); ctx.arc(w / 2, h / 2, rr * 0.82, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.globalAlpha = 1;
+      if (w <= 768) {
+        if (shieldFrame++ % 30 === 0 || !shieldRect) {
+          const el = document.querySelector(".login-card-premium");
+          const r = el?.getBoundingClientRect();
+          shieldRect = r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+        }
+        if (shieldRect) ctx.clearRect(shieldRect.x - 4, shieldRect.y - 4, shieldRect.w + 8, shieldRect.h + 8);
+      }
     };
     resize();
     const loop = (t: number) => { if (!document.hidden) draw(t); raf = requestAnimationFrame(loop); };
@@ -888,7 +901,7 @@ function OrbitInstrument() {
 
 function LoginBackdrop() {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div aria-hidden="true" className="login-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden">
       {/* Canvas 全背景：星辰形态随主题变（北斗宿环/南斗朱砂/月亮银河/日光花瓣） */}
       <LoginCanvas />
       <OrbitInstrument />
@@ -1173,7 +1186,11 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
       {/* 卡片严格居中；星轨仪在右侧若隐若现，左侧星空留白 */}
       <main className="relative z-10 flex min-h-dvh-safe w-full flex-col items-center justify-center px-4 py-8 pb-safe sm:px-10">
         {/* 主体：毛玻璃金边卡——半透明让星尘透过、细金边、内侧高光 */}
-        <div className="login-rise login-card-premium relative w-full max-w-[440px] rounded-[22px] px-6 pb-7 pt-8 sm:px-10">
+        <div className="relative w-full max-w-[440px]">
+          {/* 手机端卡下实底遮罩：盖住卡片矩形下的星辰/星轨，
+              z 在 backdrop(z-0) 与卡片(z-30) 之间；桌面隐藏。 */}
+          <div aria-hidden="true" className="login-card-shield" />
+          <div className="login-rise login-card-premium relative w-full rounded-[22px] px-6 pb-7 pt-8 sm:px-10">
           {/* 内框细金线 + 顶部光泽：双层发丝框是高级感的关键 */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-[7px] rounded-[16px] border border-[var(--login-accent)]/12" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[var(--login-bright)]/70 to-transparent" />
@@ -1313,6 +1330,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
               密码加密存储；邮箱仅用于登录。出生信息默认不保存，主动点「保存命盘」才存入账号。
             </p>
           </form>
+          </div>
         </div>
 
         <div className="login-rise mt-7 w-full max-w-[440px] text-center" style={{ animationDelay: "0.18s" }}>

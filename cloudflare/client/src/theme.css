@@ -600,6 +600,48 @@ input[type="range"].year-slider::-moz-range-thumb {
   backdrop-filter: blur(26px) saturate(1.12);
   box-shadow: var(--login-card-shadow);
 }
+/* 手机端（≤768px）登录卡置顶隔离：实底之外再三重隔离，治卡片闪动。
+   ① 卡片独立合成层置顶（z-30 + translateZ(0) + isolation），
+      contain 只用 layout style——paint 会裁掉卡片投影，故不用。
+   ② 卡下实底遮罩 .login-card-shield 盖住卡片矩形（桌面隐藏），
+      Canvas 亦在 draw 末尾挖空卡下区域，特效只在卡外可见；
+      星轨辉光 blur 层手机端直接关掉，少一层逐帧模糊重绘。
+   ③ 卡内动画（入场/标题流光/按钮流光/展开）手机端全停，
+      卡自身不再逐帧重绘。桌面端以上全不变。 */
+.login-card-shield { display: none; }
+@media (max-width: 768px) {
+  .login-backdrop {
+    contain: layout paint style;
+    transform: translateZ(0);
+  }
+  .login-orbit-glow { display: none !important; }
+  .login-card-shield {
+    display: block;
+    position: absolute;
+    inset: -3px;
+    z-index: 0;
+    border-radius: 25px;
+    background: var(--login-scrim);
+    transform: translateZ(0);
+    pointer-events: none;
+  }
+  .login-card-premium {
+    position: relative;
+    z-index: 30;
+    isolation: isolate;
+    transform: translateZ(0);
+    will-change: transform;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    contain: layout style;
+  }
+  .login-rise,
+  .login-title-shine,
+  .login-btn-flow,
+  .card-expand {
+    animation: none !important;
+  }
+}
 /* 标题流光：缓慢、细腻 */
 @keyframes login-title-shine {
   0% { background-position: 0% 50%; }
