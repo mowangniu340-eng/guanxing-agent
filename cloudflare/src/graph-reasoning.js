@@ -65,7 +65,7 @@ async function directNeighbors(ctx, id) {
     UNION ALL
     SELECT '<-' AS dir, e.relation AS relation, e.confidence AS confidence, n.*
     FROM graph_edges e JOIN graph_nodes n ON n.id = e.source_id
-    WHERE e.target_id = ${id} AND n.commercial = 1 LIMIT 400`);
+    WHERE e.target_id = ${id} AND n.commercial = 1 LIMIT 160`);
   return rows.map((r) => ({
     dir: r.dir,
     relation: r.relation,
@@ -101,7 +101,7 @@ async function pathBetween(ctx, a, b) {
   ]);
   const labels = /* @__PURE__ */ new Map([[A.id, A.label], [B.id, B.label]]);
   let frontier = [A.id];
-  const MAX_VISITED = 3000;
+  const MAX_VISITED = 800;
   while (frontier.length && !prev.has(B.id) && prev.size < MAX_VISITED) {
     const next = [];
     for (let i = 0; i < frontier.length; i += 40) {
@@ -114,7 +114,7 @@ async function pathBetween(ctx, a, b) {
         UNION ALL
         SELECT e.target_id AS from_id, e.source_id AS to_id, e.relation AS relation, n.label AS label
         FROM graph_edges e JOIN graph_nodes n ON n.id = e.source_id
-        WHERE e.target_id IN (${ph}) AND n.commercial = 1`);
+        WHERE e.target_id IN (${ph}) AND n.commercial = 1 LIMIT 400`);
       for (const r of rows) {
         if (!prev.has(r.to_id)) {
           prev.set(r.to_id, { from: r.from_id, relation: r.relation, label: r.label });
@@ -154,8 +154,8 @@ async function queryByKeyword(ctx, keyword, limit = 30, offset = 0) {
   const kw = `%${k.replace(/[%_\\]/g, "\\$&")}%`;
   const rows = await db.all(sql`
     SELECT * FROM graph_nodes
-    WHERE (label LIKE ${kw} ESCAPE '\\' OR desc LIKE ${kw} ESCAPE '\\') AND commercial = 1
-    ORDER BY (label LIKE ${kw} ESCAPE '\\') DESC, length(label)
+    WHERE label LIKE ${kw} ESCAPE '\' AND commercial = 1
+    ORDER BY length(label)
     LIMIT ${limit} OFFSET ${offset}`);
   return rows.map(rowToNode);
 }
@@ -180,7 +180,7 @@ async function queryGraph(ctx, question) {
       SELECT id, label FROM graph_nodes WHERE type IN (${ph}) AND commercial = 1`);
   }
   const core = coreCache;
-  const matched = core.filter((n) => n.label.length >= 2 && question.includes(n.label)).sort((x, y) => y.label.length - x.label.length).slice(0, 12);
+  const matched = core.filter((n) => n.label.length >= 2 && question.includes(n.label)).sort((x, y) => y.label.length - x.label.length).slice(0, 6);
   if (!matched.length) {
     const kw = await queryByKeyword(ctx, question, 20);
     if (!kw.length) {
@@ -189,14 +189,12 @@ async function queryGraph(ctx, question) {
     return { found: true, matched: kw.map((n) => n.label), nodes: kw };
   }
   const nodes = /* @__PURE__ */ new Map();
-  for (const m of matched) {
-    const node = await getNode(ctx, m.id);
-    if (node) nodes.set(node.id, node);
-  }
-  for (const m of matched) {
-    const conns = await directNeighbors(ctx, m.id);
+  const matchedNodes = await Promise.all(matched.map((m) => getNode(ctx, m.id).catch(() => null)));
+  for (const node of matchedNodes) if (node) nodes.set(node.id, node);
+  const neighborLists = await Promise.all(matched.map((m) => directNeighbors(ctx, m.id).catch(() => [])));
+  for (const conns of neighborLists) {
     for (const c of conns) {
-      if (nodes.size >= 60) break;
+      if (nodes.size >= 36) break;
       if (c.type === "class_note") continue;
       if (!nodes.has(c.id)) {
         nodes.set(c.id, {
@@ -210,7 +208,7 @@ async function queryGraph(ctx, question) {
         });
       }
     }
-    if (nodes.size >= 60) break;
+    if (nodes.size >= 36) break;
   }
   return { found: true, matched: matched.map((m) => m.label), nodes: [...nodes.values()] };
 }
@@ -282,7 +280,7 @@ async function chartSubgraph(ctx, chart) {
     for (const part of chunksOf(coreIds, 80)) {
       const rows = await db.all(sql`
         SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-        WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${inList(part)})`);
+        WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${inList(part)}) LIMIT 30`);
       for (const n of rows) if (!seen.has(n.id)) { seen.add(n.id); itemRows.push(n); }
     }
     return {

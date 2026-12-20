@@ -191,16 +191,20 @@ async function planAndAugment(ctx, opts) {
   let added = 0;
   const supplemented = first.plan.completeness.supplementaryNeeded;
   try {
-    const labels = planEvidenceLabels(opts.chart, first.plan).filter((label) => !reasoning.citations.some((c) => c.label === label)).slice(0, supplemented ? 16 : 10);
+    const labels = planEvidenceLabels(opts.chart, first.plan).filter((label) => !reasoning.citations.some((c) => c.label === label)).slice(0, supplemented ? 12 : 8);
     const citations = [...reasoning.citations];
     const nodes = [...reasoning.nodes];
-    for (const label of labels) {
-      if (citations.length >= (supplemented ? 24 : 18)) break;
-      const node = await getNode(ctx, label);
-      if (!node || node.label !== label) continue;
-      citations.push({ label: node.label, text: node.desc, source: node.source, license: node.license });
-      if (!nodes.some((n) => n.id === node.id)) nodes.push(node);
-      added++;
+    for (let i = 0; i < labels.length; i += 4) {
+      if (citations.length >= (supplemented ? 20 : 16)) break;
+      if (opts.deadlineAt && opts.deadlineAt - Date.now() < 12000) break;
+      const batch = await Promise.all(labels.slice(i, i + 4).map((label) => getNode(ctx, label).catch(() => null)));
+      for (let j = 0; j < batch.length; j++) {
+        const node = batch[j], label = labels[i + j];
+        if (!node || node.label !== label || citations.length >= (supplemented ? 20 : 16)) continue;
+        citations.push({ label: node.label, text: node.desc, source: node.source, license: node.license });
+        if (!nodes.some((n) => n.id === node.id)) nodes.push(node);
+        added++;
+      }
     }
     if (added) reasoning = { ...reasoning, citations, nodes: nodes.slice(0, 40) };
   } catch {
@@ -353,6 +357,7 @@ const cleanSelfCheck = (sc) => ({
   realityFit: stripInlineCites(sc.realityFit)
 });
 async function enhanceWithAi(ctx, opts) {
+  opts = { ...opts, deadlineAt: opts.deadlineAt || Date.now() + 35000 };
   if (opts.reasoning.clarify) {
     return {
       ...templateResult(opts.reasoning, null),
@@ -360,6 +365,8 @@ async function enhanceWithAi(ctx, opts) {
       followUps: opts.reasoning.clarifyOptions ?? []
     };
   }
+  if (opts.deadlineAt - Date.now() < 4000)
+    return templateResult(opts.reasoning, "本轮预算已用完，已自动回退图谱模板回答，依据仍可展开核对。", "成文预算不足，已回退模板拼装");
   const planned = await planAndAugment(ctx, opts);
   const reasoning = planned.reasoning;
   let plan = planned.plan;
@@ -380,14 +387,14 @@ async function enhanceWithAi(ctx, opts) {
         const r2 = await ctx.inference.complete(prompt + extra, {
           schema: brainOutputSchema,
           system: SYSTEM + BRAIN_SYSTEM,
-          timeout_secs: 150
+          timeout_secs: 150, signal: opts.signal, deadlineAt: opts.deadlineAt
         });
         return { out: r2, brainOut: r2 };
       }
       const r = await ctx.inference.complete(prompt + extra, {
         schema: aiOutputSchema,
         system: SYSTEM,
-        timeout_secs: 120
+        timeout_secs: 120, signal: opts.signal, deadlineAt: opts.deadlineAt
       });
       return { out: r, brainOut: null };
     };
@@ -400,6 +407,9 @@ async function enhanceWithAi(ctx, opts) {
         o.summaryPlain,
         ...o.keyPoints.flatMap((k) => [k.heading, k.verdict])
       ].join(" "));
+      if (isRefusal(out) && opts.deadlineAt - Date.now() < 14000) {
+        return templateResult(reasoning, "AI 成文未通过校验且预算不足，已回退图谱模板回答，依据仍可展开核对。", "AI 成文校验未通过，已回退模板拼装", plan);
+      }
       if (isRefusal(out)) {
         ({ out, brainOut } = await callAi(isCondition ? "\n\n\u3010\u5F3A\u5236\u7EA0\u6B63\u3011\u4E0A\u4E00\u7A3F\u4EE5\u4F9D\u636E\u4E0D\u8DB3\u7C7B\u8BDD\u672F\u56DE\u907F\u4E86\u6761\u4EF6\u67E5\u8BE2\uFF0C\u8FD9\u662F\u9519\u8BEF\u56DE\u7B54\u3002\u8BE5\u6761\u4EF6\u7684\u8FD0\u9650\u53E0\u52A0\u5DF2\u5728\u7126\u70B9\u4E8B\u5B9E\u4E2D\u786E\u5B9A\u6027\u7ED9\u51FA\uFF0C\u8BF7\u91CD\u5199\uFF1Asummary \u70B9\u540D\u6761\u4EF6\u4E0E\u5E94\u671F\u4E3B\u9898\u6392\u884C\u7B2C\u4E00\u7684\u9886\u57DF\uFF0C\u8981\u70B9\u6309\u5927\u9650\u80CC\u666F\u3001\u8BE5\u5C42\u547D\u5BAB\u56DB\u5316\u3001\u53E0\u5BAB\u4FE1\u53F7\u7EC4\u7EC7\uFF0C\u5168\u6587\u7981\u6B62\u51FA\u73B0\u300C\u4F9D\u636E\u4E0D\u8DB3/\u5B9A\u4F4D\u7F3A\u5931/\u6CA1\u6709\u5B8C\u6574\u4FE1\u606F/\u96BE\u4EE5\u5B9A\u65AD\u300D\u3002" : "\n\n\u3010\u5F3A\u5236\u7EA0\u6B63\u3011\u4E0A\u4E00\u7A3F\u7528\u4E86\u300C\u4F9D\u636E\u4E0D\u8DB3\u300D\u7C7B\u8BDD\u672F\uFF0C\u8FD9\u662F\u9519\u8BEF\u56DE\u7B54\u3002\u8BF7\u91CD\u5199\uFF1A\u80FD\u7528\u7ED9\u5B9A\u547D\u76D8\u4E8B\u5B9E\u4E0E\u4F9D\u636E\u56DE\u7B54\u7684\u5C31\u76F4\u63A5\u7B54\uFF1B\u786E\u5B9E\u4FE1\u606F\u4E0D\u8DB3\u6216\u6307\u4EE3\u4E0D\u660E\u7684\uFF0C\u5728 summary \u91CC\u8FFD\u95EE\u7528\u6237\u8865\u5145\uFF08\u7F3A\u4EC0\u4E48\u95EE\u4EC0\u4E48\u3001\u7ED9\u53EF\u9009\u9879\uFF09\uFF0CfollowUps \u7ED9\u53EF\u70B9\u9009\u7684\u8865\u5145\u65B9\u5411\u3002\u5168\u6587\u7981\u6B62\u51FA\u73B0\u300C\u4F9D\u636E\u4E0D\u8DB3/\u5B9A\u4F4D\u7F3A\u5931/\u96BE\u4EE5\u5B9A\u65AD\u300D\u3002"));
         if (isRefusal(out)) {
@@ -429,7 +439,7 @@ async function enhanceWithAi(ctx, opts) {
       plan
     });
     let selfCheckRepaired = false;
-    if (selfCheckIssues.length) {
+    if (selfCheckIssues.length && opts.deadlineAt - Date.now() >= 14000) {
       ({ out, brainOut } = await callAi(
         `
 
