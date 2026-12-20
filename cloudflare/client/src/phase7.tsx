@@ -5,7 +5,7 @@
 // 依据可展开、盘面因果标注联动）。分数为透明规则参考分，只谈倾向。
 import { useEffect, useState } from "react";
 import { api, type ApiResponse } from "./api";
-import { ConclusionCard, KeyPointRows } from "./conclusion-card";
+import { ConclusionCard, KeyPointRows, SelfCheckView } from "./conclusion-card";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
@@ -291,6 +291,7 @@ export function ConsultView({ result, pending, onAnnotate, onFollowUp, onPreset 
                 <details className="mt-1">
                   <summary className="cursor-pointer text-[12px] font-bold text-[var(--gold)]">展开分析与依据</summary>
                   <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{p.detail}</p>
+                  <SelfCheckView selfCheck={p.selfCheck} />
                   {p.evidence.length > 0 && (
                     <p className="mt-1 flex flex-wrap gap-1">
                       {p.evidence.map((e) => (
@@ -398,8 +399,16 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                   const active = openName === p.name;
                   return (
                     <button key={p.name} type="button" aria-pressed={active}
-                      onClick={() => { setOpenName(active ? null : p.name); setLitStep(0); }}
-                      aria-label={`格局卡牌${p.name}格，成格强度${p.score}分，${active ? "收起" : "点开"}看成格条件与破格点`}
+                      onClick={() => {
+                        setOpenName(active ? null : p.name);
+                        setLitStep(0);
+                        // 点格局卡即同步标注主盘（成格宫位+三方四正+各层四化），
+                        // 收起则传空宫位恢复默认标注
+                        if (active) onAnnotate(`格局图鉴·${p.name}收起`, [], true);
+                        else onAnnotate(`格局图鉴·${p.name}成格宫位`,
+                          [...new Set(p.conditions.map((c) => c.palace))], true);
+                      }}
+                      aria-label={`格局卡牌${p.name}格，成格强度${p.score}分，${active ? "收起并恢复默认标注" : "点开看成格条件与破格点并在盘面同步标注"}`}
                       className={`rounded-2xl border px-3.5 py-3 text-left transition-all ${active
                         ? "border-[var(--gold)] bg-[var(--surface-2)] shadow-[0_0_16px_color-mix(in_srgb,var(--gold)_30%,transparent)]"
                         : "border-[var(--gold)]/40 bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
@@ -474,7 +483,9 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
                       {litStep === 0 ? "开始逐项点亮 →" : litStep >= open.conditions.length ? "条件已全部点亮" : `点亮第 ${litStep + 1} 项 →`}
                     </button>
                     {litStep > 0 && (
-                      <button type="button" onClick={() => setLitStep(0)} className={ghostBtn}>重置点亮</button>
+                      <button type="button" aria-label="重置点亮并恢复默认标注"
+                        onClick={() => { setLitStep(0); onAnnotate(`格局图鉴·${open.name}重置`, [], true); }}
+                        className={ghostBtn}>重置点亮 · 恢复默认</button>
                     )}
                     <button type="button"
                       onClick={() => onAnnotate(`格局图鉴·${open.name}成格宫位`,
@@ -1110,20 +1121,22 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
   );
 }
 
-/* ================= 基础能力：流派切换 + 时间层选择器 =================
-   顶部流派（飞星/三合/四化）定解读视角；大限（童限+各大限岁数干支
+/* ================= 基础能力：三派结合 + 时间层选择器 =================
+   顶部默认三派结合（三合看结构、星曜看表现、四化看变化性质、飞星看变化路径、限年看触发，综合裁决），
+   单派只作侧重加权；大限（童限+各大限岁数干支
    宫位）/流年（年份岁数干支）/流月（正月-腊月）/流日（初一-三十）/
    流时（子-亥）逐层点选，选中层四化与重排宫名叠加盘面，解读随层变。 */
-export type SchoolLens = "feixing" | "sanhe" | "sihua";
+export type SchoolLens = "combined" | "feixing" | "sanhe" | "sihua";
 export type TimeLayerKey = "decadal" | "yearly" | "monthly" | "daily" | "hourly";
 export type TimeLayersResult = ApiResponse<typeof api, "timeLayers">;
 export interface LayerSelection {
   layer: TimeLayerKey; year: number; lunarMonth: number; lunarDay: number; hourIndex: number;
 }
 export const SCHOOLS: { key: SchoolLens; label: string; hint: string }[] = [
-  { key: "feixing", label: "飞星", hint: "重宫干飞化与四化落点" },
-  { key: "sanhe", label: "三合", hint: "重三方四正会照与星曜组合" },
-  { key: "sihua", label: "四化", hint: "重禄权科忌因果链与叠加引动" },
+  { key: "combined", label: "三派结合", hint: "三合看结构、星曜看表现、四化看变化性质、飞星看变化路径、限年看触发，综合裁决（默认）" },
+  { key: "sanhe", label: "三合", hint: "侧重三方四正会照与结构，另两派仍同看校验" },
+  { key: "feixing", label: "飞星", hint: "侧重宫干飞化因果，另两派仍同看校验" },
+  { key: "sihua", label: "四化", hint: "侧重禄权科忌能量叠加，另两派仍同看校验" },
 ];
 const LAYER_META: { key: TimeLayerKey; label: string; color: string; hint: string }[] = [
   { key: "decadal", label: "大限", color: "var(--ke)", hint: "点击切换大限" },
@@ -1138,15 +1151,32 @@ const LUNAR_DAYS = ["初一", "初二", "初三", "初四", "初五", "初六", 
   "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"];
 const HOUR_LABELS = ["子时", "丑时", "寅时", "卯时", "辰时", "巳时", "午时", "未时", "申时", "酉时", "戌时", "亥时"];
 
+const CHINESE_LUNAR_MONTHS: Record<string, number> = {
+  "正月": 1, "一月": 1, "二月": 2, "三月": 3, "四月": 4, "五月": 5,
+  "六月": 6, "七月": 7, "八月": 8, "九月": 9, "十月": 10,
+  // Intl 中国历把十一月写成「十一月」，界面文案则称「冬月」，两者都认。
+  "十一月": 11, "冬月": 11, "十二月": 12, "腊月": 12,
+};
+
+/** Intl 中国历月份 → 1-12；闰月或无法识别返回 0，供调用方明确跳过。 */
+export function parseChineseLunarMonth(value: string | undefined): number {
+  const clean = value?.trim() ?? "";
+  if (!clean || clean.startsWith("闰")) return 0;
+  const numeric = Number(clean.replace(/月$/, ""));
+  if (Number.isInteger(numeric) && numeric >= 1 && numeric <= 12) return numeric;
+  return CHINESE_LUNAR_MONTHS[clean] ?? 0;
+}
+
 export function SchoolSwitch({ school, onChange }: {
   school: SchoolLens; onChange: (s: SchoolLens) => void;
 }) {
   return (
     <div className="flex items-center gap-1"
-      role="group" aria-label="流派切换，决定解读视角">
+      role="group" aria-label="三派结合分析，默认三派综合裁决，单派只作侧重">
       {SCHOOLS.map((s) => (
         <button key={s.key} type="button" aria-pressed={school === s.key}
-          aria-label={`${s.label}派视角，${s.hint}`}
+          aria-label={s.key === "combined" ? `三派结合分析，${s.hint}` : `侧重${s.label}，${s.hint}`}
+          title={s.hint}
           onClick={() => onChange(s.key)}
           className={`relative px-2 py-1 font-ziwei-serif text-[14px] font-bold transition-colors ${
             school === s.key ? "text-[var(--gold-bright)] after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[var(--gold)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
@@ -1171,14 +1201,12 @@ function lunarMonthLength(year: number, month: number): number {
     // relatedYear 为农历年，限定目标农历年内，避免正月/腊月混入相邻年同名月
     const fmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese",
       { year: "numeric", month: "numeric", day: "numeric" });
-    const monthNames = ["正月", "二月", "三月", "四月", "五月", "六月",
-      "七月", "八月", "九月", "十月", "冬月", "腊月"];
     const start = new Date(year, 0, 1).getTime();
     let max = 0;
     for (let i = 0; i < 430; i++) {
       const parts = fmt.formatToParts(new Date(start + i * 86400000));
       const ry = Number(parts.find((x) => (x.type as string) === "relatedYear")?.value);
-      const m = monthNames.indexOf(parts.find((x) => x.type === "month")?.value ?? "") + 1;
+      const m = parseChineseLunarMonth(parts.find((x) => x.type === "month")?.value);
       const d = Number(parts.find((x) => x.type === "day")?.value);
       if (ry === year && m === month && d > max) max = d;
     }
@@ -1334,11 +1362,11 @@ export function TimeLayerSelector({ decades, years, birthYear, currentYear, scho
       )}
 
       <button type="button" onClick={onInterpret} disabled={loading}
-        aria-label={`解读此层，按${schoolLabel}派视角解读选中的${selMeta.label}${selDetail}，在对话里生成分析`}
+        aria-label={`解读此层，按${school === "combined" ? "三派结合综合裁决" : `侧重${schoolLabel}、三派同看`}解读选中的${selMeta.label}${selDetail}，在对话里生成分析`}
         className="btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 font-ziwei-serif text-[15px] font-black tracking-[0.14em] disabled:opacity-60">
         <span aria-hidden="true">✦</span>
         {loading ? "正在解读这一层…"
-          : `解读此层 · ${schoolLabel}视角 · ${selMeta.label}${selDetail ? ` ${selDetail}` : ""}${selData ? `（${selData.stemBranch}）` : ""}`}
+          : `解读此层 · ${school === "combined" ? "三派结合" : `侧重${schoolLabel}`} · ${selMeta.label}${selDetail ? ` ${selDetail}` : ""}${selData ? `（${selData.stemBranch}）` : ""}`}
       </button>
     </section>
   );

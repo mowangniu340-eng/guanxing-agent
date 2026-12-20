@@ -2,6 +2,7 @@
 // 视觉与三层回答口径与前三期一致（深色墨底+金色、专业判语+说人话、依据可展开）。
 import { useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { SelfCheckView } from "./conclusion-card";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
 
@@ -438,6 +439,7 @@ function SchoolPoints({ school }: { school: School }) {
               展开分析与依据
             </summary>
             <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{p.detail}</p>
+            <SelfCheckView selfCheck={p.selfCheck} />
             {p.evidence.length > 0 && (
               <p className="mt-1.5 flex flex-wrap gap-1">
                 {p.evidence.map((e, j) => (
@@ -491,7 +493,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">多流派对照 · 同题竞答</h3>
+        <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">多流派对照 · 三派结合裁决</h3>
         <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
           天纪 · 飞星 · 三合
         </span>
@@ -502,7 +504,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
         )}
       </div>
       <p className="mt-1.5 text-sm leading-6 text-[var(--dim)]">
-        同一个问题，三派各答一遍：<span className="font-bold text-[var(--text)]">{result.question}</span>
+        同一个问题，三派各答一遍再综合裁决：<span className="font-bold text-[var(--text)]">{result.question}</span>
         {result.reasoning.aiNote && <span className="ml-2 text-[12px]">{result.reasoning.aiNote}</span>}
       </p>
 
@@ -510,7 +512,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
       <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="流派视角切换">
         <button type="button" role="tab" aria-selected={view === "compare"}
           onClick={pickCompare} className={capsuleCls(view === "compare")}>
-          对照
+          三派结合
         </button>
         {result.schools.map((s, i) => (
           <button key={s.name} type="button" role="tab" aria-selected={view === i}
@@ -522,6 +524,20 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
 
       {view === "compare" ? (
         <>
+          {/* 三派结合综合裁决：结构+因果+能量合看的主调，先给结论 */}
+          <div className="mt-2.5 rounded-xl border border-[var(--gold)] bg-[color-mix(in_srgb,var(--gold)_12%,transparent)] px-3.5 py-3"
+            aria-label="三派结合综合裁决">
+            <h4 className="text-sm font-bold text-[var(--gold)]">
+              三派结合综合裁决 · {result.synthesis.agreement}
+            </h4>
+            <p className="font-ziwei-serif mt-1 text-[15px] font-bold leading-6">{result.synthesis.verdict}</p>
+            <ul className="mt-1.5 space-y-0.5 text-[13px] leading-5 text-[var(--dim)]">
+              <li>· 三合看结构：{result.synthesis.sanhe}</li>
+              <li>· 飞星看变化路径：{result.synthesis.feixing}</li>
+              <li>· 四化看变化性质：{result.synthesis.sihua}</li>
+            </ul>
+            <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">{result.synthesis.arbitration}</p>
+          </div>
           {/* 对照视图：三卡横向滑动（手机）／并排（宽屏） */}
           <div className="mt-2 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:snap-none lg:overflow-visible"
             role="group" aria-label="三派对照卡，点卡展开该派完整回答">
@@ -624,7 +640,7 @@ export function SchoolsComparisonView({ result, pending, onAnnotate, onSelectSch
               标注该派宫位
             </button>
             <button type="button" onClick={pickCompare} className={ghostBtn}>
-              回到三派对照
+              回到三派结合
             </button>
           </div>
           <CitationsFold citations={activeSchool.citations} title={`${activeSchool.name}图谱依据`} />

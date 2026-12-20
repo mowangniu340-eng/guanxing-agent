@@ -47,7 +47,7 @@ export async function handleActions(req, env) {
   const ctx = makeCtx(env);
   const db = env.DB;
   const enhance = (chart, chartB) => (reasoning, question) =>
-    enhanceWithAi(ctx, { chart, chartB, question, reasoning, history: args.history, brain: args.brain });
+    enhanceWithAi(ctx, { chart, chartB, question, reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus });
   const tool = async (fn, chartB) => {
     const chart = toChart(args);
     return json(await fn(ctx, args, enhance(chart, chartB)));
@@ -65,7 +65,7 @@ export async function handleActions(req, env) {
       const reasoning = await palaceReasoning(ctx, chart, args.palace);
       return json({ reasoning: await enhanceWithAi(ctx, {
         chart, question: `讲讲我的${args.palace}，结合三方四正与四化综合分析`,
-        reasoning, history: args.history, brain: args.brain }) });
+        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
     }
     case 'analyzeTopic': {
       const chart = args.year
@@ -73,6 +73,7 @@ export async function handleActions(req, env) {
         : toChart(args);
       const reasoning = await topicReasoning(ctx, chart, args.topic);
       const y = args.year;
+      if (y) reasoning.focusYear = y;
       const questions = {
         overview: '帮我做一次命盘分析：命宫与三方四正、生年四化、格局综合看，给出整体判断',
         yearly: y ? `分析我${y}年的流年运势：${y}年流年四化叠加本命与所处大限综合看，只谈倾向不作确定性断言`
@@ -86,7 +87,7 @@ export async function handleActions(req, env) {
       };
       return json({ reasoning: await enhanceWithAi(ctx, {
         chart, question: questions[args.topic] || questions.overview,
-        reasoning, history: args.history, brain: args.brain }) });
+        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
     }
     case 'analyzeHeming': {
       const chartA = toChart(args.a), chartB = toChart(args.b);
@@ -113,11 +114,11 @@ export async function handleActions(req, env) {
       };
       return json({ chartA, chartB, reasoning: await enhanceWithAi(ctx, {
         chart: chartA, chartB, question: args.question || questions[args.focus] || questions.overview,
-        reasoning, history: args.history, brain: args.brain }) });
+        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
     }
     case 'askAgent': {
       const chart = args.date && args.gender ? toChart(args) : null;
-      const reasoning = await askReasoning(ctx, args.question, chart, args.today);
+      const reasoning = await askReasoning(ctx, args.question, chart, args.today, (args.history ?? []).map((x) => x.text));
       return json({ reasoning: await enhanceWithAi(ctx, {
         chart, question: args.question, reasoning,
         history: args.history, brain: args.brain }) });

@@ -1,12 +1,30 @@
 // 由 Space 版 server/src/phase7.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
-import {
-castChart, fortuneTimeline, periodFortune} from "./cast-space.js";
-import { explainNode, queryByKeyword} from "./graph-reasoning.js";
-import { chartFacts, stripInlineCites} from "./ai-space.js";
-import {
-MUTAGEN_SEQ, PALACE_THEME, citeNode, dedupeCitations, flyingMutagen,
-majorStarsOf, oppositePalace, starPalaceOf, trinePalaces} from "./phase4.js";
 import { z } from "./cf-ctx.js";
+import {
+  castChart,
+  fortuneTimeline,
+  parseChineseLunarMonth,
+  periodFortune
+} from "./cast-space.js";
+import { explainNode, queryByKeyword } from "./graph-reasoning.js";
+import {
+  chartFacts,
+  judgmentSelfCheckSchema,
+  stripInlineCites
+} from "./ai-space.js";
+import { buildReadingPlan, planSelfCheck } from "./reading-plan.js";
+import { buildThreeSchools } from "./three-schools.js";
+import {
+  MUTAGEN_SEQ,
+  PALACE_THEME,
+  citeNode,
+  dedupeCitations,
+  flyingMutagen,
+  majorStarsOf,
+  oppositePalace,
+  starPalaceOf,
+  trinePalaces
+} from "./phase4.js";
 const palaceOf = (chart, name) => chart.palaces.find((p) => p.name === name);
 const themeOf = (name) => PALACE_THEME[name] ?? name;
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -29,17 +47,6 @@ const starLabel = (chart, star) => {
   if (!info) return star;
   return `${star}${info.brightness ? `\uFF08${info.brightness}\uFF09` : ""}${info.mutagen ? `\u5316${info.mutagen}` : ""}\u5728${info.palace}`;
 };
-const QUESTION_ROUTES = [
-  { re: /创业|开店|做生意|合伙|换工作|跳槽|离职|入职|升职|转行|工作|职业|事业|面试/, label: "\u4E8B\u4E1A\u5DE5\u4F5C", palaces: ["\u5B98\u7984\u5BAB", "\u8FC1\u79FB\u5BAB", "\u8D22\u5E1B\u5BAB"] },
-  { re: /结婚|婚|感情|恋爱|对象|分手|复合|表白|相亲|桃花/, label: "\u611F\u60C5\u5A5A\u59FB", palaces: ["\u592B\u59BB\u5BAB", "\u798F\u5FB7\u5BAB", "\u547D\u5BAB"] },
-  { re: /买房|卖房|搬家|租房|装修|房产|家宅/, label: "\u5BB6\u5B85\u8D44\u4EA7", palaces: ["\u7530\u5B85\u5BAB", "\u8FC1\u79FB\u5BAB", "\u8D22\u5E1B\u5BAB"] },
-  { re: /投资|理财|股票|基金|借钱|贷款|赚钱|财运|钱/, label: "\u94B1\u8D22\u8D22\u8FD0", palaces: ["\u8D22\u5E1B\u5BAB", "\u7530\u5B85\u5BAB", "\u5B98\u7984\u5BAB"] },
-  { re: /考试|升学|考研|留学|学习|考证|上岸|学业/, label: "\u5B66\u4E1A\u8003\u8BD5", palaces: ["\u7236\u6BCD\u5BAB", "\u5B98\u7984\u5BAB", "\u547D\u5BAB"] },
-  { re: /健康|手术|身体|生病|体质/, label: "\u5065\u5EB7\u4F53\u8D28", palaces: ["\u75BE\u5384\u5BAB", "\u547D\u5BAB", "\u798F\u5FB7\u5BAB"] },
-  { re: /今年|明年|运势|流年|大限|运气/, label: "\u8FD0\u9650\u8FD0\u52BF", palaces: ["\u547D\u5BAB", "\u5B98\u7984\u5BAB", "\u8D22\u5E1B\u5BAB"] },
-  { re: /性格|天赋|适合什么|人生|格局|命盘|总览|整体/, label: "\u547D\u76D8\u603B\u89C8", palaces: ["\u547D\u5BAB", "\u798F\u5FB7\u5BAB", "\u5B98\u7984\u5BAB"] }
-];
-const routeQuestion = (q) => QUESTION_ROUTES.find((r) => r.re.test(q)) ?? { label: "\u547D\u76D8\u603B\u89C8", palaces: ["\u547D\u5BAB", "\u798F\u5FB7\u5BAB", "\u5B98\u7984\u5BAB"] };
 const consultOutputSchema = z.object({
   rounds: z.array(z.object({
     title: z.string().min(2).max(16).describe("\u8F6E\u6B21\u6807\u9898\uFF0C\u5982\u300C\u5F00\u573A\u7ACB\u8BBA\u300D\u300C\u4E92\u76F8\u8D28\u8BC1\u300D\u300C\u5404\u81EA\u8868\u6001\u300D"),
@@ -58,46 +65,51 @@ const consultOutputSchema = z.object({
       verdict: z.string().min(6).max(70).describe("\u4E00\u53E5\u8BDD\u901A\u4FD7\u7ED3\u8BBA"),
       tone: z.enum(["\u5409", "\u5E73", "\u614E"]),
       detail: z.string().min(30).max(260).describe("\u5C55\u5F00\u5206\u67902-3\u77ED\u53E5\uFF0C\u672F\u8BED\u9996\u6B21\u51FA\u73B0\u8DDF\u4EBA\u8BDD\u89E3\u91CA\uFF0C\u5E76\u70B9\u660E\u54EA\u4F4D\u547D\u7406\u5E08\u7684\u770B\u6CD5\u5360\u4E0A\u98CE"),
-      evidence: z.array(z.string().max(40)).max(4).describe("\u4F9D\u636E\u6807\u7B7E\uFF0C\u53EA\u80FD\u5F15\u7528\u7ED9\u5B9A\u4F9D\u636E\u540D\u6216\u547D\u76D8\u4E8B\u5B9E")
+      evidence: z.array(z.string().max(40)).max(4).describe("\u4F9D\u636E\u6807\u7B7E\uFF0C\u53EA\u80FD\u5F15\u7528\u7ED9\u5B9A\u4F9D\u636E\u540D\u6216\u547D\u76D8\u4E8B\u5B9E"),
+      selfCheck: judgmentSelfCheckSchema
     })).min(1).max(6).describe("\u5171\u8BC6\u8981\u70B9\uFF0C\u6761\u6570\u6309\u5206\u6B67\u4E0E\u4FE1\u53F7\u5B9E\u9645\u60C5\u51B5\u5B9A\u3001\u4E0D\u9884\u8BBE\u4E09\u6761\uFF1A\u805A\u71261-2\u6761\u3001\u4E00\u822C3-4\u6761\u3001\u591A\u5C42\u77DB\u76FE5-6\u6761\uFF0C\u4E0D\u51D1\u6570\u4E0D\u780D\u72EC\u7ACB\u4FE1\u53F7"),
     cautions: z.array(z.string().max(80)).max(2),
     followUps: z.array(z.string().max(40)).max(3).describe("\u7528\u6237\u53EF\u7EE7\u7EED\u8FFD\u95EE\u4F1A\u8BCA\u76842-3\u4E2A\u95EE\u9898\uFF0C\u5982\u300C\u8BF7\u4E09\u4F4D\u8001\u5E08\u518D\u770B\u770B\u6211\u7684\u8D22\u8FD0\u300D")
   })
 });
-async function buildMasterBases(ctx, chart, targets) {
+async function buildMasterBases(ctx, chart, route) {
+  const { topicLabel, mainPalace, linePalaces } = route;
   const bodyPalace = chart.palaces.find((p) => p.isBodyPalace);
+  const mainStars = majorStarsOf(chart, mainPalace).stars;
   const mingStars = majorStarsOf(chart, "\u547D\u5BAB").stars;
   const fudeStars = majorStarsOf(chart, "\u798F\u5FB7\u5BAB").stars;
-  const trines = trinePalaces(chart, "\u547D\u5BAB");
   const ji = chart.sihua.find((s) => s.mutagen === "\u5316\u5FCC");
   const lu = chart.sihua.find((s) => s.mutagen === "\u5316\u7984");
-  const targetLine = targets.map((name) => {
+  const threeSchools = buildThreeSchools(chart, mainPalace);
+  const lineText = linePalaces.map((name) => {
     const stars = majorStarsOf(chart, name).stars;
     return `${name}\uFF08${themeOf(name)}\uFF0C\u4E3B\u661F${stars.join("\u3001") || "\u65E0"}\uFF09`;
   }).join("\u3001");
   const tianjiFacts = [
-    `\u547D\u5BAB\u5728${chart.soulPalaceBranch}\uFF0C\u4E3B\u661F${mingStars.join("\u3001") || "\u65E0\uFF08\u501F\u5BF9\u5BAB\uFF09"}\uFF1B\u8EAB\u5BAB\u5728${bodyPalace?.name ?? ""}\uFF08${themeOf(bodyPalace?.name ?? "")}\uFF09\uFF0C\u540E\u5929\u91CD\u5FC3\u5728\u6B64\uFF1B\u798F\u5FB7\u5BAB\u4E3B\u661F${fudeStars.join("\u3001") || "\u65E0"}\uFF0C\u770B\u7CBE\u795E\u5E95\u5B50\u3002`,
-    chart.patterns.length ? `\u683C\u5C40\u547D\u4E2D\uFF1A${chart.patterns.map((p) => `${p.name}\uFF08${p.desc}\uFF09`).join("\uFF1B")}\u3002` : "\u672A\u547D\u4E2D\u5DF2\u6536\u5F55\u683C\u5C40\uFF0C\u5929\u7EAA\u89C6\u89D2\u66F4\u91CD\u547D\u8EAB\u798F\u5FB7\u672C\u8EAB\u7684\u7ED3\u6784\u3002",
-    ji ? `\u751F\u5E74${ji.star}\u5316\u5FCC\u5165${ji.palace}\u4E3A\u5148\u5929\u8BFE\u9898\uFF1B${lu ? `${lu.star}\u5316\u7984\u5165${lu.palace}\u4E3A\u798F\u7984\u6240\u5728` : ""}\u3002` : "",
-    `\u672C\u95EE\u76F8\u5173\u5BAB\uFF1A${targetLine}\u3002`
+    `\u5148\u5B9A\u95EE\u9898\u300C${topicLabel}\u300D\uFF0C\u4E3B\u95EE\u5BAB${mainPalace}\uFF08${themeOf(mainPalace)}\uFF09\uFF0C\u4E09\u65B9\u56DB\u6B63\u4EE5\u5B83\u4E3A\u4E2D\u5FC3\uFF1A${lineText}\uFF1B\u4E0D\u5957\u547D\u5BAB\u7EC4\u5408\u3002`,
+    threeSchools.sanhe.facts[0] ?? `${mainPalace}\u5BAB\u5185\u4E3B\u661F${mainStars.join("\u3001") || "\u65E0\uFF08\u501F\u5BF9\u5BAB\uFF09"}\u3002`,
+    `\u547D\u5BAB\u4E3B\u661F${mingStars.join("\u3001") || "\u65E0\uFF08\u501F\u5BF9\u5BAB\uFF09"}\uFF1B\u8EAB\u5BAB\u5728${bodyPalace?.name ?? ""}\uFF08${themeOf(bodyPalace?.name ?? "")}\uFF09\uFF1B\u798F\u5FB7\u5BAB\u4E3B\u661F${fudeStars.join("\u3001") || "\u65E0"}\u3002\u8FD9\u4E9B\u53EA\u6821\u51C6\u5168\u76D8\u80CC\u666F\u3001\u627F\u63A5\u4E0A\u9650\u4E0E\u957F\u671F\u8BFE\u9898\u3002`,
+    ...threeSchools.sanhe.facts.filter((fact) => fact.includes("\u683C\u5C40")),
+    ji ? `\u751F\u5E74\u5C42${ji.star}\u5316\u5FCC\u5165${ji.palace}\u4E3A\u5148\u5929\u8BFE\u9898\uFF1B${lu ? `\u751F\u5E74\u5C42${lu.star}\u5316\u7984\u5165${lu.palace}\u4E3A\u798F\u7984\u6240\u5728` : ""}\u3002` : ""
   ].filter(Boolean);
   const tianjiCitations = dedupeCitations([
-    ...await Promise.all(mingStars.map((s) => citeNode(ctx, `${s}\u5728\u547D\u5BAB`))),
-    ...await Promise.all(fudeStars.map((s) => citeNode(ctx, `${s}\u5728\u798F\u5FB7\u5BAB`))),
-    ...await Promise.all(chart.patterns.slice(0, 2).map((p) => citeNode(ctx, p.name))),
-    ...await Promise.all(targets.flatMap((name) => majorStarsOf(chart, name).stars.slice(0, 1).map((s) => citeNode(ctx, `${s}\u5728${name}`)))),
-    await citeNode(ctx, "\u798F\u5FB7\u5BAB")
+    ...await Promise.all(mainStars.map((star) => citeNode(ctx, `${star}\u5728${mainPalace}`))),
+    ...await Promise.all(linePalaces.flatMap((name) => majorStarsOf(chart, name).stars.slice(0, 1).map((star) => citeNode(ctx, `${star}\u5728${name}`)))),
+    ...mainPalace === "\u547D\u5BAB" ? await Promise.all(chart.patterns.slice(0, 2).map((pattern) => citeNode(ctx, pattern.name))) : [],
+    await citeNode(ctx, mainPalace)
   ], 7);
-  const flyFrom = [.../* @__PURE__ */ new Set(["\u547D\u5BAB", "\u5B98\u7984\u5BAB", "\u8D22\u5E1B\u5BAB", "\u592B\u59BB\u5BAB", ...targets])];
+  const incomingFly = chart.palaces.flatMap((palace) => palace.name === mainPalace ? [] : flyingMutagen(chart, palace.name).filter((f) => f.toPalace === mainPalace && (f.mutagen === "\u7984" || f.mutagen === "\u5FCC")).map((f) => ({ from: palace.name, ...f })));
+  const flyFrom = [.../* @__PURE__ */ new Set([mainPalace, ...incomingFly.map((f) => f.from)])];
   const flyLines = [
-    `\u751F\u5E74\u56DB\u5316\uFF1A${chart.sihua.map((s) => `${s.star}${s.mutagen}\u5165${s.palace}`).join("\uFF1B")}\u3002`
+    `\u751F\u5E74\u56DB\u5316\u9010\u6761\uFF1A${chart.sihua.map((item) => `\u751F\u5E74\u5C42${item.star}${item.mutagen}\u5165${item.palace}`).join("\uFF1B")}\u3002`,
+    `\u98DE\u661F\u4ECE\u4E3B\u95EE\u5BAB\u51FA\u53D1\uFF1A${mainPalace}\u5BAB\u5E72${palaceOf(chart, mainPalace)?.stemBranch.slice(0, 1) ?? ""}\u98DE\u5316 ${flyingMutagen(chart, mainPalace).map((f) => `${f.star}\u5316${f.mutagen}\u5165${f.toPalace}`).join("\u3001")}\u3002`,
+    incomingFly.length ? `\u98DE\u661F\u6765\u8DEF\uFF1A${incomingFly.map((f) => `${f.from}\u98DE${f.star}\u5316${f.mutagen}\u5165${mainPalace}`).join("\uFF1B")}\u3002` : `\u98DE\u661F\u6765\u8DEF\uFF1A\u65E0\u4ED6\u5BAB\u98DE\u7984/\u98DE\u5FCC\u76F4\u5165${mainPalace}\uFF0C\u4E0D\u62FF\u547D\u5BAB\u98DE\u5316\u5192\u5145\u672C\u9898\u6765\u56E0\u3002`,
+    threeSchools.feixing.facts.at(-1) ?? "\u5355\u6761\u98DE\u5316\u53EA\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u76F4\u63A5\u65AD\u3002"
   ];
   const flyCitesRaw = [];
   for (const from of flyFrom) {
-    const flies = flyingMutagen(chart, from);
-    if (!flies.length) continue;
-    flyLines.push(`${from}\u5BAB\u5E72${palaceOf(chart, from)?.stemBranch.slice(0, 1) ?? ""}\u98DE\u5316\uFF1A` + flies.map((f) => `${f.star}\u5316${f.mutagen}\u5165${f.toPalace}`).join("\u3001") + "\u3002");
-    for (const f of flies.filter((x) => x.mutagen === "\u7984" || x.mutagen === "\u5FCC")) {
+    const flies = flyingMutagen(chart, from).filter((f) => (f.mutagen === "\u7984" || f.mutagen === "\u5FCC") && (from === mainPalace || f.toPalace === mainPalace));
+    for (const f of flies) {
       flyCitesRaw.push(await citeNode(
         ctx,
         `\u5316${f.mutagen}\u5165${f.toPalace}`,
@@ -105,62 +117,86 @@ async function buildMasterBases(ctx, chart, targets) {
       ));
     }
   }
-  for (const s of chart.sihua) {
-    flyCitesRaw.push(await citeNode(ctx, `${s.mutagen}\u5165${s.palace}`, `\u751F\u5E74${s.star}${s.mutagen}\u5165${s.palace}`));
+  for (const item of chart.sihua) {
+    flyCitesRaw.push(await citeNode(
+      ctx,
+      `${item.mutagen}\u5165${item.palace}`,
+      `\u751F\u5E74${item.star}${item.mutagen}\u5165${item.palace}`
+    ));
   }
   const feixingCitations = dedupeCitations(flyCitesRaw, 8);
   const sanheFacts = [
-    `\u547D\u5BAB\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\uFF1A${["\u547D\u5BAB", ...trines].map((name) => {
-      const stars = majorStarsOf(chart, name).stars;
-      return `${name}\uFF08${stars.join("\u3001") || "\u65E0\u4E3B\u661F"}\uFF09`;
-    }).join("\u3001")}\u3002`,
-    `\u547D\u5BAB\u4E3B\u661F\u4EAE\u5EA6\uFF1A${(palaceOf(chart, "\u547D\u5BAB")?.majorStars ?? []).map((s) => `${s.name}${s.brightness ? `(${s.brightness})` : ""}`).join("\u3001") || "\u65E0\u4E3B\u661F\u501F\u5BF9\u5BAB"}\uFF1B\u8F85\u715E\uFF1A${(palaceOf(chart, "\u547D\u5BAB")?.minorStars ?? []).map((s) => s.name).join("\u3001") || "\u65E0"}\u3002`,
-    `\u672C\u95EE\u76F8\u5173\u5BAB\u4E09\u65B9\uFF1A${targets.map((name) => `${name}\u4F1A\u7167${trinePalaces(chart, name).join("\u3001")}`).join("\uFF1B")}\u3002`,
-    ji && (ji.palace === "\u547D\u5BAB" || trines.includes(ji.palace)) ? `\u5316\u5FCC\u5165${ji.palace}\u6B63\u5728\u547D\u5BAB\u4E09\u65B9\u56DB\u6B63\u5185\uFF0C\u4F1A\u7167\u5E26\u5FCC\uFF0C\u7ED3\u6784\u9700\u7559\u610F\u3002` : ji ? `\u5316\u5FCC\u5165${ji.palace}\u4E0D\u5728\u547D\u5BAB\u4E09\u65B9\u56DB\u6B63\u5185\uFF0C\u5BF9\u547D\u5BAB\u7ED3\u6784\u51B2\u51FB\u8F83\u95F4\u63A5\u3002` : ""
+    ...threeSchools.sanhe.facts,
+    ji && linePalaces.includes(ji.palace) ? `\u751F\u5E74${ji.star}\u5316\u5FCC\u5165${ji.palace}\u6B63\u5728${mainPalace}\u56DB\u5BAB\u5185\uFF0C\u4F1A\u7167\u5E26\u5FCC\uFF0C\u7ED3\u6784\u9700\u7559\u610F\u3002` : ji ? `\u751F\u5E74${ji.star}\u5316\u5FCC\u5165${ji.palace}\u4E0D\u5728${mainPalace}\u56DB\u5BAB\u5185\uFF0C\u5BF9\u672C\u9898\u7ED3\u6784\u51B2\u51FB\u8F83\u95F4\u63A5\u3002` : ""
   ].filter(Boolean);
   const sanheCitations = dedupeCitations([
-    ...await Promise.all(["\u547D\u5BAB", ...trines].flatMap((name) => majorStarsOf(chart, name).stars.slice(0, 2).map((s) => citeNode(ctx, `${s}\u5728${name}`)))),
-    ...await Promise.all(targets.flatMap((name) => majorStarsOf(chart, name).stars.slice(0, 1).map((s) => citeNode(ctx, `${s}\u5728${name}`)))),
-    ...await Promise.all(chart.patterns.slice(0, 1).map((p) => citeNode(ctx, p.name)))
+    ...await Promise.all(linePalaces.flatMap((name) => majorStarsOf(chart, name).stars.slice(0, 2).map((star) => citeNode(ctx, `${star}\u5728${name}`)))),
+    ...mainPalace === "\u547D\u5BAB" ? await Promise.all(chart.patterns.slice(0, 1).map((pattern) => citeNode(ctx, pattern.name))) : []
   ], 8);
   return [
     {
       name: "\u5929\u7EAA\u4F20\u4EBA",
       school: "\u5929\u7EAA\u4F53\u7CFB",
-      title: "\u91CD\u547D\u8EAB\u798F\u5FB7\u4E0E\u683C\u5C40",
-      focus: "\u5148\u770B\u547D\u5BAB\xB7\u8EAB\u5BAB\xB7\u798F\u5FB7\u5BAB\u4E0E\u683C\u5C40\u5B9A\u5E95\u5B50\uFF0C\u518D\u8BBA\u5148\u5929\u8BFE\u9898\u4E0E\u798F\u7984\u6240\u5728",
+      title: `\u5148\u5B9A\u4E3B\u95EE\u5BAB${mainPalace}\uFF0C\u80CC\u666F\u6821\u51C6`,
+      focus: `\u5148\u5B9A\u95EE\u9898\u4E0E\u4E3B\u95EE\u5BAB${mainPalace}\uFF0C\u547D\u8EAB\u798F\u5FB7\u4E0E\u683C\u5C40\u53EA\u6821\u51C6\u80CC\u666F\u4E0A\u9650\uFF0C\u4E0D\u5957\u547D\u5BAB\u7EC4\u5408`,
       facts: tianjiFacts,
       citations: tianjiCitations,
-      palaces: [.../* @__PURE__ */ new Set(["\u547D\u5BAB", "\u798F\u5FB7\u5BAB", bodyPalace?.name ?? "\u547D\u5BAB", ...targets])]
+      palaces: [.../* @__PURE__ */ new Set([...linePalaces, "\u547D\u5BAB", "\u798F\u5FB7\u5BAB", bodyPalace?.name ?? "\u547D\u5BAB"])]
     },
     {
       name: "\u98DE\u661F\u9AD8\u624B",
       school: "\u98DE\u661F\u6D3E",
-      title: "\u91CD\u56DB\u5316\u98DE\u5316\u843D\u70B9",
-      focus: "\u8FFD\u751F\u5E74\u56DB\u5316\u4E0E\u5BAB\u5E72\u98DE\u5316\u98DE\u5230\u54EA\u3001\u5F15\u52A8\u4EC0\u4E48\uFF0C\u770B\u80FD\u91CF\u6D41\u5411\u4E0E\u8BFE\u9898\u53BB\u5411",
+      title: "\u56DB\u5316\u5C42\u7EA7\u4E0E\u53D8\u5316\u8DEF\u5F84",
+      focus: `\u6807\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316\u6765\u6E90\u5C42\u7EA7\uFF0C\u8FFD${mainPalace}\u98DE\u5316\u4ECE\u54EA\u6765\u5230\u54EA\u91CC\uFF0C\u5355\u6761\u4E0D\u76F4\u63A5\u65AD`,
       facts: flyLines,
       citations: feixingCitations,
-      palaces: [.../* @__PURE__ */ new Set([...chart.sihua.map((s) => s.palace), ...targets])]
+      palaces: [.../* @__PURE__ */ new Set([
+        ...linePalaces,
+        ...chart.sihua.map((item) => item.palace),
+        ...flyingMutagen(chart, mainPalace).map((f) => f.toPalace),
+        ...incomingFly.map((f) => f.from)
+      ])]
     },
     {
       name: "\u4E09\u5408\u6D3E\u8001\u5E08\u5085",
       school: "\u4E09\u5408\u6D3E",
-      title: "\u91CD\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167",
-      focus: "\u770B\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\u5F3A\u5F31\u3001\u4E3B\u661F\u5E99\u65FA\u4E0E\u8F85\u715E\u52A0\u51CF\uFF0C\u7ED3\u6784\u8BF4\u8BDD",
+      title: "\u5BAB\u5185\u7EC4\u5408\u4E0E\u56DB\u5BAB\u7ED3\u6784",
+      focus: `\u5148\u8BFB${mainPalace}\u5BAB\u5185\u661F\u66DC\u7EC4\u5408\uFF0C\u518D\u5408\u770B\u4EE5\u5B83\u4E3A\u4E2D\u5FC3\u7684\u4E09\u65B9\u56DB\u6B63`,
       facts: sanheFacts,
       citations: sanheCitations,
-      palaces: [.../* @__PURE__ */ new Set(["\u547D\u5BAB", ...trines, ...targets])]
+      palaces: linePalaces
     }
   ];
 }
 async function consultMasters(ctx, args) {
   const chart = castChart(args);
   const question = args.question?.trim() || "\u547D\u76D8\u603B\u89C8\uFF1A\u8FD9\u5F20\u76D8\u7684\u6574\u4F53\u683C\u5C40\u4E0E\u4EBA\u751F\u4E3B\u7EBF";
-  const route = routeQuestion(question);
-  const bases = await buildMasterBases(ctx, chart, route.palaces);
+  const preliminary = buildReadingPlan({ chart, question, history: args.history, reasoning: {
+    found: false,
+    title: "\u547D\u7406\u5E08\u4F1A\u8BCA",
+    facts: [],
+    steps: [],
+    conclusion: "",
+    citations: [],
+    nodes: [],
+    connections: [],
+    path: [],
+    ancient: { total: 0, items: [] },
+    classNotes: { total: 0, items: [] }
+  } });
+  const route = {
+    label: preliminary.plan.topicLabel,
+    mainPalace: preliminary.plan.mainPalace,
+    palaces: preliminary.plan.linePalaces
+  };
+  const bases = await buildMasterBases(ctx, chart, {
+    topicLabel: route.label,
+    mainPalace: route.mainPalace,
+    linePalaces: route.palaces
+  });
   const ji = chart.sihua.find((s) => s.mutagen === "\u5316\u5FCC");
   const lu = chart.sihua.find((s) => s.mutagen === "\u5316\u7984");
-  const mingStars = majorStarsOf(chart, "\u547D\u5BAB").stars;
+  const mainStars = majorStarsOf(chart, route.mainPalace).stars;
   const quoteOf = (base, label) => {
     if (!base.citations.length) return null;
     if (label) {
@@ -174,7 +210,7 @@ async function consultMasters(ctx, args) {
       master: b.name,
       replyTo: null,
       quote: quoteOf(b),
-      text: `${b.facts[0] ?? ""}${b.facts[1] ?? ""}`.slice(0, 300) + (i === 0 ? "\u8BF4\u4EBA\u8BDD\uFF1A\u5148\u770B\u5E95\u5B50\u4E0E\u540E\u5929\u91CD\u5FC3\uFF0C\u987A\u52BF\u800C\u4E3A\u6BD4\u786C\u62D7\u7701\u529B\u3002" : i === 1 ? `\u8BF4\u4EBA\u8BDD\uFF1A${lu ? `\u673A\u4F1A\u5BB9\u6613\u4ECE${themeOf(lu.palace)}\u6765` : "\u673A\u4F1A\u5206\u5E03\u8F83\u6563"}\uFF0C${ji ? `\u8BFE\u9898\u96C6\u4E2D\u5728${themeOf(ji.palace)}\uFF0C\u90A3\u91CC\u591A\u7559\u4F59\u5730` : "\u6CA1\u6709\u7279\u522B\u96C6\u4E2D\u7684\u8BFE\u9898\u5BAB"}\u3002` : "\u8BF4\u4EBA\u8BDD\uFF1A\u547D\u5BAB\u548C\u5BF9\u9762\u3001\u659C\u5BF9\u89D2\u5171\u56DB\u5BAB\u4E92\u76F8\u5F71\u54CD\uFF0C\u7ED3\u6784\u5F3A\u5F31\u770B\u5E99\u65FA\u4E0E\u8F85\u715E\u3002")
+      text: `${b.facts[0] ?? ""}${b.facts[1] ?? ""}`.slice(0, 300) + (i === 0 ? `\u8BF4\u4EBA\u8BDD\uFF1A\u672C\u9898\u5148\u770B${route.mainPalace}\u6240\u4E3B\u7684${themeOf(route.mainPalace)}\uFF0C\u5168\u76D8\u5E95\u5B50\u53EA\u5E2E\u4F60\u6821\u51C6\u627F\u63A5\u529B\u3002` : i === 1 ? `\u8BF4\u4EBA\u8BDD\uFF1A${lu ? `\u673A\u4F1A\u5BB9\u6613\u4ECE${themeOf(lu.palace)}\u6765` : "\u673A\u4F1A\u5206\u5E03\u8F83\u6563"}\uFF0C${ji ? `\u8BFE\u9898\u96C6\u4E2D\u5728${themeOf(ji.palace)}\uFF0C\u90A3\u91CC\u591A\u7559\u4F59\u5730` : "\u6CA1\u6709\u7279\u522B\u96C6\u4E2D\u7684\u8BFE\u9898\u5BAB"}\u3002` : `\u8BF4\u4EBA\u8BDD\uFF1A\u5148\u770B${route.mainPalace}\u5BAB\u5185\u661F\u66DC\u600E\u4E48\u8868\u73B0\uFF0C\u518D\u770B\u5B83\u548C\u5BF9\u9762\u3001\u659C\u5BF9\u89D2\u5171\u56DB\u5BAB\u4E92\u76F8\u5F71\u54CD\u3002`)
     })) },
     { title: "\u4E92\u76F8\u8D28\u8BC1", speeches: bases.flatMap((b, i) => {
       const other = bases[(i + 1) % 3];
@@ -197,18 +233,20 @@ async function consultMasters(ctx, args) {
       master: b.name,
       replyTo: null,
       quote: quoteOf(b, b.citations[2]?.label),
-      text: `\u6211\u7684\u8868\u6001\u4E0D\u53D8\uFF1A${(b.facts[0] ?? "").slice(0, 120)}\u5C31\u300C${question.slice(0, 24)}\u300D\u800C\u8A00\uFF0C${route.label}\u76F8\u5173\u5BAB\uFF08${route.palaces.join("\u3001")}\uFF09\u662F\u843D\u70B9\uFF0C\u53EA\u8C08\u503E\u5411\u3001\u4E0D\u4F5C\u65AD\u8A00\u3002`
+      text: `\u6211\u7684\u8868\u6001\u4E0D\u53D8\uFF1A${(b.facts[0] ?? "").slice(0, 120)}\u5C31\u300C${question.slice(0, 24)}\u300D\u800C\u8A00\uFF0C\u4E3B\u95EE\u5BAB${route.mainPalace}\u53CA\u56DB\u5BAB\uFF08${route.palaces.join("\u3001")}\uFF09\u662F\u843D\u70B9\uFF0C\u53EA\u8C08\u503E\u5411\u3001\u4E0D\u4F5C\u65AD\u8A00\u3002`
     })) }
   ];
+  const threeSchools = buildThreeSchools(chart, route.mainPalace);
   const templateConsensus = {
-    summary: `\u4E09\u4F4D\u4F1A\u8BCA\u5171\u8BC6\uFF1A\u547D\u5BAB${mingStars.join("\u3001") || "\u501F\u5BF9\u5BAB"}\u6253\u5E95${chart.patterns.length ? `\u3001\u6210${chart.patterns.map((p) => p.name).join("\u3001")}\u683C` : ""}\uFF0C${lu ? `${lu.star}\u5316\u7984\u5165${lu.palace}\u4E3B\u673A\u4F1A` : "\u798F\u7984\u5206\u5E03\u8F83\u6563"}${ji ? `\uFF0C${ji.star}\u5316\u5FCC\u5165${ji.palace}\u4E3A\u8BFE\u9898` : ""}\u3002`,
+    summary: `\u4E09\u4F4D\u4F1A\u8BCA\u5171\u8BC6\uFF08\u4E09\u6D3E\u7ED3\u5408\u88C1\u51B3\uFF09\uFF1A${threeSchools.verdict}\u4E3B\u95EE\u5BAB${route.mainPalace}${mainStars.join("\u3001") || "\u501F\u5BF9\u5BAB"}\u4E3A\u4E2D\u5FC3\uFF0C${lu ? `\u751F\u5E74${lu.star}\u5316\u7984\u5165${lu.palace}\u4E3B\u673A\u4F1A` : "\u798F\u7984\u5206\u5E03\u8F83\u6563"}${ji ? `\uFF0C\u751F\u5E74${ji.star}\u5316\u5FCC\u5165${ji.palace}\u4E3A\u8BFE\u9898` : ""}\u3002`,
     summaryPlain: `${lu ? `\u673A\u4F1A\u4E0E\u798F\u6C14\u5BB9\u6613\u4ECE${themeOf(lu.palace)}\u6765\uFF0C\u5F80\u90A3\u91CC\u4F7F\u52B2` : "\u673A\u4F1A\u4E0D\u96C6\u4E2D\u5728\u5355\u4E00\u9886\u57DF\uFF0C\u9760\u7ED3\u6784\u6162\u6162\u7D2F\u79EF"}\uFF1B${ji ? `${themeOf(ji.palace)}\u662F\u5BB9\u6613\u5361\u4F4F\u7684\u5730\u65B9\uFF0C\u591A\u7559\u4F59\u5730\u3001\u5FCC\u786C\u78B0\u786C` : "\u6CA1\u6709\u7279\u522B\u96C6\u4E2D\u7684\u8BFE\u9898\uFF0C\u987A\u52BF\u7ECF\u8425\u5373\u53EF"}\u3002`,
     points: bases.map((b) => ({
       heading: `${b.school}\u5171\u8BC6\u70B9`,
       verdict: (b.facts[0] ?? "").slice(0, 45),
       tone: "\u5E73",
       detail: (b.facts[1] ?? b.facts[0] ?? "").slice(0, 200),
-      evidence: b.citations.slice(0, 2).map((c) => c.label)
+      evidence: b.citations.slice(0, 2).map((c) => c.label),
+      selfCheck: void 0
     })),
     cautions: ["\u4F1A\u8BCA\u4E3A\u672C\u5E94\u7528\u7684\u89C6\u89D2\u53E3\u5F84\uFF08\u4E09\u4F4D\u547D\u7406\u5E08\u5206\u522B\u4EE3\u8868\u5929\u7EAA/\u98DE\u661F/\u4E09\u5408\u770B\u76D8\u65B9\u6CD5\uFF09\uFF0C\u4E0D\u4EE3\u8868\u5404\u6D3E\u5168\u90E8\u5B66\u8BF4\uFF1B\u53EA\u8C08\u503E\u5411\u3002"],
     followUps: ["\u8BF7\u4E09\u4F4D\u8001\u5E08\u518D\u770B\u770B\u6211\u7684\u4E8B\u4E1A\u8D22\u8FD0", "\u8BF7\u4E09\u4F4D\u8001\u5E08\u4F1A\u8BCA\u6211\u7684\u611F\u60C5\u5A5A\u59FB", "\u4E09\u4F4D\u8001\u5E08\u5BF9\u6211\u4ECA\u5E74\u8FD0\u52BF\u600E\u4E48\u770B"]
@@ -218,11 +256,29 @@ async function consultMasters(ctx, args) {
   let mode = "template";
   let aiNote = "AI \u4F1A\u8BCA\u6682\u4E0D\u53EF\u7528\uFF0C\u672C\u8F6E\u4E3A\u56FE\u8C31\u6A21\u677F\u4F1A\u8BCA\uFF0C\u53D1\u8A00\u5F15\u7528\u4ECD\u53EF\u6838\u5BF9\u539F\u6587\u3002";
   const allCitations = dedupeCitations(bases.flatMap((b) => b.citations), 14);
+  const master = buildReadingPlan({ chart, question, history: args.history, reasoning: {
+    found: allCitations.length > 0,
+    title: "\u547D\u7406\u5E08\u4F1A\u8BCA",
+    facts: [],
+    steps: [],
+    conclusion: "",
+    citations: allCitations,
+    nodes: [],
+    connections: [],
+    path: [],
+    ancient: { total: 0, items: [] },
+    classNotes: { total: 0, items: [] }
+  } });
+  templateConsensus.summary = `\u4E09\u4F4D\u4F1A\u8BCA\u5171\u8BC6\uFF08\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\u88C1\u51B3\uFF09\uFF1A${master.plan.arbitration.verdict}${master.plan.verdictFrame.verdict}`;
+  for (const point of templateConsensus.points) point.selfCheck = planSelfCheck(master.plan);
+  if (!master.plan.completeness.complete) {
+    templateConsensus.cautions = [...templateConsensus.cautions, master.plan.completeness.limitation];
+  }
   if (allCitations.length > 0) {
     const history = (args.history ?? []).slice(-6);
     const prompt = [
       history.length ? "\u5BF9\u8BDD\u5386\u53F2\uFF1A\n" + history.map((t) => `${t.role === "user" ? "\u7528\u6237" : "\u5206\u6790\u5E08"}\uFF1A${t.text.slice(0, 240)}`).join("\n") : "",
-      `\u7528\u6237\u8BF7\u4E09\u4F4D\u547D\u7406\u5E08\u4F1A\u8BCA\u7684\u95EE\u9898\uFF1A${question}\uFF08\u76F8\u5173\u5BAB\uFF1A${route.palaces.join("\u3001")}\uFF09`,
+      `\u7528\u6237\u8BF7\u4E09\u4F4D\u547D\u7406\u5E08\u4F1A\u8BCA\u7684\u95EE\u9898\uFF1A${question}\uFF08\u5148\u5B9A\u95EE\u9898\u300C${route.label}\u300D\uFF0C\u4E3B\u95EE\u5BAB${route.mainPalace}\uFF0C\u56DB\u5BAB\uFF1A${route.palaces.join("\u3001")}\uFF1B\u4E0D\u5957\u547D\u5BAB\u7EC4\u5408\uFF09`,
       `\u547D\u76D8\u4E8B\u5B9E\uFF1A
 ${chartFacts(chart)}`,
       ...bases.map((b) => `${b.name}\uFF08${b.school}\uFF0C${b.title}\uFF1B${b.focus}\uFF09\uFF1A
@@ -230,7 +286,8 @@ ${chartFacts(chart)}`,
 ${b.facts.map((f) => `- ${f}`).join("\n")}
 \u53EF\u5F15\u7528\u56FE\u8C31\u4F9D\u636E\uFF08\u53D1\u8A00 quoteLabel \u53EA\u80FD\u4ECE\u8FD9\u91CC\u7167\u6284\u6807\u7B7E\uFF09\uFF1A
 ` + (b.citations.map((c) => `- ${c.label}\uFF1A${c.text.slice(0, 200)}\uFF08\u6765\u6E90\uFF1A${c.source}\uFF09`).join("\n") || "- \uFF08\u65E0\uFF09")),
-      "\u8BF7\u7EC4\u7EC7\u4E00\u573A\u547D\u7406\u5E08\u4F1A\u8BCA\uFF1A\u4E09\u8F6E\u53D1\u8A00\u2014\u2014\u5F00\u573A\u7ACB\u8BBA\uFF08\u6BCF\u4EBA1\u6761\uFF0C\u5148\u4E13\u4E1A\u5224\u8BED\u518D\u4E00\u53E5\u4EBA\u8BDD\uFF09\u3001\u4E92\u76F8\u8D28\u8BC1\uFF08\u6BCF\u4EBA\u70B9\u540D\u8D28\u7591\u4E0B\u4E00\u4F4D\u3001\u88AB\u8D28\u7591\u8005\u6B63\u9762\u56DE\u5E94\uFF0C\u51716\u6761\uFF0C\u8D28\u7591\u8981\u843D\u5230\u5177\u4F53\u5BAB\u4F4D\u661F\u66DC\u56DB\u5316\u3001\u56DE\u5E94\u8981\u627F\u8BA4\u5BF9\u65B9\u6709\u7406\u4E4B\u5904\u5E76\u8BF4\u660E\u5206\u6B67\u5728\u6743\u91CD\u8FD8\u662F\u65B9\u5411\uFF09\u3001\u5404\u81EA\u8868\u6001\uFF08\u6BCF\u4EBA1\u6761\uFF0C\u6536\u675F\u5230\u7528\u6237\u95EE\u9898\uFF09\u3002\u6BCF\u6761\u53D1\u8A00 quoteLabel \u5FC5\u987B\u4ECE\u8BE5\u547D\u7406\u5E08\u7684\u4F9D\u636E\u6807\u7B7E\u4E2D\u7167\u6284\u4E00\u4E2A\u3002\u6700\u540E\u7ED9\u5171\u8BC6\u7ED3\u8BBA\uFF08\u5148\u603B\u7ED3\u8BF4\u7ED3\u8BBA\uFF0C\u518D\u76F4\u767D\u8BB2\u89E3\uFF0C\u8981\u70B9\u6761\u6570\u6309\u5B9E\u9645\u60C5\u51B5\u5B9A\u3001\u4E0D\u8981\u9650\u5236\u8F93\u51FA3\u6761\uFF09\u3002\u53EA\u7528\u7ED9\u5B9A\u4E8B\u5B9E\u4E0E\u4F9D\u636E\uFF0C\u4E0D\u865A\u6784\u661F\u66DC\u4F4D\u7F6E\u3001\u56DB\u5316\u6216\u683C\u5C40\uFF1B\u5065\u5EB7/\u6295\u8D44/\u5A5A\u5AC1\u53EA\u8C08\u503E\u5411\uFF1B\u6B63\u6587\u4E0D\u5199\u3014\u4F9D\u636En\u3015\u62EC\u53F7\uFF1B\u7B80\u4F53\u4E2D\u6587\uFF0C\u8BED\u6C14\u50CF\u4E09\u4F4D\u8001\u5E08\u5085\u56F4\u684C\u8BAE\u4E8B\uFF0C\u4E13\u4E1A\u800C\u6709\u6765\u6709\u5F80\u3002"
+      "\u8BF7\u7EC4\u7EC7\u4E00\u573A\u547D\u7406\u5E08\u4F1A\u8BCA\uFF1A\u4E09\u8F6E\u53D1\u8A00\u2014\u2014\u5F00\u573A\u7ACB\u8BBA\uFF08\u6BCF\u4EBA1\u6761\uFF0C\u5148\u4E13\u4E1A\u5224\u8BED\u518D\u4E00\u53E5\u4EBA\u8BDD\uFF09\u3001\u4E92\u76F8\u8D28\u8BC1\uFF08\u6BCF\u4EBA\u70B9\u540D\u8D28\u7591\u4E0B\u4E00\u4F4D\u3001\u88AB\u8D28\u7591\u8005\u6B63\u9762\u56DE\u5E94\uFF0C\u51716\u6761\uFF0C\u8D28\u7591\u8981\u843D\u5230\u5177\u4F53\u5BAB\u4F4D\u661F\u66DC\u56DB\u5316\u3001\u56DE\u5E94\u8981\u627F\u8BA4\u5BF9\u65B9\u6709\u7406\u4E4B\u5904\u5E76\u8BF4\u660E\u5206\u6B67\u5728\u6743\u91CD\u8FD8\u662F\u65B9\u5411\uFF09\u3001\u5404\u81EA\u8868\u6001\uFF08\u6BCF\u4EBA1\u6761\uFF0C\u6536\u675F\u5230\u7528\u6237\u95EE\u9898\uFF09\u3002\u6BCF\u6761\u53D1\u8A00 quoteLabel \u5FC5\u987B\u4ECE\u8BE5\u547D\u7406\u5E08\u7684\u4F9D\u636E\u6807\u7B7E\u4E2D\u7167\u6284\u4E00\u4E2A\u3002\u6700\u540E\u7ED9\u5171\u8BC6\u7ED3\u8BBA\uFF08\u5148\u603B\u7ED3\u8BF4\u7ED3\u8BBA\uFF0C\u518D\u76F4\u767D\u8BB2\u89E3\uFF0C\u8981\u70B9\u6761\u6570\u6309\u5B9E\u9645\u60C5\u51B5\u5B9A\u3001\u4E0D\u8981\u9650\u5236\u8F93\u51FA3\u6761\uFF09\u3002" + master.promptText,
+      "\u5171\u8BC6\u6BCF\u6761\u8981\u70B9\u5FC5\u987B\u56DE\u586B selfCheck \u516B\u9879\u5B8C\u6574\u6027\u81EA\u68C0\uFF08\u5BF9\u5E94\u95EE\u9898\u3001\u5BAB\u4F4D\u661F\u66DC\u652F\u6301\u3001\u56DB\u5316\u5F71\u54CD\u3001\u65F6\u95F4\u5C42\u6B21\u3001\u9650\u5236\u7EBF\u7D22\u3001\u4E09\u6D3E\u5404\u81EA\u8BC1\u636E\u6765\u6E90\u3001\u56FE\u8C31\u4F9D\u636E\u51FA\u5904\u3001\u53D6\u8C61\u73B0\u5B9E\u8D34\u5408\uFF09\uFF0C\u7B54\u4E0D\u4E0A\u660E\u8BF4\u9650\u5236\u3001\u4E0D\u786C\u65AD\u3002\u5171\u8BC6\u7ED3\u8BBA\u5FC5\u987B\u4E0E\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\u88C1\u51B3\u4E00\u81F4\uFF08\u5B9A\u95EE\u9898\u3001\u5B9A\u4E3B\u95EE\u5BAB\u4E09\u65B9\u56DB\u6B63\u3001\u5BAB\u5185\u7EC4\u5408\u56DB\u5BAB\u5408\u770B\u3001\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316\u5206\u5C42\u3001\u98DE\u661F\u8FFD\u6765\u53BB\u4E14\u5355\u6761\u4E0D\u76F4\u63A5\u65AD\u3001\u53E0\u5927\u9650\u6D41\u5E74\u547C\u5E94\u5177\u4F53\u51B2\u7A81\u6761\u4EF6\u5316\u3001\u7ED3\u8BBA\u8FDE\u4F9D\u636E\uFF09\uFF0C\u4E0D\u5F97\u4E09\u4F4D\u5404\u8BF4\u5404\u8BDD\u4E0D\u6536\u675F\u3002\u53EA\u7528\u7ED9\u5B9A\u4E8B\u5B9E\u4E0E\u4F9D\u636E\uFF0C\u4E0D\u865A\u6784\u661F\u66DC\u4F4D\u7F6E\u3001\u56DB\u5316\u6216\u683C\u5C40\uFF1B\u5065\u5EB7/\u6295\u8D44/\u5A5A\u5AC1\u53EA\u8C08\u503E\u5411\uFF1B\u6B63\u6587\u4E0D\u5199\u3014\u4F9D\u636En\u3015\u62EC\u53F7\uFF1B\u7B80\u4F53\u4E2D\u6587\uFF0C\u8BED\u6C14\u50CF\u4E09\u4F4D\u8001\u5E08\u5085\u56F4\u684C\u8BAE\u4E8B\uFF0C\u4E13\u4E1A\u800C\u6709\u6765\u6709\u5F80\u3002"
     ].filter(Boolean).join("\n\n");
     try {
       const out = await ctx.inference.complete(prompt, {
@@ -258,9 +315,13 @@ ${b.facts.map((f) => `- ${f}`).join("\n")}
           verdict: stripInlineCites(p.verdict),
           tone: p.tone,
           detail: stripInlineCites(p.detail),
-          evidence: p.evidence
+          evidence: p.evidence,
+          selfCheck: p.selfCheck
         })),
-        cautions: out.consensus.cautions.map(stripInlineCites),
+        cautions: [
+          ...out.consensus.cautions.map(stripInlineCites),
+          ...master.plan.completeness.complete ? [] : [master.plan.completeness.limitation]
+        ],
         followUps: out.consensus.followUps
       };
       mode = "ai";
@@ -273,7 +334,8 @@ ${b.facts.map((f) => `- ${f}`).join("\n")}
     title: "\u547D\u7406\u5E08\u4F1A\u8BCA",
     facts: bases.flatMap((b) => b.facts.map((f) => `${b.name}\uFF08${b.school}\uFF09\uFF1A${f}`)).slice(0, 14),
     steps: [
-      `\u4F1A\u8BCA\u8DEF\u7531\uFF1A\u95EE\u9898\u300C${question.slice(0, 30)}\u300D\u76F8\u5173\u5BAB ${route.palaces.join("\u3001")}\uFF1B\u4E09\u4F4D\u547D\u7406\u5E08\u5206\u5DE5\u2014\u2014\u5929\u7EAA\u4F20\u4EBA\uFF08\u547D\u8EAB\u798F\u5FB7+\u683C\u5C40\uFF09\uFF0F\u98DE\u661F\u9AD8\u624B\uFF08\u751F\u5E74\u56DB\u5316+\u5BAB\u5E72\u98DE\u5316\uFF09\uFF0F\u4E09\u5408\u6D3E\u8001\u5E08\u5085\uFF08\u4E09\u65B9\u56DB\u6B63+\u5E99\u65FA\u8F85\u715E\uFF09`,
+      `\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\uFF1A\u5B9A\u95EE\u9898\u300C${master.plan.topicLabel}\u300D\u2192\u5B9A\u4E3B\u95EE\u5BAB${master.plan.mainPalace}\u4E09\u65B9\u56DB\u6B63\u2192\u5BAB\u5185\u7EC4\u5408\xB7\u56DB\u5BAB\u5408\u770B\u2192\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316\u2192\u98DE\u661F\u6765\u8DEF\u53BB\u5411\u2192\u53E0\u5927\u9650\u6D41\u5E74${master.plan.limitYearRelation.relation}\u2192\u7ED3\u8BBA\u8FDE\u4F9D\u636E`,
+      `\u4F1A\u8BCA\u8DEF\u7531\uFF1A\u95EE\u9898\u300C${question.slice(0, 30)}\u300D\u4E3B\u95EE\u5BAB${route.mainPalace}\u3001\u56DB\u5BAB ${route.palaces.join("\u3001")}\uFF1B\u4E09\u4F4D\u547D\u7406\u5E08\u5206\u5DE5\u2014\u2014\u5929\u7EAA\u4F20\u4EBA\uFF08\u4E3B\u95EE\u5BAB+\u80CC\u666F\u6821\u51C6\uFF09\uFF0F\u98DE\u661F\u9AD8\u624B\uFF08\u56DB\u5316\u5C42\u7EA7+\u98DE\u5316\u6765\u53BB\uFF09\uFF0F\u4E09\u5408\u6D3E\u8001\u5E08\u5085\uFF08\u5BAB\u5185\u7EC4\u5408+\u56DB\u5BAB\u4F1A\u7167\uFF09`,
       "\u4E09\u8F6E\u53D1\u8A00\uFF1A\u5F00\u573A\u7ACB\u8BBA \u2192 \u4E92\u76F8\u8D28\u8BC1\uFF08\u70B9\u540D\u8FFD\u95EE+\u56DE\u5E94\uFF09\u2192 \u5404\u81EA\u8868\u6001 \u2192 \u5171\u8BC6\u7ED3\u8BBA\uFF1B\u6BCF\u6761\u53D1\u8A00\u5F15\u7528\u4E00\u6761\u56FE\u8C31\u539F\u6587\uFF0C\u670D\u52A1\u7AEF\u6309\u6807\u7B7E\u6302\u56DE\u51FA\u5904",
       `\u56FE\u8C31\u4F9D\u636E\uFF1A\u5929\u7EAA ${bases[0].citations.length} \u6761\u3001\u98DE\u661F ${bases[1].citations.length} \u6761\u3001\u4E09\u5408 ${bases[2].citations.length} \u6761`,
       mode === "ai" ? "AI \u7EC4\u7EC7\u4F1A\u8BCA\u6210\u6587 + \u5171\u8BC6\u4E09\u5C42\u7ED3\u8BBA" : "AI \u4E0D\u53EF\u7528\uFF0C\u5DF2\u56DE\u9000\u56FE\u8C31\u6A21\u677F\u4F1A\u8BCA"
@@ -287,6 +349,7 @@ ${b.facts.map((f) => `- ${f}`).join("\n")}
     ancient: { total: 0, items: [] },
     classNotes: { total: 0, items: [] },
     mode,
+    plan: master.plan,
     brain: null,
     aiNote,
     summary: consensus.summary,
@@ -296,7 +359,8 @@ ${b.facts.map((f) => `- ${f}`).join("\n")}
       verdict: p.verdict,
       tone: p.tone,
       body: p.detail,
-      evidence: p.evidence
+      evidence: p.evidence,
+      selfCheck: p.selfCheck ?? planSelfCheck(master.plan)
     })),
     cautions: consensus.cautions,
     followUps: consensus.followUps
@@ -1106,14 +1170,16 @@ const LAYER_SHORT = {
   hourly: "\u65F6"
 };
 const SCHOOL_LABEL = {
+  combined: "\u4E09\u6D3E\u7ED3\u5408",
   feixing: "\u98DE\u661F",
   sanhe: "\u4E09\u5408",
   sihua: "\u56DB\u5316"
 };
 const SCHOOL_LENS = {
-  feixing: "\u98DE\u661F\u89C6\u89D2\uFF1A\u91CD\u5BAB\u5E72\u98DE\u5316\u4E0E\u56DB\u5316\u843D\u70B9\uFF0C\u6D41\u5E74/\u6D41\u6708/\u6D41\u65E5/\u6D41\u65F6\u56DB\u5316\u53D6\u8BE5\u5C42\u547D\u5BAB\u5BAB\u5E72\uFF08\u4E94\u864E\u9041\u5BAB\u5E72\uFF09\u98DE\u5316\uFF0C\u770B\u98DE\u5316\u5165/\u51B2\u4F55\u5BAB\u3001\u5316\u5FCC\u51B2\u7167\u4F55\u5904\uFF0C\u8BBA\u4E8B\u4EF6\u7684\u6765\u8DEF\u4E0E\u53BB\u5411",
-  sanhe: "\u4E09\u5408\u89C6\u89D2\uFF1A\u91CD\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\u4E0E\u661F\u66DC\u7EC4\u5408\u4EAE\u5EA6\uFF0C\u6D41\u5E74\u56DB\u5316\u53D6\u592A\u5C81\u5929\u5E72\u3001\u6D41\u6708\u53D6\u6708\u5E72\uFF08\u6D41\u65E5\u53D6\u65E5\u5E72\u3001\u6D41\u65F6\u53D6\u65F6\u5E72\uFF09\uFF0C\u770B\u8BE5\u5C42\u547D\u5BAB\u4E09\u65B9\u4F1A\u9F50\u4F55\u661F\u3001\u5409\u715E\u914D\u6BD4\uFF0C\u8BBA\u683C\u5C40\u6C14\u8C61\u4E0E\u627F\u63A5\u529B",
-  sihua: "\u56DB\u5316\u89C6\u89D2\uFF1A\u91CD\u7984\u6743\u79D1\u5FCC\u7684\u56E0\u679C\u94FE\uFF0C\u6D41\u5E74\u56DB\u5316\u53D6\u592A\u5C81\u5929\u5E72\u3001\u6D41\u6708\u53D6\u6708\u5E72\uFF08\u6D41\u65E5\u53D6\u65E5\u5E72\u3001\u6D41\u65F6\u53D6\u65F6\u5E72\uFF09\uFF0C\u770B\u8BE5\u5C42\u56DB\u5316\u4E0E\u751F\u5E74\u56DB\u5316\u53E0\u52A0/\u540C\u661F\u5F15\u52A8\uFF0C\u8BBA\u80FD\u91CF\u751F\u514B\u4E0E\u5E94\u671F\u89E6\u53D1"
+  combined: "\u4E09\u6D3E\u7ED3\u5408\uFF1A\u5B9A\u95EE\u9898\u4E0E\u4E3B\u95EE\u5BAB\u540E\uFF0C\u4E09\u5408\u770B\u7ED3\u6784\u3001\u661F\u66DC\u770B\u8868\u73B0\u3001\u56DB\u5316\u770B\u53D8\u5316\u6027\u8D28\u3001\u98DE\u661F\u770B\u53D8\u5316\u8DEF\u5F84\u3001\u9650\u5E74\u770B\u4EC0\u4E48\u65F6\u5019\u88AB\u89E6\u52A8\uFF0C\u540C\u65F6\u770B\u3001\u7EFC\u5408\u88C1\u51B3\uFF1B\u5355\u6D3E\u4FA7\u91CD\u53EA\u52A0\u6743\uFF0C\u53E6\u4E24\u6D3E\u4ECD\u540C\u770B\u6821\u9A8C",
+  feixing: "\u4FA7\u91CD\u98DE\u661F\u53D8\u5316\u8DEF\u5F84\uFF08\u88C1\u51B3\u6743\u91CD\u52A0\u5927\uFF09\uFF1A\u8FFD\u4E3B\u95EE\u5BAB\u98DE\u51FA\u4E0E\u4ED6\u5BAB\u98DE\u5165\u3001\u5316\u5FCC\u51B2\u7167\u4F55\u5904\uFF0C\u5355\u6761\u98DE\u5316\u4E0D\u76F4\u63A5\u65AD\uFF1B\u4E09\u5408\u7ED3\u6784\u4E0E\u56DB\u5316\u53D8\u5316\u6027\u8D28\u4ECD\u540C\u770B\u6821\u9A8C\uFF0C\u4E09\u6D3E\u7EFC\u5408\u88C1\u51B3",
+  sanhe: "\u4FA7\u91CD\u4E09\u5408\u7ED3\u6784\uFF08\u88C1\u51B3\u6743\u91CD\u52A0\u5927\uFF09\uFF1A\u5148\u8BFB\u4E3B\u95EE\u5BAB\u5BAB\u5185\u7EC4\u5408\uFF0C\u518D\u5408\u770B\u4EE5\u5B83\u4E3A\u4E2D\u5FC3\u7684\u4E09\u65B9\u56DB\u6B63\uFF1B\u56DB\u5316\u53D8\u5316\u6027\u8D28\u4E0E\u98DE\u661F\u53D8\u5316\u8DEF\u5F84\u4ECD\u540C\u770B\u6821\u9A8C\uFF0C\u4E09\u6D3E\u7EFC\u5408\u88C1\u51B3",
+  sihua: "\u4FA7\u91CD\u56DB\u5316\u53D8\u5316\u6027\u8D28\uFF08\u88C1\u51B3\u6743\u91CD\u52A0\u5927\uFF09\uFF1A\u9010\u6761\u6807\u6765\u6E90\u5C42\u7EA7\u3001\u5316\u661F\u3001\u843D\u5BAB\u4E0E\u751F\u5E74\u53E0\u52A0/\u540C\u661F\u5F15\u52A8\uFF1B\u4E09\u5408\u7ED3\u6784\u4E0E\u98DE\u661F\u53D8\u5316\u8DEF\u5F84\u4ECD\u540C\u770B\u6821\u9A8C\uFF0C\u4E09\u6D3E\u7EFC\u5408\u88C1\u51B3"
 };
 const PALACE_ORDER = [
   "\u547D\u5BAB",
@@ -1186,7 +1252,7 @@ function lunarToSolar(year, month, day) {
     const d = new Date(start.getTime() + i * 864e5);
     const parts = fmt.formatToParts(d);
     const ry = Number(parts.find((x) => x.type === "relatedYear")?.value);
-    const m = LUNAR_MONTH_NAMES.indexOf(parts.find((x) => x.type === "month")?.value ?? "") + 1;
+    const m = parseChineseLunarMonth(parts.find((x) => x.type === "month")?.value);
     const dd = Number(parts.find((x) => x.type === "day")?.value ?? 0);
     if (ry === year && m === month && dd === day) return fmtDate(d);
   }
@@ -1204,7 +1270,13 @@ function rearrangedPalaces(chart, layerMingPalace) {
 }
 async function timeLayers(ctx, input, sel, enhance, interpret = true) {
   const chart = castChart(input);
-  const solar = lunarToSolar(sel.year, sel.lunarMonth, sel.lunarDay) ?? `${sel.year}-06-15`;
+  let effectiveLunarDay = sel.lunarDay;
+  let solar = lunarToSolar(sel.year, sel.lunarMonth, effectiveLunarDay);
+  if (!solar && effectiveLunarDay > 29) {
+    effectiveLunarDay = 29;
+    solar = lunarToSolar(sel.year, sel.lunarMonth, effectiveLunarDay);
+  }
+  solar ??= `${sel.year}-06-15`;
   const hour = sel.hourIndex === 0 ? 23 : sel.hourIndex * 2;
   const period = periodFortune(input, solar, hour);
   const keys = ["decadal", "yearly", "monthly", "daily", "hourly"];
@@ -1230,13 +1302,15 @@ async function timeLayers(ctx, input, sel, enhance, interpret = true) {
     const l = layers[k];
     if (!l) return "";
     if (k === "decadal") return `\u53D6\u5927\u9650\u5BAB\u5E72${l.stemBranch.slice(0, 1)}`;
+    if (sel.school === "combined")
+      return `\u56DB\u5316\u53D8\u5316\u6027\u8D28\u53D6${k === "yearly" ? `\u592A\u5C81\u5929\u5E72${l.stemBranch.slice(0, 1)}` : k === "monthly" ? `\u6708\u5E72${l.stemBranch.slice(0, 1)}` : k === "daily" ? `\u65E5\u5E72${l.stemBranch.slice(0, 1)}` : `\u65F6\u5E72${l.stemBranch.slice(0, 1)}`}\uFF0C\u98DE\u661F\u53D8\u5316\u8DEF\u5F84\u53E6\u53D6${LAYER_LABEL[k]}\u547D\u5BAB\u5BAB\u5E72${palaceOf(chart, l.palace)?.stemBranch.slice(0, 1) ?? ""}\u98DE\u5316`;
     if (sel.school === "feixing")
       return `\u53D6${LAYER_LABEL[k]}\u547D\u5BAB\u5BAB\u5E72${palaceOf(chart, l.palace)?.stemBranch.slice(0, 1) ?? ""}\u98DE\u5316`;
     return k === "yearly" ? `\u53D6\u592A\u5C81\u5929\u5E72${l.stemBranch.slice(0, 1)}` : k === "monthly" ? `\u53D6\u6708\u5E72${l.stemBranch.slice(0, 1)}` : k === "daily" ? `\u53D6\u65E5\u5E72${l.stemBranch.slice(0, 1)}` : `\u53D6\u65F6\u5E72${l.stemBranch.slice(0, 1)}`;
   };
   const cur = layers[sel.layer];
   const label = LAYER_LABEL[sel.layer];
-  const dateLabel = `${sel.year}\u5E74${LUNAR_MONTH_NAMES[sel.lunarMonth - 1]}${LUNAR_DAY_NAMES[sel.lunarDay - 1]} ${"\u5B50\u4E11\u5BC5\u536F\u8FB0\u5DF3\u5348\u672A\u7533\u9149\u620C\u4EA5"[sel.hourIndex]}\u65F6\uFF08\u516C\u5386 ${solar}\uFF09`;
+  const dateLabel = `${sel.year}\u5E74${LUNAR_MONTH_NAMES[sel.lunarMonth - 1]}${LUNAR_DAY_NAMES[effectiveLunarDay - 1]} ${"\u5B50\u4E11\u5BC5\u536F\u8FB0\u5DF3\u5348\u672A\u7533\u9149\u620C\u4EA5"[sel.hourIndex]}\u65F6\uFF08\u516C\u5386 ${solar}\uFF09`;
   const layerLine = (k) => {
     const l = layers[k];
     return l ? `${LAYER_LABEL[k]}${l.stemBranch}\uFF0C${LAYER_LABEL[k]}\u547D\u5BAB\u843D\u672C\u547D${l.palace}\uFF0C\u56DB\u5316\uFF08${stemSource(k)}\uFF09\uFF1A${l.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001") || "\u65E0"}` : `${LAYER_LABEL[k]}\uFF1A\u8BE5\u65F6\u70B9\u672A\u8D77\u5927\u9650\uFF08\u7AE5\u9650\uFF09\u6216\u65E0\u6B64\u5C42\u6570\u636E`;
@@ -1251,88 +1325,102 @@ async function timeLayers(ctx, input, sel, enhance, interpret = true) {
   const stacked = cur && natalJi ? cur.mutagen.filter((m) => m.star === natalJi.star).map((m) => `${label}${m.star}\u5316${m.mutagen}\u4E0E\u751F\u5E74\u5316\u5FCC\u540C\u661F\u53E0\u52A0\uFF0C\u5F15\u52A8${m.palace}`) : [];
   const schoolFacts = [];
   const schoolCiteLabels = [];
-  if (cur) {
-    const keyPairs = ["\u547D\u5BAB", "\u5B98\u7984\u5BAB", "\u8D22\u5E1B\u5BAB", "\u592B\u59BB\u5BAB"].map((n) => ({ layerName: n, natal: cur.rearranged.find((x) => x.layerPalace === n)?.natalPalace ?? "" })).filter((x) => x.natal);
-    if (sel.school === "feixing") {
-      for (const { layerName, natal } of keyPairs) {
-        const flies = flyingMutagen(chart, natal);
-        if (!flies.length) continue;
-        schoolFacts.push(
-          `\u98DE\u661F\xB7${label}${layerName}\uFF08\u672C\u547D${natal}\uFF0C${themeOf(natal)}\uFF09\u5BAB\u5E72${flies[0].stem}\u98DE\u5316\uFF1A` + flies.map((f) => `${f.star}\u5316${f.mutagen}\u5165${f.toPalace}${f.toPalace === natal ? "\uFF08\u81EA\u5316\uFF09" : ""}`).join("\u3001") + `\uFF1B\u5316\u5FCC\u51B2\u5BF9\u5BAB${oppositePalace(chart, flies.find((f) => f.mutagen === "\u5FCC")?.toPalace ?? natal)}\u3002`
-        );
-        for (const f of flies.filter((x) => x.mutagen === "\u5FCC" || x.mutagen === "\u7984"))
-          schoolCiteLabels.push({ label: `\u5316${f.mutagen}\u5165${f.toPalace}`, display: `${label}${layerName}\u98DE${f.star}\u5316${f.mutagen}\u5165${f.toPalace}` });
-      }
-      const jiFlyIn = keyPairs.flatMap(({ layerName, natal }) => flyingMutagen(chart, natal).filter((f) => f.mutagen === "\u5FCC" && f.toPalace === cur.palace).map(() => `${label}${layerName}\u98DE\u5316\u5FCC\u5165${label}\u547D\u5BAB\u6240\u5728\u672C\u547D${cur.palace}`));
-      schoolFacts.push(jiFlyIn.length ? `\u98DE\u661F\xB7\u5316\u5FCC\u56DE\u51B2\uFF1A${jiFlyIn.join("\uFF1B")}\uFF0C\u6B64\u5C42\u8BFE\u9898\u76F4\u6307\u81EA\u8EAB\u72B6\u6001\uFF0C\u5B9C\u7559\u4F59\u5730\u3002` : `\u98DE\u661F\xB7\u65E0\u5173\u952E\u5BAB\u98DE\u5316\u5FCC\u5165${label}\u547D\u5BAB\u6240\u5728\u672C\u547D${cur.palace}\uFF0C\u5FCC\u7684\u53BB\u5411\u5728\u5404\u5BAB\u98DE\u5316\u6240\u5165\u4E4B\u5904\u3002`);
-    } else if (sel.school === "sanhe") {
-      const trines = trinePalaces(chart, cur.palace);
-      const group = [cur.palace, ...trines];
-      schoolFacts.push(
-        `\u4E09\u5408\xB7${label}\u547D\u5BAB\uFF08\u672C\u547D${cur.palace}\uFF09\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\uFF1A` + group.map((name) => {
-          const p = palaceOf(chart, name);
-          const majors = (p?.majorStars ?? []).map((s) => `${s.name}${s.brightness ? `(${s.brightness})` : ""}`).join("\u3001");
-          return `${name}\uFF08${majors || `\u65E0\u4E3B\u661F\u501F\u5BF9\u5BAB${majorStarsOf(chart, name).stars.join("\u3001")}`}\uFF09`;
-        }).join("\u3001") + "\u3002"
-      );
-      const jiFu = group.flatMap((name) => (palaceOf(chart, name)?.minorStars ?? []).filter((s) => JI_FU_STARS.includes(s.name)).map((s) => `${s.name}\u5728${name}`));
-      const sha = group.flatMap((name) => (palaceOf(chart, name)?.minorStars ?? []).filter((s) => SHA_STARS.includes(s.name)).map((s) => `${s.name}\u5728${name}`));
-      schoolFacts.push(
-        `\u4E09\u5408\xB7\u4E09\u65B9\u5409\u8F85\uFF1A${jiFu.join("\u3001") || "\u65E0"}\uFF1B\u715E\u661F\uFF1A${sha.join("\u3001") || "\u65E0"}\uFF1B${label}\u56DB\u5316\u843D\u4E09\u65B9\u5185\uFF1A${cur.mutagen.filter((m) => group.includes(m.palace)).map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001") || "\u65E0"}\u3002`
-      );
-      for (const name of group)
-        for (const s of majorStarsOf(chart, name).stars.slice(0, 1))
-          schoolCiteLabels.push({ label: `${s}\u5728${name}` });
-    } else {
-      for (const m of cur.mutagen) {
-        const natalSame = chart.sihua.find((s) => s.star === m.star);
-        const natalSamePalace = chart.sihua.filter((s) => s.palace === m.palace && s.star !== m.star);
-        schoolFacts.push(
-          `\u56DB\u5316\xB7${label}${m.star}\u5316${m.mutagen}\u5165${m.palace}\uFF08${themeOf(m.palace)}\uFF09\uFF0C\u51B2\u5BF9\u5BAB${oppositePalace(chart, m.palace)}` + (natalSame ? `\uFF1B\u4E0E\u751F\u5E74${natalSame.star}${natalSame.mutagen}\u540C\u661F\u53E0\u52A0\uFF08\u751F\u5E74\u5165${natalSame.palace}\uFF09\uFF0C\u5148\u5929\u80FD\u91CF\u6B64\u5C42\u88AB\u5F15\u52A8` : "") + (natalSamePalace.length ? `\uFF1B\u540C\u5BAB\u5DF2\u6709\u751F\u5E74${natalSamePalace.map((s) => `${s.star}${s.mutagen}`).join("\u3001")}\uFF0C\u7984\u5FCC\u540C\u5BAB\u9700\u5206\u5F00\u770B` : "") + "\u3002"
-        );
-        schoolCiteLabels.push({ label: `\u5316${m.mutagen}\u5165${m.palace}`, display: `${label}${m.star}\u5316${m.mutagen}\u5165${m.palace}` });
-      }
-      const untouched = chart.sihua.filter((s) => !cur.mutagen.some((m) => m.star === s.star));
-      if (untouched.length)
-        schoolFacts.push(`\u56DB\u5316\xB7\u751F\u5E74${untouched.map((s) => `${s.star}${s.mutagen}\u5165${s.palace}`).join("\u3001")}\u6B64\u5C42\u672A\u88AB\u540C\u661F\u5F15\u52A8\uFF0C\u5C5E\u80CC\u666F\u80FD\u91CF\u3002`);
-    }
+  const threeSchools = cur ? buildThreeSchools(chart, cur.palace, {
+    focus: sel.school,
+    // 叠大限流年且时间不越级：从大限逐层叠到选中层，权重逐级下降。
+    layers: keys.slice(0, keys.indexOf(sel.layer) + 1).flatMap((k) => {
+      const l = layers[k];
+      return l ? [{
+        label: LAYER_LABEL[k],
+        stemBranch: l.stemBranch,
+        source: `${LAYER_LABEL[k]}\u5C42\u5E72\u652F${l.stemBranch}\uFF0C${stemSource(k)}`,
+        mutagen: l.mutagen,
+        weight: k === "decadal" ? 0.7 : k === "yearly" ? 0.45 : k === "monthly" ? 0.25 : k === "daily" ? 0.14 : 0.08
+      }] : [];
+    })
+  }) : null;
+  if (cur && threeSchools) {
+    schoolFacts.push(
+      `\u5B9A\u95EE\u9898\uFF1A\u89E3\u8BFB\u9009\u4E2D${label}\u5C42\uFF08${dateLabel}\uFF09\uFF1B\u5B9A\u4E3B\u95EE\u5BAB\uFF1A${label}\u547D\u5BAB\u843D\u672C\u547D${cur.palace}\uFF0C\u4E09\u65B9\u56DB\u6B63\u4EE5${cur.palace}\u4E3A\u4E2D\u5FC3\uFF0C\u4E0D\u5957\u672C\u547D\u547D\u5BAB\u7EC4\u5408\u3002`,
+      ...threeSchools.sanhe.facts,
+      ...threeSchools.sihua.facts,
+      ...threeSchools.feixing.facts
+    );
+    const group = [cur.palace, ...trinePalaces(chart, cur.palace)];
+    for (const name of group)
+      for (const star of majorStarsOf(chart, name).stars.slice(0, 1))
+        schoolCiteLabels.push({ label: `${star}\u5728${name}` });
+    for (const m of cur.mutagen)
+      schoolCiteLabels.push({
+        label: `\u5316${m.mutagen}\u5165${m.palace}`,
+        display: `${label}\u5C42${m.star}\u5316${m.mutagen}\u5165${m.palace}`
+      });
+    for (const f of flyingMutagen(chart, cur.palace).filter((item) => item.mutagen === "\u7984" || item.mutagen === "\u5FCC"))
+      schoolCiteLabels.push({
+        label: `\u5316${f.mutagen}\u5165${f.toPalace}`,
+        display: `${cur.palace}\u98DE${f.star}\u5316${f.mutagen}\u5165${f.toPalace}`
+      });
   }
   const facts = [
-    `\u9009\u4E2D\u65F6\u95F4\u5C42\uFF1A${label}\uFF1B\u65F6\u70B9\uFF1A${dateLabel}\uFF1B\u6D41\u6D3E\u89C6\u89D2\uFF1A${SCHOOL_LABEL[sel.school]}\uFF08${SCHOOL_LENS[sel.school]}\uFF09`,
+    `\u9009\u4E2D\u65F6\u95F4\u5C42\uFF1A${label}\uFF1B\u65F6\u70B9\uFF1A${dateLabel}\uFF1B\u5206\u6790\u53E3\u5F84\uFF1A${SCHOOL_LABEL[sel.school]}\uFF08${SCHOOL_LENS[sel.school]}\uFF09`,
+    "\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\uFF1A\u5B9A\u95EE\u9898\u2192\u5B9A\u4E3B\u95EE\u5BAB\xB7\u4E09\u65B9\u56DB\u6B63\u2192\u5BAB\u5185\u7EC4\u5408\xB7\u56DB\u5BAB\u5408\u770B\u2192\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316\u2192\u98DE\u661F\u6765\u8DEF\u53BB\u5411\u2192\u53E0\u5927\u9650\u6D41\u5E74\u2192\u7ED3\u8BBA\u8FDE\u4F9D\u636E\u3002\u53E3\u8BC0\uFF1A\u4E09\u5408\u770B\u7ED3\u6784\uFF0C\u661F\u66DC\u770B\u8868\u73B0\uFF0C\u56DB\u5316\u770B\u53D8\u5316\u6027\u8D28\uFF0C\u98DE\u661F\u770B\u53D8\u5316\u8DEF\u5F84\uFF0C\u9650\u5E74\u770B\u4EC0\u4E48\u65F6\u5019\u88AB\u89E6\u52A8\uFF1B\u672C\u547D\u5B9A\u5E95\u5B50\u3001\u5927\u9650\u5B9A\u5341\u5E74\u6C14\u5019\u3001\u6D41\u5E74\u5B9A\u5F53\u5E74\u89E6\u53D1\u3001\u6D41\u6708/\u6D41\u65E5/\u6D41\u65F6\u53EA\u5B9A\u7A97\u53E3\u5F3A\u5F31\uFF0C\u4E0B\u5C42\u4E0D\u63A8\u7FFB\u4E0A\u5C42\u3002",
     "\u8FD0\u9650\u6846\u67B6\u5404\u6D3E\u5171\u7528\uFF1A\u6D41\u6708\u547D\u5BAB\u7528\u6597\u541B\u6CD5\uFF08\u592A\u5C81\u5BAB\u8D77\u6B63\u6708\u9006\u6570\u751F\u6708\u3001\u987A\u6570\u751F\u65F6\uFF09\uFF0C\u6D41\u65E5\u81EA\u6D41\u6708\u5BAB\u8D77\u521D\u4E00\u987A\u884C\uFF0C\u6D41\u65F6\u81EA\u6D41\u65E5\u5BAB\u8D77\u5B50\u65F6\u987A\u884C\uFF1B\u5404\u6D3E\u5DEE\u522B\u53EA\u5728\u56DB\u5316\u53D6\u5E72\u53E3\u5F84\uFF08\u89C1\u5404\u5C42\u6807\u6CE8\uFF09\u3002",
     ...keys.map(layerLine),
     keyRearranged ? `\u5BAB\u4F4D\u91CD\u6392\u8981\u70B9\uFF1A${keyRearranged}` : "",
     ...schoolFacts,
+    ...threeSchools ? [
+      `\u4E09\u6D3E\u7EFC\u5408\u88C1\u51B3\uFF1A${threeSchools.agreement}\u3002${threeSchools.verdict}${threeSchools.arbitration}`
+    ] : [],
     ...stacked,
     `\u751F\u5E74\u56DB\u5316\uFF1A${chart.sihua.map((s) => `${s.star}${s.mutagen.startsWith("\u5316") ? s.mutagen : `\u5316${s.mutagen}`}\u5165${s.palace}`).join("\u3001")}`
   ].filter(Boolean);
   const citations = dedupeCitations((await Promise.all([
     citeNode(ctx, label),
-    citeNode(ctx, SCHOOL_LABEL[sel.school]),
+    citeNode(ctx, "\u4E09\u5408"),
+    citeNode(ctx, "\u98DE\u661F"),
+    citeNode(ctx, "\u56DB\u5316"),
     ...cur?.mutagen.filter((m) => m.mutagen === "\u5FCC" || m.mutagen === "\u7984").map((m) => citeNode(ctx, `${m.star}\u5728${m.palace}`)) ?? [],
     ...cur ? [citeNode(ctx, cur.palace)] : [],
-    ...schoolCiteLabels.slice(0, 4).map((c) => citeNode(ctx, c.label, c.display))
-  ])).filter((c) => !!c), 8);
+    ...schoolCiteLabels.slice(0, 6).map((c) => citeNode(ctx, c.label, c.display))
+  ])).filter((c) => !!c), 10);
   const reasoning = {
-    title: `${SCHOOL_LABEL[sel.school]}\u89C6\u89D2 \xB7 ${label}\u5C42\u89E3\u8BFB`,
+    title: `${SCHOOL_LABEL[sel.school]} \xB7 ${label}\u5C42\u89E3\u8BFB`,
     facts,
     steps: [
-      "\u65F6\u95F4\u5C42\u7531 iztro horoscope \u786E\u5B9A\u6027\u7ED9\u51FA\u5E72\u652F/\u547D\u5BAB\u843D\u70B9/\u56DB\u5316\uFF0C\u5BAB\u4F4D\u6309\u8BE5\u5C42\u547D\u5BAB\u9006\u5E03\u91CD\u6392",
-      `\u6D41\u6D3E\u89C6\u89D2\uFF1A${SCHOOL_LENS[sel.school]}`,
+      "\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\uFF1A\u5B9A\u95EE\u9898\u2192\u5B9A\u4E3B\u95EE\u5BAB\xB7\u4E09\u65B9\u56DB\u6B63\u2192\u5BAB\u5185\u7EC4\u5408\xB7\u56DB\u5BAB\u5408\u770B\u2192\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316\u2192\u98DE\u661F\u6765\u8DEF\u53BB\u5411\u2192\u53E0\u5927\u9650\u6D41\u5E74\u2192\u7ED3\u8BBA\u8FDE\u4F9D\u636E",
+      "\u65F6\u95F4\u5C42\u7531 iztro horoscope \u786E\u5B9A\u6027\u7ED9\u51FA\u5E72\u652F/\u547D\u5BAB\u843D\u70B9/\u56DB\u5316\uFF0C\u5BAB\u4F4D\u6309\u8BE5\u5C42\u547D\u5BAB\u9006\u5E03\u91CD\u6392\uFF1B\u53E0\u5927\u9650\u6D41\u5E74\u4ECE\u5927\u9650\u9010\u5C42\u964D\u6743\u5230\u9009\u4E2D\u5C42\uFF0C\u547C\u5E94\u5177\u4F53\u3001\u51B2\u7A81\u6761\u4EF6\u5224\u65AD",
+      `\u5206\u6790\u53E3\u5F84\uFF1A${SCHOOL_LENS[sel.school]}`,
+      ...threeSchools ? [`\u4E09\u6D3E\u88C1\u51B3\uFF1A${threeSchools.agreement}\u2014\u2014${threeSchools.verdict}`] : [],
       "\u6D41\u6708/\u6D41\u65E5\u6309\u519C\u5386\u6708\u65E5\u5B9A\u4F4D\u516C\u5386\u65E5\u671F\uFF08\u8DF3\u95F0\u6708\uFF09\uFF0C\u6D41\u65F6\u6309\u65F6\u8FB0\u4E2D\u70B9\u53D6\u6837"
     ],
-    conclusion: cur ? `${label}${cur.stemBranch}\uFF0C${label}\u547D\u5BAB\u843D\u672C\u547D${cur.palace}\uFF08${themeOf(cur.palace)}\uFF09\uFF0C\u56DB\u5316${cur.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001")}\u3002${keyRearranged}\u3002\u4EE5${SCHOOL_LABEL[sel.school]}\u89C6\u89D2\u770B\uFF0C\u6B64\u5C42\u91CD\u5FC3\u5728${cur.palace}\u6240\u4E3B\u7684${themeOf(cur.palace)}\uFF0C` + (schoolFacts.length ? `${schoolFacts.join("")}` : "") + `\u5316\u5FCC\u6240\u5165\u4E4B\u5BAB\u5B9C\u7559\u4F59\u5730\u3001\u5316\u7984\u6240\u5165\u4E4B\u5BAB\u53EF\u987A\u52BF\u7528\u529B\uFF0C\u53EA\u8C08\u503E\u5411\u4E0D\u4F5C\u65AD\u8A00\u3002` : `\u8BE5\u65F6\u70B9${label}\u5C42\u65E0\u6570\u636E\uFF08\u53EF\u80FD\u5C1A\u5728\u7AE5\u9650\u3001\u672A\u8D77\u5927\u9650\uFF09\uFF0C\u4E0D\u786C\u51D1\u89E3\u8BFB\uFF1B\u53EF\u5207\u6362\u5230\u6D41\u5E74/\u6D41\u6708\u5C42\u67E5\u770B\u3002`,
+    conclusion: cur ? `${label}${cur.stemBranch}\uFF0C${label}\u547D\u5BAB\u843D\u672C\u547D${cur.palace}\uFF08${themeOf(cur.palace)}\uFF09\uFF0C\u56DB\u5316${cur.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001")}\u3002${keyRearranged}\u3002\u7ED3\u8BBA\u8FDE\u4F9D\u636E\u770B\u6B64\u5C42\uFF08\u4E3B\u95EE\u5BAB${cur.palace}\u6240\u4E3B\u7684${themeOf(cur.palace)}\uFF09\uFF1A` + (threeSchools ? `${threeSchools.verdict}` : "") + (schoolFacts.length ? `${schoolFacts.join("")}` : "") + `\u5316\u5FCC\u6240\u5165\u4E4B\u5BAB\u5B9C\u7559\u4F59\u5730\u3001\u5316\u7984\u6240\u5165\u4E4B\u5BAB\u53EF\u987A\u52BF\u7528\u529B\uFF0C\u53EA\u8C08\u503E\u5411\u4E0D\u4F5C\u65AD\u8A00\u3002` : `\u8BE5\u65F6\u70B9${label}\u5C42\u65E0\u6570\u636E\uFF08\u53EF\u80FD\u5C1A\u5728\u7AE5\u9650\u3001\u672A\u8D77\u5927\u9650\uFF09\uFF0C\u4E0D\u786C\u51D1\u89E3\u8BFB\uFF1B\u53EF\u5207\u6362\u5230\u6D41\u5E74/\u6D41\u6708\u5C42\u67E5\u770B\u3002`,
     citations,
     nodes: [],
     connections: [],
     path: [],
     found: !!cur,
     ancient: { total: 0, items: [] },
-    classNotes: { total: 0, items: [] }
+    classNotes: { total: 0, items: [] },
+    focusYear: sel.year,
+    focusPalace: cur?.palace ?? null,
+    focusLayer: cur ? {
+      layer: sel.layer,
+      label,
+      dateLabel,
+      year: sel.year,
+      solarDate: solar,
+      hour,
+      lunarMonth: sel.lunarMonth,
+      lunarDay: effectiveLunarDay,
+      hourIndex: sel.hourIndex,
+      stemBranch: cur.stemBranch,
+      palace: cur.palace,
+      mutagen: cur.mutagen
+    } : null
   };
   const aiReasoning = cur && interpret ? await enhance(
     reasoning,
-    `\u4EE5${SCHOOL_LABEL[sel.school]}\u6D3E\u89C6\u89D2\u89E3\u8BFB\u6211\u9009\u4E2D\u7684${label}\u5C42\uFF08${dateLabel}\uFF09\uFF0C\u5F00\u5934\u6807\u660E\u5F53\u524D\u662F${SCHOOL_LABEL[sel.school]}\u89C6\u89D2\uFF1A` + (sel.school === "feixing" ? `\u91CD\u70B9\u8BB2\u8BE5\u5C42\u547D/\u5B98/\u8D22/\u592B\u59BB\u5BAB\u7684\u5BAB\u5E72\u98DE\u5316\u5165\u4F55\u5BAB\u3001\u5316\u5FCC\u51B2\u7167\u4F55\u5904\u3001\u4E8B\u4EF6\u6765\u8DEF\u53BB\u5411\uFF0C` : sel.school === "sanhe" ? `\u91CD\u70B9\u8BB2\u8BE5\u5C42\u547D\u5BAB\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167\u4F55\u661F\u3001\u4E3B\u661F\u4EAE\u5EA6\u4E0E\u5409\u715E\u914D\u6BD4\u3001\u683C\u5C40\u6C14\u8C61\u4E0E\u627F\u63A5\u529B\uFF0C` : `\u91CD\u70B9\u8BB2\u8BE5\u5C42\u56DB\u5316\u9010\u6761\u843D\u5BAB\u3001\u4E0E\u751F\u5E74\u56DB\u5316\u540C\u661F/\u540C\u5BAB\u53E0\u52A0\u5F15\u52A8\u3001\u7984\u5FCC\u80FD\u91CF\u751F\u514B\uFF0C`) + `\u5E76\u4EA4\u4EE3\u8BE5\u5C42\u547D\u5BAB\u843D\u70B9\u4E0E\u5BAB\u4F4D\u91CD\u6392\uFF0C\u4E13\u4E1A\u5224\u8BED+\u8BF4\u4EBA\u8BDD\uFF0C\u53EA\u8C08\u503E\u5411`
+    `\u6309\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\u89E3\u8BFB\u6211\u9009\u4E2D\u7684${label}\u5C42\uFF08${dateLabel}\uFF0C${label}\u547D\u5BAB\u843D\u672C\u547D${cur.palace}\uFF09\uFF1A\u5148\u5B9A\u95EE\u9898\uFF0C\u518D\u5B9A${cur.palace}\u7EBF\u4E3A\u4E3B\u95EE\u5BAB\u5E76\u4EE5\u5B83\u4E3A\u4E2D\u5FC3\u627E\u4E09\u65B9\u56DB\u6B63\uFF08\u4E0D\u80FD\u5957\u547D\u5BAB\u7EC4\u5408\uFF09\uFF0C\u5148\u8BFB${cur.palace}\u5BAB\u5185\u661F\u66DC\u7EC4\u5408\u518D\u5408\u770B\u56DB\u5BAB\uFF1B\u518D\u6807\u751F\u5E74\u56DB\u5316\u4E0E\u5927\u9650\u3001\u6D41\u5E74\u9010\u5C42\u5230${label}\u7684\u8FD0\u9650\u56DB\u5316\uFF0C\u5199\u6E05\u6765\u6E90\u5C42\u7EA7\u3001\u5316\u661F\u3001\u843D\u5BAB\u4E0E\u53E0\u52A0\uFF1B\u518D\u8FFD\u98DE\u661F\u4ECE\u54EA\u6765\u5230\u54EA\u91CC\uFF0C\u5355\u6761\u98DE\u5316\u4E0D\u76F4\u63A5\u65AD\uFF1B\u4E09\u6D3E\u540C\u65F6\u770B\u3001\u7EFC\u5408\u88C1\u51B3` + (sel.school === "combined" ? `\uFF0C` : `\uFF0C\u672C\u8F6E\u4EE5${SCHOOL_LABEL[sel.school]}\u4E3A\u4FA7\u91CD\u4F46\u53E6\u4E24\u6D3E\u4ECD\u4F5C\u6821\u9A8C\uFF0C`) + `\u518D\u53E0\u5927\u9650\u6D41\u5E74\u4E14\u65F6\u95F4\u4E0D\u8D8A\u7EA7\uFF0C\u547C\u5E94\u5219\u5177\u4F53\u3001\u51B2\u7A81\u5219\u6761\u4EF6\u5224\u65AD\uFF0C\u6700\u540E\u7ED3\u8BBA\u8FDE\u4F9D\u636E\uFF08\u4E3B\u9898\u3001\u5BAB\u4F4D\u661F\u66DC\u3001\u56DB\u5316\u5F15\u52A8\u3001\u65F6\u95F4\u8303\u56F4\uFF09\uFF1B\u4EA4\u4EE3\u8BE5\u5C42\u547D\u5BAB\u843D\u70B9\u4E0E\u5BAB\u4F4D\u91CD\u6392\uFF0C\u4E13\u4E1A\u5224\u8BED+\u8BF4\u4EBA\u8BDD\uFF0C\u53EA\u8C08\u503E\u5411`
   ) : { ...reasoning, mode: "template", brain: null, aiNote: null, summary: "", summaryPlain: "", sections: [], cautions: [], followUps: [] };
   return {
     school: sel.school,
@@ -1342,7 +1430,11 @@ async function timeLayers(ctx, input, sel, enhance, interpret = true) {
     dateLabel,
     solarDate: solar,
     layers,
-    palaces: cur ? [.../* @__PURE__ */ new Set([cur.palace, ...cur.mutagen.map((m) => m.palace)])] : [],
+    palaces: cur ? [.../* @__PURE__ */ new Set([
+      cur.palace,
+      ...cur.mutagen.map((m) => m.palace),
+      ...threeSchools?.palaces ?? []
+    ])] : [],
     reasoning: aiReasoning
   };
 }

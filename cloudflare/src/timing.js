@@ -1,5 +1,5 @@
 // 由 Space 版 server/src/timing.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
-import { fortuneTimeline} from "./cast-space.js";
+import { fortuneTimeline } from "./cast-space.js";
 const TOPIC_ROUTES = [
   {
     re: /子女|生孩子|生育|怀孕|备孕|要孩子|生娃|二胎|三胎|宝宝|当妈|当爸/,

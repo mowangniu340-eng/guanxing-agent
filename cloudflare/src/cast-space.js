@@ -37,6 +37,31 @@ function trueSolarTime(date, longitude) {
 function hourIndex(hour) {
   return Math.floor((hour + 1) % 24 / 2);
 }
+const CHINESE_LUNAR_MONTHS = {
+  "\u6B63\u6708": 1,
+  "\u4E00\u6708": 1,
+  "\u4E8C\u6708": 2,
+  "\u4E09\u6708": 3,
+  "\u56DB\u6708": 4,
+  "\u4E94\u6708": 5,
+  "\u516D\u6708": 6,
+  "\u4E03\u6708": 7,
+  "\u516B\u6708": 8,
+  "\u4E5D\u6708": 9,
+  "\u5341\u6708": 10,
+  // Intl 中国历把十一月写成「十一月」，产品文案则称「冬月」，两者都认。
+  "\u5341\u4E00\u6708": 11,
+  "\u51AC\u6708": 11,
+  "\u5341\u4E8C\u6708": 12,
+  "\u814A\u6708": 12
+};
+function parseChineseLunarMonth(value) {
+  const clean = value?.trim() ?? "";
+  if (!clean || clean.startsWith("\u95F0")) return 0;
+  const numeric = Number(clean.replace(/月$/, ""));
+  if (Number.isInteger(numeric) && numeric >= 1 && numeric <= 12) return numeric;
+  return CHINESE_LUNAR_MONTHS[clean] ?? 0;
+}
 const BRANCH_ORDER = ["\u5B50", "\u4E11", "\u5BC5", "\u536F", "\u8FB0", "\u5DF3", "\u5348", "\u672A", "\u7533", "\u9149", "\u620C", "\u4EA5"];
 function patternContext(palaces, sihua) {
   const sorted = [...palaces].sort((a, b) => BRANCH_ORDER.indexOf(a.stemBranch.slice(-1)) - BRANCH_ORDER.indexOf(b.stemBranch.slice(-1)));
@@ -389,6 +414,7 @@ export {
   dailyFortune,
   fortuneTimeline,
   hourIndex,
+  parseChineseLunarMonth,
   periodFortune,
   trueSolarTime
 };

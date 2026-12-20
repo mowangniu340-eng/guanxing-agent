@@ -1,5 +1,5 @@
 // 由 Space 版 server/src/report.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
-import { chartSubgraph, getNode} from "./graph-reasoning.js";
+import { chartSubgraph, getNode } from "./graph-reasoning.js";
 const DISCLAIMER = "\u672C\u62A5\u544A\u4E3A\u4F20\u7EDF\u6587\u5316\u5B66\u4E60\u4E0E\u5A31\u4E50\u53C2\u8003\uFF0C\u4E0D\u6784\u6210\u533B\u7597\u3001\u6295\u8D44\u3001\u5A5A\u5AC1\u7B49\u91CD\u5927\u51B3\u7B56\u4F9D\u636E\u3002";
 const THEME_PALACES = {
   "\u672C\u547D\u603B\u89C8": ["\u547D\u5BAB", "\u798F\u5FB7\u5BAB", "\u8FC1\u79FB\u5BAB"],

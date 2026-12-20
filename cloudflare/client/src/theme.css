@@ -83,6 +83,10 @@
      暖米在下方覆写为半透明古铜线+白光晕（深棕粗虚线压浅底太凶） */
   --chart-line: var(--gold-bright);
   --chart-halo: var(--bg);
+  /* 盘面连线分类色：格局条件=粉点划线、靶宫指向=象牙白点线，
+     与四化（绿/紫/蓝/红实线）及三方四正（金虚线）一眼分开 */
+  --pattern-line: #f0a6c0;
+  --target-line: #e9e4d8;
   --on-lu: #0c2416;
   --on-quan: #1d1033;
   --radius: 16px;
@@ -211,6 +215,8 @@
   --gold: #8f6214;
   --chart-line: rgba(150,106,30,0.62);
   --chart-halo: rgba(255,255,255,0.92);
+  --pattern-line: #b03a6b;
+  --target-line: #4a463c;
   --on-lu: #f2fbf4;
   --on-quan: #f4f0ff;
   --gold-bright: #7c5518;
@@ -394,6 +400,47 @@ body, body * {
   50% { opacity: 1; }
 }
 .trine-net { animation: trine-breathe 2.6s ease-in-out infinite; }
+
+/* ---------- 看盘路径星轨 + 命盘投影 + 证据星图 ---------- */
+/* 星轨流光：金色虚线沿弧线向结论方向流动 */
+.star-track-flow {
+  stroke-dasharray: 6 6;
+  animation: flow-dash 0.9s linear infinite;
+}
+/* 当前步节点光环呼吸 */
+@keyframes star-node-halo {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 55%, transparent),
+    0 0 18px color-mix(in srgb, var(--gold) 75%, transparent); }
+  50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--gold) 0%, transparent),
+    0 0 24px color-mix(in srgb, var(--gold) 90%, transparent); }
+}
+.star-node-selected { animation: star-node-halo 1.9s ease-in-out infinite; }
+/* 证据星图全屏抽屉：自右滑入（motion-safe 才启用） */
+@keyframes drawer-in {
+  from { opacity: 0; transform: translateX(48px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+/* 星图/投影底衬：细星点（径向渐变平铺，不抢节点） */
+.starfield-bg {
+  background-image:
+    radial-gradient(circle at 12% 22%, color-mix(in srgb, var(--gold-bright) 55%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 78% 14%, color-mix(in srgb, var(--text) 42%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 34% 68%, color-mix(in srgb, var(--gold) 48%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 62% 44%, color-mix(in srgb, var(--text) 34%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 90% 76%, color-mix(in srgb, var(--gold-bright) 46%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 6% 86%, color-mix(in srgb, var(--text) 36%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 48% 10%, color-mix(in srgb, var(--gold) 40%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 24% 44%, color-mix(in srgb, var(--text) 30%, transparent) 0 1px, transparent 1.6px);
+}
+/* 小命盘投影格：亮起/熄灭平滑过渡 */
+.mini-palace {
+  transition: background-color 0.4s ease, border-color 0.4s ease,
+    opacity 0.4s ease, box-shadow 0.4s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-track-flow, .star-node-selected { animation: none; }
+  .mini-palace, .evidence-node { transition: none; }
+}
 
 /* 宫位翻牌详解 */
 @keyframes flip-in {
