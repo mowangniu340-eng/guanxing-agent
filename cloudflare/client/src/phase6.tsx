@@ -132,7 +132,7 @@ export function AgeRecommendations({ birthDate, pending, onAsk }: {
   // 默认只留一行摘要，推荐问题点开再看，不挤占对话区
   const [open, setOpen] = useState(false);
   return (
-    <div className="mb-1.5" aria-label={`年龄段智能推荐，${band.label}`}>
+    <div className="age-rec mb-1.5" aria-label={`年龄段智能推荐，${band.label}`}>
       <button type="button" aria-expanded={open}
         aria-label={`${band.label}推荐解读重点：${band.focus}。${open ? "收起" : "展开"}推荐问题`}
         onClick={() => setOpen((v) => !v)}

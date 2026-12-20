@@ -43,13 +43,13 @@ export function UserChip({ user, onClick }: { user: AuthUser | null; onClick: ()
   return (
     <button type="button" onClick={onClick}
       aria-label={user ? `账号管理，当前用户${user.displayName}` : "游客模式，点击登录或注册"}
-      className="flex shrink-0 items-center gap-2 py-1 pl-0.5 pr-1 text-sm">
+      className="user-chip flex shrink-0 items-center gap-2 py-1 pl-0.5 pr-1 text-sm">
       {user
         ? <MyAvatar name={user.displayName} size={28} />
         : <AvatarView name="客" spec={null} size={28} />}
       <span className="max-w-24 truncate font-bold">{user ? user.displayName : "游客"}</span>
       {user?.role === "admin" && (
-        <span className="rounded-[4px] border border-[var(--vermillion)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--vermillion)]">管理员</span>
+        <span className="admin-badge rounded-[4px] border border-[var(--vermillion)]/60 px-1.5 py-px text-[10px] font-bold text-[var(--vermillion)]">管理员</span>
       )}
     </button>
   );
@@ -574,11 +574,6 @@ function LoginCanvas() {
         ctx.fillText("北 极 星", px + 16, py);
       }
     };
-    /* 手机端卡下挖空：缓存登录卡矩形（每 30 帧刷新一次，应对
-       注册/登录切换与键盘顶起），draw 末尾把卡下星辰清掉，
-       特效只在卡外动，卡片区域不再逐帧重绘。桌面不挖。 */
-    let shieldFrame = 0;
-    let shieldRect: { x: number; y: number; w: number; h: number } | null = null;
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h);
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
@@ -733,13 +728,16 @@ function LoginCanvas() {
         ctx.beginPath(); ctx.arc(w / 2, h / 2, rr * 0.82, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      if (w <= 768) {
-        if (shieldFrame++ % 30 === 0 || !shieldRect) {
-          const el = document.querySelector(".login-card-premium");
-          const r = el?.getBoundingClientRect();
-          shieldRect = r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+      /* 移动端（≤768px）：挖空登录卡矩形下的星辰。卡片已置顶为
+         独立合成层、卡下另有实底遮罩，这里再让 Canvas 本身不在
+         卡下逐帧重绘，三重隔离，底下特效刷新不再影响卡片局部闪动。
+         Canvas 为 fixed 全屏，卡片视口坐标即画布 CSS 坐标。 */
+      if (window.innerWidth <= 768) {
+        const card = document.querySelector(".login-card-premium");
+        if (card) {
+          const r = card.getBoundingClientRect();
+          ctx.clearRect(r.left - 3, r.top - 3, r.width + 6, r.height + 6);
         }
-        if (shieldRect) ctx.clearRect(shieldRect.x - 4, shieldRect.y - 4, shieldRect.w + 8, shieldRect.h + 8);
       }
     };
     resize();
@@ -1180,15 +1178,16 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
       <SafeAreaTopScrim backgroundColor="var(--login-scrim)" />
       <LoginBackdrop />
       {/* 主题切换：右上角悬浮，点击轮换下一套（全站同步并记住） */}
-      <div className="absolute right-4 top-3 z-20 pt-safe">
+      <div className="login-theme-switch absolute right-4 top-3 z-20 pt-safe">
         <ThemeSwitcher />
       </div>
       {/* 卡片严格居中；星轨仪在右侧若隐若现，左侧星空留白 */}
       <main className="relative z-10 flex min-h-dvh-safe w-full flex-col items-center justify-center px-4 py-8 pb-safe sm:px-10">
-        {/* 主体：毛玻璃金边卡——半透明让星尘透过、细金边、内侧高光 */}
-        <div className="relative w-full max-w-[440px]">
-          {/* 手机端卡下实底遮罩：盖住卡片矩形下的星辰/星轨，
-              z 在 backdrop(z-0) 与卡片(z-30) 之间；桌面隐藏。 */}
+        {/* 主体：毛玻璃金边卡——半透明让星尘透过、细金边、内侧高光。
+            外包 wrapper 承载移动端卡下实底遮罩（login-card-shield，
+            桌面隐藏）：遮罩介于星辰 backdrop 与卡片之间，卡片置顶
+            独立合成层，底下特效逐帧刷新不再透到卡面局部闪动。 */}
+        <div className="login-card-wrap relative w-full max-w-[440px]">
           <div aria-hidden="true" className="login-card-shield" />
           <div className="login-rise login-card-premium relative w-full rounded-[22px] px-6 pb-7 pt-8 sm:px-10">
           {/* 内框细金线 + 顶部光泽：双层发丝框是高级感的关键 */}
@@ -1865,13 +1864,17 @@ function AdminTab({ me, flash, fail }: {
         token: getToken(),
         githubClientId: ghClientId.trim(),
         googleClientId: googleClientId.trim(),
+        githubClientSecret: ghSecret.trim() || undefined,
+        googleClientSecret: googleSecret.trim() || undefined,
+        clearGithubSecret: clearGhSecret || undefined,
+        clearGoogleSecret: clearGoogleSecret || undefined,
       });
       if (r.ok) {
         setGhSecret(""); setGoogleSecret("");
         setClearGhSecret(false); setClearGoogleSecret(false);
         setGhSecretConfigured(r.githubSecretConfigured);
         setGoogleSecretConfigured(r.googleSecretConfigured);
-        flash("Client ID 已保存；Client Secret 请确认已填入 Cloudflare Worker secret，齐备后登录页立即启用。");
+        flash("第三方一键登录配置已保存，登录页立即生效（Client ID 与 Client Secret 齐备才启用）。");
       } else fail(r.error || "保存失败，请重试。");
     } catch { fail("保存失败，请稍后重试。"); } finally { setBusy(""); }
   };
@@ -1915,10 +1918,8 @@ function AdminTab({ me, flash, fail }: {
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">第三方一键登录</p>
         <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
           点按钮直接跳 GitHub / Google 授权页登录，不再输授权码。
-          每家需同时配置 Client ID 与 Client Secret 才启用（跳转授权换令牌需要密钥）；
-          Client ID 在下方保存；Client Secret 不经本站保存，请在 Cloudflare 后台
-          Worker「guanxing」→ Settings → Variables and Secrets 里以 Secret 类型填入
-          GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET（不要填到这里，也不要发到聊天）。
+          每家需同时填 Client ID 与 Client Secret 才启用（跳转授权换令牌需要密钥）；
+          Secret 加密保存、只写不回显，留空保存保持原样，勾选清空即停用。
           下方回调 URL 是当前站点要登记的完整地址，在哪个域名用一键登录，
           就把该域名下的回调 URL 原样登记到对应控制台（每个域名各登记一份）。
         </p>
@@ -1928,10 +1929,24 @@ function AdminTab({ me, flash, fail }: {
         <input id="cfg-github" type="text" value={ghClientId} {...FIELDS.adminSetAuthConfig.githubClientId}
           autoCapitalize="none" placeholder="未配置"
           onChange={(e) => setGhClientId(e.target.value)} className={inputCls} />
-        <p className="mt-3 text-[12px] leading-5 text-[var(--dim)]">
-          GitHub Client Secret（Worker secret：<code>GITHUB_CLIENT_SECRET</code>）
-          {ghSecretConfigured ? "（已配置）" : "（未配置，请到 Cloudflare 后台填入）"}
-        </p>
+        <label htmlFor="cfg-github-secret" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          GitHub Client Secret
+          <span className="ml-1.5 font-normal">
+            {ghSecretConfigured ? "（已配置，留空不改，填新值替换）" : "（未配置）"}
+          </span>
+        </label>
+        <input id="cfg-github-secret" value={ghSecret} {...FIELDS.adminSetAuthConfig.githubClientSecret}
+          type="password" autoComplete="new-password" autoCapitalize="none"
+          placeholder={ghSecretConfigured ? "已配置，不回显" : "填入 GitHub Client Secret"}
+          onChange={(e) => setGhSecret(e.target.value)} className={inputCls} />
+        {ghSecretConfigured && (
+          <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[12px] text-[var(--dim)]">
+            <input type="checkbox" checked={clearGhSecret}
+              onChange={(e) => setClearGhSecret(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[var(--gold)]" />
+            清空 GitHub Client Secret（停用 GitHub 一键登录）
+          </label>
+        )}
         <label htmlFor="cfg-github-callback" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
           GitHub 回调 URL（登记到 OAuth App 的 Authorization callback URL）
         </label>
@@ -1948,7 +1963,7 @@ function AdminTab({ me, flash, fail }: {
         <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
           GitHub → Settings → Developer settings → OAuth Apps：Homepage URL 填本站根地址，
           Authorization callback URL 填上方回调 URL；复制 Client ID，
-          生成 Client Secret 后填到 Cloudflare Worker secret GITHUB_CLIENT_SECRET。不再需要 Enable Device Flow。
+          生成 Client Secret 后填到上方。不再需要 Enable Device Flow。
         </p>
         <label htmlFor="cfg-google" className="mt-4 block text-[12px] font-bold text-[var(--dim)]">
           Google Client ID
@@ -1956,10 +1971,24 @@ function AdminTab({ me, flash, fail }: {
         <input id="cfg-google" type="text" value={googleClientId} {...FIELDS.adminSetAuthConfig.googleClientId}
           autoCapitalize="none" placeholder="未配置"
           onChange={(e) => setGoogleClientId(e.target.value)} className={inputCls} />
-        <p className="mt-3 text-[12px] leading-5 text-[var(--dim)]">
-          Google Client Secret（Worker secret：<code>GOOGLE_CLIENT_SECRET</code>）
-          {googleSecretConfigured ? "（已配置）" : "（未配置，请到 Cloudflare 后台填入）"}
-        </p>
+        <label htmlFor="cfg-google-secret" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          Google Client Secret
+          <span className="ml-1.5 font-normal">
+            {googleSecretConfigured ? "（已配置，留空不改，填新值替换）" : "（未配置）"}
+          </span>
+        </label>
+        <input id="cfg-google-secret" value={googleSecret} {...FIELDS.adminSetAuthConfig.googleClientSecret}
+          type="password" autoComplete="new-password" autoCapitalize="none"
+          placeholder={googleSecretConfigured ? "已配置，不回显" : "填入 Google Client Secret"}
+          onChange={(e) => setGoogleSecret(e.target.value)} className={inputCls} />
+        {googleSecretConfigured && (
+          <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[12px] text-[var(--dim)]">
+            <input type="checkbox" checked={clearGoogleSecret}
+              onChange={(e) => setClearGoogleSecret(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[var(--gold)]" />
+            清空 Google Client Secret（停用 Google 一键登录）
+          </label>
+        )}
         <label htmlFor="cfg-google-callback" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
           Google 回调 URL（登记到「已获授权的重定向 URI」）
         </label>
@@ -1975,7 +2004,7 @@ function AdminTab({ me, flash, fail }: {
         </div>
         <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
           Google Cloud 控制台 → API 和服务 → 凭据 → OAuth 客户端 ID（Web 应用）：
-          在「已获授权的重定向 URI」加入上方回调 URL，复制客户端 ID 填到上方，客户端密钥填到 Cloudflare Worker secret GOOGLE_CLIENT_SECRET。
+          在「已获授权的重定向 URI」加入上方回调 URL，复制客户端 ID 与客户端密钥填到上方。
         </p>
         <button type="button" disabled={busy === "config" || !configLoaded}
           onClick={() => void saveConfig()}
