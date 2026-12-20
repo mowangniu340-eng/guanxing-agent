@@ -24,10 +24,10 @@ import {
 } from './phase9.js';
 import {
   USER_DATA_KINDS, addSavedChart, adminDeleteUser, adminListUsers,
-  adminResetPassword, adminSetRole, adminSetStatus, changePassword,
-  deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getUserData,
-  listSavedCharts, loginUser, logoutUser, publicUser, registerUser,
-  isValidAvatarPayload, requireUser, setUserData, updateProfile,
+  adminResetPassword, adminSetRole, adminSetStatus, bindEmail, changePassword,
+  deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getAuthConfig, getUserData,
+  listSavedCharts, loginUser, logoutUser, oauthExchange, publicUser, registerUser,
+  isValidAvatarPayload, requireUser, setAuthConfig, setUserData, updateProfile,
 } from './auth.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -188,7 +188,7 @@ export async function handleActions(req, env) {
     }
     // 账号：登录界面 + 用户单独管理
     case 'authRegister': {
-      const r = await registerUser(db, args.username, args.displayName ?? '', args.password);
+      const r = await registerUser(db, args);
       return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
         : { ok: false, error: r.error, token: '', user: null });
     }
@@ -197,9 +197,27 @@ export async function handleActions(req, env) {
       return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
         : { ok: false, error: r.error, token: '', user: null });
     }
+    case 'authProviders': {
+      const c = await getAuthConfig(db, env);
+      return json({
+        githubEnabled: !!c.githubClientId && c.githubSecretConfigured,
+        googleEnabled: !!c.googleClientId && c.googleSecretConfigured,
+        ...c,
+      });
+    }
+    case 'authOAuthExchange': {
+      const r = await oauthExchange(db, env, {
+        provider: args.provider, code: args.code,
+        codeVerifier: args.codeVerifier, redirectUri: args.redirectUri,
+        nonce: args.nonce ?? '', linkToken: args.linkToken ?? '',
+      });
+      return json(r.status === 'ok'
+        ? { status: 'ok', error: '', token: r.token, created: r.created, user: r.user }
+        : { status: r.status, error: r.error, token: '', created: false, user: null });
+    }
     case 'authMe': {
       const user = await requireUser(db, args.token);
-      return json({ user: user ? publicUser(user) : null });
+      return json({ user: user ? await publicUser(db, user) : null });
     }
     case 'authLogout':
       await logoutUser(db, args.token);
@@ -208,6 +226,11 @@ export async function handleActions(req, env) {
       const user = await requireUser(db, args.token);
       if (!user) return json({ ok: false, error: '登录已失效，请重新登录。', user: null });
       return json({ ok: true, error: '', user: await updateProfile(db, user, args.displayName) });
+    }
+    case 'authBindEmail': {
+      const user = await requireUser(db, args.token);
+      if (!user) return json({ ok: false, error: '登录已失效，请重新登录。', user: null });
+      return json(await bindEmail(db, user, args.email, args.password ?? ''));
     }
     case 'authChangePassword': {
       const user = await requireUser(db, args.token);
@@ -274,6 +297,24 @@ export async function handleActions(req, env) {
       const user = await requireUser(db, args.token);
       if (!user || user.role !== 'admin') return json({ ok: false, error: '只有管理员能管理用户。' });
       return json(await adminDeleteUser(db, user, args.targetId));
+    }
+    case 'adminGetAuthConfig': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能配置第三方登录。',
+          githubClientId: '', googleClientId: '',
+          githubSecretConfigured: false, googleSecretConfigured: false });
+      return json({ ok: true, error: '', ...(await getAuthConfig(db, env)) });
+    }
+    case 'adminSetAuthConfig': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能配置第三方登录。',
+          githubSecretConfigured: false, googleSecretConfigured: false });
+      const r = await setAuthConfig(db, env, args);
+      return json({ ok: r.ok, error: r.error,
+        githubSecretConfigured: r.config.githubSecretConfigured,
+        googleSecretConfigured: r.config.googleSecretConfigured });
     }
     default:
       return json({ ok: false, error: `unknown action ${action}` }, 400);

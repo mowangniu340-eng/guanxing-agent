@@ -50,8 +50,12 @@ AccountPanel, LoginScreen, SavedChartsSection, UserChip,
 type AuthUser, type BirthLike,
 } from "./auth";
 import {
-clearGuestData, clearScopeCache, getToken, hydrateUserData, readData, setScope, setToken, writeData,
+TOKEN_KEY, clearGuestData, clearScopeCache, getToken, hydrateUserData, readData, setScope, setToken, writeData,
 } from "./storage";
+import {
+OAUTH_PENDING_TTL_MS, OAUTH_PROVIDER_NAME, cleanOAuthCallbackUrl,
+clearOAuthPending, parseOAuthCallback, readOAuthPending,
+} from "./oauth";
 import {
 guestTrialUsed, setGuestMode, subscribeGuestTrial,
 } from "./guest-trial";
@@ -1520,6 +1524,9 @@ export function App() {
   const [guideFlash, setGuideFlash] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
+  // 第三方授权回调失败提示，传给登录页显示（绑定失败时也进 authNotice）
+  const [oauthNotice, setOauthNotice] = useState("");
+  const [oauthReturning] = useState(() => parseOAuthCallback() !== null);
   // 新用户功能引导：首次进入分步高亮（排盘→命盘→对话→工具→时间层→大脑），
   // 完成/跳过后不再打扰（登录按账号存、游客存本机），可重看。见 onboarding.tsx
   const [tourStep, setTourStep] = useState<number | null>(null);
@@ -1652,13 +1659,15 @@ export function App() {
     setPartner(null); setPlusOpen(false); setMentorOpen(false);
   };
 
-  // 账号：打开页面先恢复会话（保持登录），数据作用域切到该用户并拉回账号数据
+  // 账号：打开页面先处理第三方授权回调（?oauth_provider=…&code=…），
+  // 否则恢复会话（保持登录），数据作用域切到该用户并拉回账号数据
   useEffect(() => {
     let alive = true;
-    const token = getToken();
-    if (!token) { setAuthChecking(false); return; }
-    api.authMe({ token })
-      .then(async (r) => {
+    const restore = async () => {
+      const token = getToken();
+      if (!token) return;
+      try {
+        const r = await api.authMe({ token });
         if (!alive) return;
         if (r.user) {
           setScope(r.user.id);
@@ -1671,11 +1680,101 @@ export function App() {
           setToken("");
           setScope(null);
         }
-      })
-      .catch(() => { /* 校验失败按未登录处理，落到登录界面 */ })
-      .finally(() => { if (alive) setAuthChecking(false); });
+      } catch { /* 校验失败按未登录处理，落到登录界面 */ }
+    };
+    const run = async () => {
+      const cb = parseOAuthCallback();
+      if (!cb) { await restore(); return; }
+      cleanOAuthCallbackUrl();
+      const pending = readOAuthPending();
+      clearOAuthPending();
+      const name = OAUTH_PROVIDER_NAME[cb.provider];
+      const fail = async (msg: string) => {
+        if (!alive) return;
+        setOauthNotice(msg);
+        setAuthNotice(msg);
+        await restore();
+      };
+      if (cb.error) {
+        await fail(cb.error === "access_denied"
+          ? `你已取消 ${name} 授权。` : `${name} 授权未完成，请重新点 ${name} 登录。`);
+        return;
+      }
+      if (!pending || pending.provider !== cb.provider
+        || pending.state !== cb.state
+        || Date.now() - pending.createdAt > OAUTH_PENDING_TTL_MS) {
+        await fail(`授权状态已失效，请重新点 ${name} 登录。`);
+        return;
+      }
+      try {
+        const r = await api.authOAuthExchange({
+          provider: cb.provider,
+          code: cb.code,
+          codeVerifier: pending.verifier,
+          redirectUri: pending.redirectUri,
+          nonce: pending.nonce || undefined,
+          linkToken: pending.linkToken || undefined,
+        });
+        if (!alive) return;
+        if (r.status !== "ok" || !r.user) {
+          await fail(r.error || `${name} 登录失败，请重试。`);
+          return;
+        }
+        if (pending.linkToken) {
+          // 绑定模式：会话不变，刷新用户信息即可
+          setScope(r.user.id);
+          setUser(r.user);
+          setAuthNotice(`${name} 已绑定，下次可一键入阁。`);
+          return;
+        }
+        setGuestMode(false);
+        clearGuestData();
+        setToken(r.token, pending.persist);
+        setScope(r.user.id);
+        const migrated = await hydrateUserData();
+        if (!alive) return;
+        if (guestTourDoneInSession() && readData("tour") !== "done")
+          writeData("tour", "done");
+        setBrainOn(readData("brain") === "on");
+        setGuest(false);
+        setUser(r.user);
+        setAuthNotice(migrated
+          ? "已把本机原有的账本/档案等数据迁入你的账号，之后换设备登录也能看到。"
+          : r.created
+            ? `欢迎入阁，${r.user.displayName}。账号已创建，你的数据只保存在自己的账号下。`
+            : `欢迎回来，${r.user.displayName}。你的数据只保存在自己的账号下。`);
+      } catch {
+        await fail(`${name} 登录失败，请稍后重试。`);
+      }
+    };
+    void run().finally(() => { if (alive) setAuthChecking(false); });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 内嵌环境里授权在新窗口完成：原窗口监听会话 token 变化自动同步登录
+  useEffect(() => {
+    if (user) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== TOKEN_KEY || !e.newValue) return;
+      const token = e.newValue;
+      void api.authMe({ token }).then(async (r) => {
+        if (!r.user) return;
+        setGuestMode(false);
+        clearGuestData();
+        setToken(token, true);
+        setScope(r.user.id);
+        await hydrateUserData();
+        setBrainOn(readData("brain") === "on");
+        setGuest(false);
+        setUser(r.user);
+        setAuthNotice(`欢迎回来，${r.user.displayName}。你的数据只保存在自己的账号下。`);
+      }).catch(() => { /* 忽略，仍停留在登录界面 */ });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // 游客一次解读完成/被拦截时，亮起注册引导横幅（计次在 api 层统一结算）
   useEffect(() => subscribeGuestTrial((event) => {
@@ -1863,14 +1962,16 @@ export function App() {
           <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full border border-[var(--gold)] font-ziwei-serif text-2xl font-black text-[var(--gold)]">
             紫微
           </div>
-          <p className="mt-4 text-sm text-[var(--dim)]" aria-live="polite">正在恢复登录状态…</p>
+          <p className="mt-4 text-sm text-[var(--dim)]" aria-live="polite">
+            {oauthReturning ? "正在完成授权登录…" : "正在恢复登录状态…"}
+          </p>
         </main>
       </div>
     );
   if (!user && !guest)
     return <LoginScreen starfield={<Starfield animOn={animOn} />}
       onAuthed={(u, token, persist) => void handleAuthed(u, token, persist)}
-      onGuest={handleGuest} guestTrialUsed={trialUsed} />;
+      onGuest={handleGuest} guestTrialUsed={trialUsed} notice={oauthNotice} />;
   // 师承模式独立教学空间：未排盘也可直接进（实例盘用示例盘，空间内可换自己的盘）；
   // 已排盘时实例盘用当前命盘（合盘用甲方盘），返回后对话原样保留
   if (mentorOpen)
