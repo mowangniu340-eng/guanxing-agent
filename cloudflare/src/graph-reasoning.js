@@ -65,7 +65,7 @@ async function directNeighbors(ctx, id) {
     UNION ALL
     SELECT '<-' AS dir, e.relation AS relation, e.confidence AS confidence, n.*
     FROM graph_edges e JOIN graph_nodes n ON n.id = e.source_id
-    WHERE e.target_id = ${id} AND n.commercial = 1`);
+    WHERE e.target_id = ${id} AND n.commercial = 1 LIMIT 400`);
   return rows.map((r) => ({
     dir: r.dir,
     relation: r.relation,
@@ -101,7 +101,7 @@ async function pathBetween(ctx, a, b) {
   ]);
   const labels = /* @__PURE__ */ new Map([[A.id, A.label], [B.id, B.label]]);
   let frontier = [A.id];
-  const MAX_VISITED = 2e4;
+  const MAX_VISITED = 3000;
   while (frontier.length && !prev.has(B.id) && prev.size < MAX_VISITED) {
     const next = [];
     for (let i = 0; i < frontier.length; i += 40) {
@@ -171,11 +171,15 @@ const CORE_TYPES = [
   "heming",
   "ancient_book"
 ];
+let coreCache = null;
 async function queryGraph(ctx, question) {
   const db = dbOf(ctx);
-  const ph = sql.join(CORE_TYPES.map((t) => sql`${t}`), sql`, `);
-  const core = await db.all(sql`
-    SELECT id, label FROM graph_nodes WHERE type IN (${ph}) AND commercial = 1`);
+  if (!coreCache) {
+    const ph = sql.join(CORE_TYPES.map((t) => sql`${t}`), sql`, `);
+    coreCache = await db.all(sql`
+      SELECT id, label FROM graph_nodes WHERE type IN (${ph}) AND commercial = 1`);
+  }
+  const core = coreCache;
   const matched = core.filter((n) => n.label.length >= 2 && question.includes(n.label)).sort((x, y) => y.label.length - x.label.length).slice(0, 12);
   if (!matched.length) {
     const kw = await queryByKeyword(ctx, question, 20);
