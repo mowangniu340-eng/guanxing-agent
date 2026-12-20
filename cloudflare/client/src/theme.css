@@ -1106,3 +1106,21 @@ html.theme-morphing body, html.theme-morphing body * {
   to { opacity: 1; transform: translateY(0); }
 }
 .theme-name-in { animation: theme-name-in 0.45s ease-out both; }
+
+/* 手机端登录卡方案A：实底去毛玻璃，避免星辰动画透过 backdrop-filter 局部闪动；桌面不变。 */
+@media (max-width: 768px) {
+  .login-card-premium {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    --login-card-fill: linear-gradient(168deg, rgba(22,24,30,0.97) 0%, rgba(13,15,20,0.98) 52%, rgba(7,8,12,1) 100%);
+  }
+  :root[data-theme="cinnabar"] .login-card-premium {
+    --login-card-fill: linear-gradient(168deg, rgba(30,22,18,0.97) 0%, rgba(18,13,11,0.98) 52%, rgba(10,7,6,1) 100%);
+  }
+  :root[data-theme="qingming"] .login-card-premium {
+    --login-card-fill: linear-gradient(168deg, rgba(18,36,43,0.97) 0%, rgba(11,24,29,0.98) 52%, rgba(6,14,17,1) 100%);
+  }
+  :root[data-theme="rice"] .login-card-premium {
+    --login-card-fill: linear-gradient(168deg, rgba(255,252,246,0.97) 0%, rgba(255,248,236,0.98) 52%, rgba(250,240,222,1) 100%);
+  }
+}
