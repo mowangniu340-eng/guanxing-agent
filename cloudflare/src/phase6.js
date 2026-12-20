@@ -1,9 +1,17 @@
 // 由 Space 版 server/src/phase6.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
 import {
-castChart, fortuneTimeline, periodFortune} from "./cast-space.js";
-import { queryByKeyword} from "./graph-reasoning.js";
+  castChart,
+  fortuneTimeline,
+  periodFortune
+} from "./cast-space.js";
+import { queryByKeyword } from "./graph-reasoning.js";
 import {
-PALACE_THEME, citeNode, dedupeCitations, majorStarsOf, oppositePalace} from "./phase4.js";
+  PALACE_THEME,
+  citeNode,
+  dedupeCitations,
+  majorStarsOf,
+  oppositePalace
+} from "./phase4.js";
 const palaceOf = (chart, name) => chart.palaces.find((p) => p.name === name);
 const themeOf = (name) => PALACE_THEME[name] ?? name;
 const pad2 = (n) => String(n).padStart(2, "0");

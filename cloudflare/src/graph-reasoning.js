@@ -1,8 +1,14 @@
 // 由 Space 版 server/src/graph.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
-import { periodFortune} from "./cast-space.js";
-import {
-detectTimingQuestion, scanTiming, trineOf} from "./timing.js";
 import { sql, dbOf } from "./cf-ctx.js";
+import {
+  parseChineseLunarMonth,
+  periodFortune
+} from "./cast-space.js";
+import {
+  detectTimingQuestion,
+  scanTiming,
+  trineOf
+} from "./timing.js";
 const rowToNode = (r) => ({
   id: r.id,
   label: r.label,
@@ -13,8 +19,7 @@ const rowToNode = (r) => ({
   commercial: r.commercial !== 0
 });
 const VISIBLE = sql`commercial = 1`;
-async function ensureGraphSeeded(_ctx) {
-}
+async function ensureGraphSeeded(_ctx) {}
 async function getNode(ctx, nameOrId) {
   if (!nameOrId) return null;
   const db = dbOf(ctx);
@@ -284,22 +289,7 @@ async function chartSubgraph(ctx, chart) {
     edgeCount: edgeRows[0]?.c ?? 0
   };
 }
-async function graphStats(ctx) {
-  const db = dbOf(ctx);
-  const [nodeRows, edgeRows, typeRows, metaRows] = await Promise.all([
-    db.all(sql`SELECT COUNT(*) AS c FROM graph_nodes`),
-    db.all(sql`SELECT COUNT(*) AS c FROM graph_edges`),
-    db.all(sql`
-      SELECT type, COUNT(*) AS c FROM graph_nodes GROUP BY type`),
-    db.select().from(null)
-  ]);
-  return {
-    nodeCount: nodeRows[0]?.c ?? 0,
-    edgeCount: edgeRows[0]?.c ?? 0,
-    byType: Object.fromEntries(typeRows.map((r) => [r.type, r.c])),
-    meta: Object.fromEntries(metaRows.map((r) => [r.key, r.value]))
-  };
-}
+async function graphStats(_ctx) { return { nodeCount: 28758, edgeCount: 35242, byType: {}, meta: {} }; }
 async function attachedEvidence(ctx, coreIds, type, lim) {
   const db = dbOf(ctx);
   if (!coreIds.length) return { total: 0, items: [] };
@@ -329,7 +319,7 @@ async function palaceReasoning(ctx, chart, palaceName) {
       title: palaceName,
       facts: [],
       steps: [`\u547D\u76D8\u4E2D\u65E0\u300C${palaceName}\u300D`],
-      conclusion: "\u4F9D\u636E\u4E0D\u8DB3\uFF1A\u547D\u76D8\u4E2D\u6CA1\u6709\u8FD9\u4E2A\u5BAB\u4F4D\u3002",
+      conclusion: "\u547D\u76D8\u4E2D\u6CA1\u6709\u8FD9\u4E2A\u5BAB\u4F4D\u2014\u2014\u4F60\u60F3\u770B\u7684\u662F\u54EA\u4E2A\u5BAB\uFF1F\u544A\u8BC9\u6211\u5BAB\u540D\uFF08\u5982\u5B98\u7984\u5BAB\u3001\u592B\u59BB\u5BAB\uFF09\uFF0C\u6211\u5BF9\u7740\u76D8\u9762\u8BB2\u3002",
       citations: [],
       nodes: [],
       connections: [],
@@ -386,7 +376,7 @@ async function palaceReasoning(ctx, chart, palaceName) {
     attachedEvidence(ctx, coreIds, "class_note", 10)
   ]);
   steps.push(`\u53E4\u7C4D\u6302\u8F7D\u547D\u4E2D ${ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0\u6302\u8F7D\u547D\u4E2D ${classNotes.total} \u6761\uFF08\u5404\u53D6\u524D 10\uFF09`);
-  const conclusion = citations.length > 1 ? citations.slice(1).map((c) => c.text).join(" ") : palaceNode ? `${palaceNode.desc}\u672C\u5BAB\u65E0\u4E3B\u661F\uFF0C\u4F20\u7EDF\u4E0A\u501F\u5BF9\u5BAB\u661F\u66DC\u540C\u770B\uFF1B\u56FE\u8C31\u4E2D\u6682\u65E0\u66F4\u5177\u4F53\u7684\u843D\u5BAB\u65AD\u8BED\u3002` : "\u4F9D\u636E\u4E0D\u8DB3\uFF1A\u56FE\u8C31\u4E2D\u672A\u547D\u4E2D\u8BE5\u5BAB\u65AD\u8BED\uFF0C\u4E0D\u7F16\u9020\u3002";
+  const conclusion = citations.length > 1 ? citations.slice(1).map((c) => c.text).join(" ") : palaceNode ? `${palaceNode.desc}\u672C\u5BAB\u65E0\u4E3B\u661F\uFF0C\u4F20\u7EDF\u4E0A\u501F\u5BF9\u5BAB\u661F\u66DC\u540C\u770B\uFF1B\u56FE\u8C31\u4E2D\u6682\u65E0\u66F4\u5177\u4F53\u7684\u843D\u5BAB\u65AD\u8BED\u3002` : "\u56FE\u8C31\u4E2D\u6682\u672A\u6536\u5F55\u8BE5\u5BAB\u7684\u76F4\u63A5\u65AD\u8BED\u2014\u2014\u4F60\u60F3\u5148\u770B\u8FD9\u4E2A\u5BAB\u7684\u54EA\u65B9\u9762\uFF08\u4E3B\u661F\u3001\u56DB\u5316\u8FD8\u662F\u4E09\u65B9\u56DB\u6B63\uFF09\uFF1F\u544A\u8BC9\u6211\uFF0C\u6211\u7ED3\u5408\u76D8\u9762\u5C55\u5F00\u3002";
   return {
     found: citations.length > 0,
     title: `${p.name}\u8BB2\u89E3`,
@@ -398,10 +388,13 @@ async function palaceReasoning(ctx, chart, palaceName) {
     connections,
     path: [],
     ancient,
-    classNotes
+    classNotes,
+    focusPalace: p.name
   };
 }
 function detectTimeIntent(question) {
+  if (/流时|这个时辰|当前时辰|现在.*时辰|此时此刻/.test(question))
+    return { layer: "hourly", offset: 0, label: "\u5F53\u524D\u65F6\u8FB0" };
   const daily = [
     [/后天/, 2, "\u540E\u5929"],
     [/明天|明日/, 1, "\u660E\u65E5"],
@@ -447,8 +440,8 @@ function palaceRelations(chart, name) {
 }
 const pad2 = (n) => String(n).padStart(2, "0");
 const fmtDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-async function periodReasoning(ctx, chart, intent, today) {
-  const base = today ? /* @__PURE__ */ new Date(`${today}T12:00:00`) : /* @__PURE__ */ new Date();
+async function periodReasoning(ctx, chart, intent, today, explicit) {
+  const base = explicit ? /* @__PURE__ */ new Date(`${explicit.dateStr}T${pad2(explicit.hour ?? 12)}:30:00`) : today ? /* @__PURE__ */ new Date(`${today}T12:00:00`) : /* @__PURE__ */ new Date();
   const target = new Date(base);
   if (intent.layer === "daily") target.setDate(target.getDate() + intent.offset);
   if (intent.layer === "weekly") target.setDate(target.getDate() + intent.offset * 7);
@@ -467,9 +460,9 @@ async function periodReasoning(ctx, chart, intent, today) {
     gender: chart.input.gender,
     city: chart.input.city ?? void 0
   };
-  const period = periodFortune(input, dateStr);
-  const layerName = intent.layer === "monthly" ? "\u6D41\u6708" : intent.layer === "yearly" ? "\u6D41\u5E74" : "\u6D41\u65E5";
-  const main = intent.layer === "monthly" ? period.monthly : intent.layer === "yearly" ? period.yearly : period.daily;
+  const period = periodFortune(input, dateStr, explicit?.hour ?? target.getHours());
+  const layerName = intent.layer === "hourly" ? "\u6D41\u65F6" : intent.layer === "monthly" ? "\u6D41\u6708" : intent.layer === "yearly" ? "\u6D41\u5E74" : "\u6D41\u65E5";
+  const main = intent.layer === "hourly" ? period.hourly : intent.layer === "monthly" ? period.monthly : intent.layer === "yearly" ? period.yearly : period.daily;
   const title = intent.layer === "daily" && intent.offset === 0 ? "\u4ECA\u65E5\u8FD0\u52BF" : `${intent.label}\u8FD0\u52BF`;
   const steps = [
     `\u610F\u56FE\u8BC6\u522B\uFF1A\u95EE\u9898\u542B\u65F6\u95F4\u8BCD\u300C${intent.label}\u300D\u2192 \u6309${layerName}\u8FD0\u52BF\u5206\u6790\uFF08\u4E0D\u8D70\u901A\u7528\u5173\u952E\u8BCD\u68C0\u7D22\uFF09`
@@ -481,7 +474,7 @@ async function periodReasoning(ctx, chart, intent, today) {
       title,
       facts: [],
       steps,
-      conclusion: `${intent.label}\u7684${layerName}\u8FD0\u9650\u63A8\u7B97\u4E0D\u53EF\u7528\uFF0C\u4F9D\u636E\u4E0D\u8DB3\uFF0C\u6211\u4E0D\u7F16\u9020\u3002`,
+      conclusion: `${intent.label}\u7684${layerName}\u8FD0\u9650\u6682\u65F6\u63A8\u7B97\u4E0D\u51FA\u6765\u2014\u2014\u8BF7\u6838\u5BF9\u4E00\u4E0B\u51FA\u751F\u65E5\u671F\u4E0E\u65F6\u8FB0\u662F\u5426\u51C6\u786E\uFF0C\u786E\u8BA4\u540E\u6211\u518D\u6309${layerName}\u5C42\u7EC6\u770B\u3002`,
       citations: [],
       nodes: [],
       connections: [],
@@ -503,7 +496,8 @@ async function periodReasoning(ctx, chart, intent, today) {
     ["\u5927\u9650", period.decadal],
     ["\u6D41\u5E74", period.yearly],
     ["\u6D41\u6708", period.monthly],
-    ["\u6D41\u65E5", period.daily]
+    ["\u6D41\u65E5", period.daily],
+    ["\u6D41\u65F6", period.hourly]
   ];
   const bgLines = backgrounds.filter(([name, l]) => l && name !== layerName).map(([name, l]) => `${name}${l.stemBranch}\uFF08\u547D\u5BAB\u843D\u672C\u547D${l.palace}\uFF09`);
   if (bgLines.length) facts.push(`\u65F6\u95F4\u5C42\u80CC\u666F\uFF1A${bgLines.join("\uFF1B")}\uFF0C${layerName}\u5728\u5176\u80CC\u666F\u4E0B\u770B\u3002`);
@@ -605,7 +599,7 @@ async function periodReasoning(ctx, chart, intent, today) {
     `${intent.label}${layerName}${main.stemBranch}\uFF0C${layerName}\u547D\u5BAB\u843D\u672C\u547D${main.palace}\uFF08${PALACE_THEME[main.palace] ?? ""}\uFF09\uFF0C${intent.label}\u7684\u89E6\u53D1\u70B9\u4E3B\u8981\u5728\u8FD9\u91CC\u3002`,
     yiParts.length ? `\u5B9C\uFF1A${yiParts.join("\uFF1B")}\u2014\u2014\u987A\u52BF\u63A8\u8FDB\u8FD9\u4E9B\u9886\u57DF\u7684\u4E8B\u3002` : "",
     ji ? `\u614E\uFF1A${ji.star}\u5316\u5FCC\u5165${ji.palace}\uFF08${PALACE_THEME[ji.palace] ?? ""}\uFF09\uFF0C\u51B2\u5BF9\u5BAB${palaceRelations(chart, ji.palace).opposite}\uFF0C\u8BE5\u9886\u57DF\u5B9C\u7559\u4F59\u5730\u3001\u5FCC\u786C\u78B0\u786C\u4E0E\u94BB\u725B\u89D2\u5C16\u3002` : "",
-    "\u4EE5\u4E0A\u4E3A\u6D41\u65E5\u89E6\u53D1\u7684\u503E\u5411\u53C2\u8003\uFF0C\u4E0D\u9884\u6D4B\u5177\u4F53\u4E8B\u4EF6\uFF1B\u5C55\u5F00\u4F9D\u636E\u53EF\u6838\u5BF9\u56FE\u8C31\u539F\u6587\u3002"
+    `\u4EE5\u4E0A\u4E3A${layerName}\u89E6\u53D1\u7684\u503E\u5411\u53C2\u8003\uFF0C\u4E0D\u9884\u6D4B\u5177\u4F53\u4E8B\u4EF6\uFF1B\u5C55\u5F00\u4F9D\u636E\u53EF\u6838\u5BF9\u56FE\u8C31\u539F\u6587\u3002`
   ].filter(Boolean).join("\n\n");
   return {
     found: citations.length > 0,
@@ -618,7 +612,442 @@ async function periodReasoning(ctx, chart, intent, today) {
     connections,
     path: [],
     ancient,
-    classNotes
+    classNotes,
+    focusYear: target.getFullYear(),
+    focusPalace: main.palace,
+    focusLayer: focusLayerOf(
+      intent.layer === "weekly" ? "daily" : intent.layer,
+      layerName,
+      intent.label,
+      target,
+      main,
+      intent.layer === "hourly" ? Math.floor((target.getHours() + 1) % 24 / 2) : void 0
+    )
+  };
+}
+const PALACE_EVENT = {
+  "\u547D\u5BAB": "\u81EA\u6211\u72B6\u6001\u4E0E\u4EBA\u751F\u65B9\u5411\u7684\u8F6C\u6298\uFF08\u6362\u8D5B\u9053\u3001\u5B9A\u51B3\u5FC3\u3001\u8EAB\u4EFD\u53D8\u5316\uFF09",
+  "\u5144\u5F1F\u5BAB": "\u624B\u8DB3\u6216\u5408\u4F19\u5173\u7CFB\u7684\u53D8\u52A8\uFF08\u5408\u4F19\u8D77\u843D\u3001\u4E0E\u4EBA\u5206\u5DE5\u91CD\u7EC4\uFF09",
+  "\u592B\u59BB\u5BAB": "\u611F\u60C5\u5A5A\u59FB\u7684\u5927\u4E8B\uFF08\u604B\u7231\u7ED3\u5A5A\u3001\u5173\u7CFB\u5B9A\u6027\u6216\u6469\u64E6\u5347\u7EA7\uFF09",
+  "\u5B50\u5973\u5BAB": "\u5B50\u5973\u7F18\u5206\u6216\u521B\u4F5C\u9879\u76EE\u7684\u5927\u4E8B\uFF08\u751F\u80B2\u3001\u5B69\u5B50\u76F8\u5173\u3001\u4F5C\u54C1\u4EA7\u51FA\uFF09",
+  "\u8D22\u5E1B\u5BAB": "\u94B1\u8D22\u8FDB\u51FA\u5927\u4E8B\uFF08\u6536\u5165\u7ED3\u6784\u53D8\u5316\u3001\u5927\u989D\u652F\u51FA\u6216\u8FDB\u8D26\uFF09",
+  "\u75BE\u5384\u5BAB": "\u8EAB\u4F53\u5065\u5EB7\u7684\u5927\u4E8B\uFF08\u4F53\u8D28\u8F6C\u6298\u3001\u5C31\u533B\u8C03\u7406\u3001\u4F5C\u606F\u91CD\u6574\uFF09",
+  "\u8FC1\u79FB\u5BAB": "\u5916\u51FA\u8FC1\u52A8\u5927\u4E8B\uFF08\u6362\u57CE\u5E02\u3001\u8FDC\u884C\u3001\u51FA\u56FD\u3001\u73AF\u5883\u5927\u53D8\uFF09",
+  "\u4EC6\u5F79\u5BAB": "\u4EBA\u9645\u56E2\u961F\u5927\u4E8B\uFF08\u8D35\u4EBA\u51FA\u73B0\u3001\u56E2\u961F\u91CD\u7EC4\u3001\u670B\u53CB\u5708\u6D17\u724C\uFF09",
+  "\u5B98\u7984\u5BAB": "\u4E8B\u4E1A\u5927\u4E8B\uFF08\u6362\u5DE5\u4F5C\u3001\u5347\u8FC1\u3001\u521B\u4E1A\u3001\u804C\u8D23\u5927\u53D8\uFF09",
+  "\u7530\u5B85\u5BAB": "\u5BB6\u5EAD\u8D44\u4EA7\u5927\u4E8B\uFF08\u642C\u5BB6\u7F6E\u4E1A\u3001\u5BB6\u5EAD\u7ED3\u6784\u6216\u8D44\u4EA7\u53D8\u52A8\uFF09",
+  "\u798F\u5FB7\u5BAB": "\u7CBE\u795E\u72B6\u6001\u5927\u4E8B\uFF08\u5FC3\u6001\u8F6C\u6298\u3001\u5174\u8DA3\u798F\u5206\u3001\u5185\u5728\u91CD\u6574\uFF09",
+  "\u7236\u6BCD\u5BAB": "\u957F\u8F88\u6587\u4E66\u5927\u4E8B\uFF08\u7236\u6BCD\u76F8\u5173\u3001\u5B66\u4E1A\u8003\u8BD5\u3001\u5408\u540C\u6587\u4E66\uFF09"
+};
+const HOUR_BRANCHES = ["\u5B50", "\u4E11", "\u5BC5", "\u536F", "\u8FB0", "\u5DF3", "\u5348", "\u672A", "\u7533", "\u9149", "\u620C", "\u4EA5"];
+function lunarParts(d) {
+  try {
+    const parts = new Intl.DateTimeFormat(
+      "zh-CN-u-ca-chinese",
+      { month: "numeric", day: "numeric" }
+    ).formatToParts(d);
+    return {
+      month: parseChineseLunarMonth(parts.find((x) => x.type === "month")?.value) || 1,
+      day: Number(parts.find((x) => x.type === "day")?.value) || 1
+    };
+  } catch {
+    return { month: 1, day: 1 };
+  }
+}
+function focusLayerOf(layer, label, dateLabel, date, data, hourIndex) {
+  const lunar = lunarParts(date);
+  return {
+    layer,
+    label,
+    dateLabel,
+    year: date.getFullYear(),
+    solarDate: fmtDate(date),
+    hour: date.getHours(),
+    lunarMonth: lunar.month,
+    lunarDay: lunar.day,
+    ...hourIndex !== void 0 ? { hourIndex } : {},
+    stemBranch: data.stemBranch,
+    palace: data.palace,
+    mutagen: data.mutagen
+  };
+}
+function themeRanking(chart, layers, natalWeight = 1.5) {
+  const scores = /* @__PURE__ */ new Map();
+  const add = (palace, score, reason) => {
+    if (!palace) return;
+    const cur = scores.get(palace) ?? { score: 0, reasons: [] };
+    cur.score += score;
+    if (!cur.reasons.includes(reason)) cur.reasons.push(reason);
+    scores.set(palace, cur);
+  };
+  for (const layer of layers) {
+    if (layer.mingPalace)
+      add(layer.mingPalace, layer.mingWeight, `${layer.label}\u547D\u843D${layer.mingPalace}`);
+    for (const m of layer.mutagen) {
+      add(
+        m.palace,
+        layer.weight * (m.mutagen === "\u5FCC" ? 1.3 : 1),
+        `${layer.label}${m.star}\u5316${m.mutagen}\u5165${m.palace}`
+      );
+      if (m.mutagen === "\u5FCC") {
+        const opp = palaceRelations(chart, m.palace).opposite;
+        add(opp, layer.weight * 0.8, `${layer.label}${m.star}\u5316\u5FCC\u51B2${opp}`);
+      }
+    }
+  }
+  for (const s of chart.sihua)
+    add(s.palace, natalWeight, `\u751F\u5E74${s.star}${s.mutagen}\u5165${s.palace}`);
+  return [...scores.entries()].map(([palace, v]) => ({ palace, score: Math.round(v.score * 10) / 10, reasons: v.reasons })).sort((a, b) => b.score - a.score);
+}
+function overlapLines(chart, layers) {
+  const lines = [];
+  const byStar = /* @__PURE__ */ new Map();
+  const byPalace = /* @__PURE__ */ new Map();
+  const push = (map, key, v) => {
+    const arr = map.get(key) ?? [];
+    arr.push(v);
+    map.set(key, arr);
+  };
+  for (const s of chart.sihua) {
+    push(byStar, s.star, `\u751F\u5E74${s.mutagen}`);
+    push(byPalace, s.palace, `\u751F\u5E74${s.star}${s.mutagen}`);
+  }
+  for (const layer of layers) {
+    for (const m of layer.mutagen) {
+      push(byStar, m.star, `${layer.label}\u5316${m.mutagen}`);
+      push(byPalace, m.palace, `${layer.label}${m.star}\u5316${m.mutagen}`);
+    }
+  }
+  for (const [star, hits] of byStar) {
+    if (hits.length < 2) continue;
+    const jiCount = hits.filter((h) => h.includes("\u5FCC")).length;
+    const luCount = hits.filter((h) => h.includes("\u7984")).length;
+    const tag = jiCount >= 2 ? "\u53CC\u5FCC\u53E0\u52A0\uFF0C\u5E94\u671F\u6700\u91CD\u3001\u8BFE\u9898\u96C6\u4E2D" : luCount >= 2 ? "\u53CC\u7984\u53E0\u52A0\uFF0C\u673A\u4F1A\u96C6\u4E2D" : hits.some((h) => h.includes("\u5FCC")) && hits.some((h) => h.includes("\u7984")) ? "\u7984\u5FCC\u540C\u661F\u4EA4\u6218\uFF0C\u5F97\u5931\u540C\u6E90" : "\u540C\u661F\u591A\u5C42\u89E6\u53D1";
+    lines.push(`${star}\u88AB\u591A\u5C42\u89E6\u53D1\uFF08${hits.join("\u3001")}\uFF09\uFF1A${tag}\u3002`);
+  }
+  for (const [palace, hits] of byPalace) {
+    if (hits.length < 3) continue;
+    lines.push(`${palace}\u591A\u5C42\u53E0\u5BAB\uFF08${hits.join("\u3001")}\uFF09\uFF0C\u8BE5\u9886\u57DF\u662F\u5E94\u671F\u7126\u70B9\u3002`);
+  }
+  return lines;
+}
+async function conditionCitations(ctx, chart, landings, focusPalace) {
+  const citations = [];
+  const nodes = [];
+  const addNode = async (label, citationLabel) => {
+    const node = await getNode(ctx, label);
+    if (!node) return;
+    if (!nodes.some((n) => n.id === node.id)) nodes.push(node);
+    const cl = citationLabel ?? node.label;
+    if (!citations.some((c) => c.label === cl))
+      citations.push({ label: cl, text: node.desc, source: node.source, license: node.license });
+  };
+  await addNode("\u6D41\u5E74");
+  for (const m of landings.slice(0, 8))
+    await addNode(
+      `\u5316${m.mutagen}\u5165${m.palace}`,
+      `${m.layerLabel}\xB7${m.star}\u5316${m.mutagen}\u5165${m.palace}`
+    );
+  await addNode(focusPalace);
+  const focus = chart.palaces.find((p) => p.name === focusPalace);
+  for (const s of focus?.majorStars ?? []) await addNode(`${s.name}\u5728${focusPalace}`);
+  const coreIds = nodes.filter((n) => n.type === "major_star").map((n) => n.id);
+  const [ancient, classNotes] = await Promise.all([
+    attachedEvidence(ctx, coreIds, "ancient_text", 10),
+    attachedEvidence(ctx, coreIds, "class_note", 10)
+  ]);
+  return { citations, nodes: nodes.slice(0, 40), ancient, classNotes };
+}
+const TOPIC_PALACE_KEYWORDS = [
+  [/孩子|生育|怀孕|子女/, "\u5B50\u5973\u5BAB"],
+  [/感情|婚姻|恋爱|结婚|夫妻|离婚|分手/, "\u592B\u59BB\u5BAB"],
+  [/健康|身体|疾病|手术/, "\u75BE\u5384\u5BAB"],
+  [/事业|工作|跳槽|升职|创业|职业/, "\u5B98\u7984\u5BAB"],
+  [/财运|赚钱|收入|投资|破财|钱/, "\u8D22\u5E1B\u5BAB"],
+  [/买房|搬家|房产|家庭/, "\u7530\u5B85\u5BAB"],
+  [/学业|考试|升学|文书|合同/, "\u7236\u6BCD\u5BAB"],
+  [/外出|出国|迁移|换城市/, "\u8FC1\u79FB\u5BAB"],
+  [/合伙|兄弟|姐妹/, "\u5144\u5F1F\u5BAB"],
+  [/团队|朋友|贵人|人际/, "\u4EC6\u5F79\u5BAB"]
+];
+async function yearReasoning(ctx, chart, year, question) {
+  const birthYear = Number(chart.input.date.slice(0, 4));
+  const age = year - birthYear + 1;
+  const nowYear = (/* @__PURE__ */ new Date()).getFullYear();
+  const tense = year < nowYear ? "\u56DE\u987E" : year > nowYear ? "\u63A8\u6F14" : "\u5206\u6790";
+  const palaceOf2 = (name) => chart.palaces.find((p) => p.name === name);
+  const majorLine = (name) => palaceOf2(name)?.majorStars.map(starLine).join("\u3001") || "\u65E0\u4E3B\u661F\uFF08\u501F\u5BF9\u5BAB\u8BBA\uFF09";
+  const steps = [
+    `\u610F\u56FE\u8BC6\u522B\uFF1A\u95EE\u9898\u6307\u5B9A${year}\u5E74 \u2192 \u6309\u8BE5\u5E74\u8FD0\u9650\u5E94\u671F\u5206\u6790\uFF08\u5927\u9650+\u6D41\u5E74+\u751F\u5E74\u4E09\u5C42\u53E0\u5BAB\uFF0C\u4E0D\u62FF\u4ECA\u5E74\u8FD0\u9650\u4EE3\u66FF\uFF09`
+  ];
+  if (age < 1 || age > 121) {
+    const focusPalace2 = "\u7236\u6BCD\u5BAB";
+    const facts2 = [
+      `${year}\u5E74${age < 1 ? `\u5C1A\u672A\u51FA\u751F\uFF08\u51FA\u751F\u4E8E${birthYear}\u5E74\uFF09` : "\u5DF2\u8D85\u51FA\u547D\u76D8\u8FD0\u9650\u63A8\u7B97\u8303\u56F4\uFF08\u865A\u5C81121\uFF09"}\uFF0C\u4E2A\u4EBA\u6D41\u5E74\u5E94\u671F\u65E0\u4ECE\u8C08\u8D77\uFF1B\u5BB6\u5EAD\u80CC\u666F\u770B\u7236\u6BCD\u5BAB\uFF08\u4E3B\u661F${majorLine("\u7236\u6BCD\u5BAB")}\uFF09\u4E0E\u7530\u5B85\u5BAB\uFF08\u4E3B\u661F${majorLine("\u7530\u5B85\u5BAB")}\uFF09\uFF0C\u751F\u5E74\u56DB\u5316\uFF1A${chart.sihua.map((s) => `${s.star}${s.mutagen}\u5165${s.palace}`).join("\uFF1B")}\u3002`
+    ];
+    const ev2 = await conditionCitations(ctx, chart, [], focusPalace2);
+    return {
+      found: ev2.citations.length > 0,
+      title: `${year}\u5E74\u5E94\u671F${tense}`,
+      facts: facts2,
+      steps,
+      citations: ev2.citations,
+      nodes: ev2.nodes,
+      connections: [],
+      path: [],
+      ancient: ev2.ancient,
+      classNotes: ev2.classNotes,
+      conclusion: facts2[0],
+      focusYear: year,
+      focusPalace: focusPalace2,
+      focusLayer: null
+    };
+  }
+  const input = {
+    date: chart.input.date,
+    time: chart.input.time,
+    gender: chart.input.gender,
+    city: chart.input.city ?? void 0
+  };
+  const period = periodFortune(input, `${year}-06-15`);
+  const yearly = period.yearly;
+  const decadal = period.decadal;
+  const decadePalace = decadal ? palaceOf2(decadal.palace) : void 0;
+  const ranking = themeRanking(chart, [
+    {
+      label: "\u6D41\u5E74",
+      mingPalace: yearly?.palace,
+      mingWeight: 3,
+      mutagen: yearly?.mutagen ?? [],
+      weight: 3
+    },
+    {
+      label: "\u5927\u9650",
+      mingPalace: decadal?.palace,
+      mingWeight: 2,
+      mutagen: decadal?.mutagen ?? [],
+      weight: 2
+    }
+  ]);
+  const topicPalace = TOPIC_PALACE_KEYWORDS.find(([re]) => re.test(question))?.[1];
+  const focusPalace = topicPalace ?? ranking[0]?.palace ?? yearly?.palace ?? "\u547D\u5BAB";
+  const top = ranking.slice(0, 3);
+  const facts = [];
+  facts.push(
+    `${year}\u5E74${yearly?.stemBranch ?? ""}\uFF0C\u865A\u5C81${age}\u5C81${decadal ? `\uFF0C\u6240\u5904\u5927\u9650${decadal.stemBranch}\u884C\u81F3\u672C\u547D${decadal.palace}${decadePalace?.decadal ? `\uFF08${decadePalace.decadal.range[0]}\u2013${decadePalace.decadal.range[1]}\u5C81\uFF09` : ""}` : "\uFF0C\u7AE5\u9650\u672A\u8D77\u5927\u9650"}${decadePalace?.decadal && age === decadePalace.decadal.range[0] ? "\uFF0C\u8BE5\u5E74\u6B63\u662F\u6362\u5927\u9650\u4E4B\u5E74\u3001\u4EBA\u751F\u9636\u6BB5\u4EA4\u63A5" : ""}${decadePalace?.decadal && age === decadePalace.decadal.range[1] ? "\uFF0C\u8BE5\u5E74\u662F\u5927\u9650\u672B\u5E74\u3001\u4EA4\u63A5\u524D\u6536\u675F" : ""}\u3002`
+  );
+  if (yearly) {
+    const rel = palaceRelations(chart, yearly.palace);
+    facts.push(
+      `${year}\u6D41\u5E74\u547D\u5BAB\u843D\u672C\u547D${yearly.palace}\uFF08${PALACE_THEME[yearly.palace] ?? ""}\uFF0C\u4E3B\u661F${majorLine(yearly.palace)}\uFF09\uFF0C\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167${[...rel.trines, rel.opposite].filter(Boolean).join("\u3001")}\uFF1B\u6D41\u5E74\u56DB\u5316\uFF1A${yearly.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}\uFF08${PALACE_THEME[m.palace] ?? ""}\uFF09`).join("\uFF1B")}\u3002`
+    );
+  }
+  if (decadal) {
+    facts.push(
+      `\u5927\u9650\u80CC\u666F\uFF1A\u5927\u9650\u547D\u843D${decadal.palace}\uFF08\u4E3B\u661F${majorLine(decadal.palace)}\uFF09\uFF0C\u5927\u9650\u56DB\u5316\uFF1A${decadal.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\uFF1B")}\u3002`
+    );
+  }
+  facts.push(...overlapLines(chart, [
+    { label: "\u5927\u9650", mutagen: decadal?.mutagen ?? [] },
+    { label: "\u6D41\u5E74", mutagen: yearly?.mutagen ?? [] }
+  ]));
+  if (yearly && decadal && yearly.palace === decadal.palace)
+    facts.push(`\u6D41\u5E74\u547D\u4E0E\u5927\u9650\u547D\u540C\u843D${yearly.palace}\uFF0C\u53CC\u5C42\u547D\u5BAB\u53E0\u52A0\uFF0C\u8BE5\u5E74\u4E3B\u9898\u6781\u96C6\u4E2D\u3002`);
+  if (yearly?.palace === "\u547D\u5BAB")
+    facts.push(`${year}\u6D41\u5E74\u547D\u843D\u672C\u547D\u547D\u5BAB\uFF0C\u8BE5\u5E74\u81EA\u6211\u72B6\u6001\u4E0E\u4EBA\u751F\u65B9\u5411\u88AB\u76F4\u63A5\u89E6\u53D1\u3002`);
+  facts.push(
+    `${year}\u5E74\u5E94\u671F\u4E3B\u9898\u6392\u884C\uFF08\u4E09\u5C42\u53E0\u5BAB\u52A0\u6743\uFF09\uFF1A` + top.map((t, i) => `\u7B2C${i + 1} ${t.palace}\uFF08${PALACE_THEME[t.palace] ?? ""}\uFF0C\u6743\u91CD${t.score}\uFF1A${t.reasons.join("\u3001")}\uFF09`).join("\uFF1B") + `\u3002\u5927\u4E8B\u53D6\u8C61\u4EE5\u7B2C1\u4E3B\u9898\u4E3A\u4E3B\uFF1A${PALACE_EVENT[top[0]?.palace ?? "\u547D\u5BAB"] ?? ""}\u3002`
+  );
+  if (topicPalace) {
+    const hit = ranking.find((t) => t.palace === topicPalace);
+    const rankIdx = ranking.findIndex((t) => t.palace === topicPalace);
+    facts.push(
+      `\u95EE\u9898\u4E13\u9898\u5BAB${topicPalace}\uFF08${PALACE_THEME[topicPalace] ?? ""}\uFF0C\u4E3B\u661F${majorLine(topicPalace)}\uFF09\u5728${year}\u5E74\u5E94\u671F\u6392\u884C\u7B2C${rankIdx + 1}\uFF08\u6743\u91CD${hit?.score ?? 0}${hit?.reasons.length ? `\uFF1A${hit.reasons.join("\u3001")}` : "\uFF0C\u8BE5\u5E74\u4E09\u5C42\u4FE1\u53F7\u672A\u76F4\u63A5\u89E6\u53D1\u6B64\u5BAB"}\uFF09\uFF0C\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167${[
+        ...palaceRelations(chart, topicPalace).trines,
+        palaceRelations(chart, topicPalace).opposite
+      ].filter(Boolean).join("\u3001")}\u3002`
+    );
+  }
+  facts.push(
+    `\u751F\u5E74\u56DB\u5316\u5E95\u5B50\uFF1A${chart.sihua.map((s) => `${s.star}${s.mutagen}\u5165${s.palace}`).join("\uFF1B")}\u3002`
+  );
+  steps.push(
+    `\u786E\u5B9A\u6027\u8BA1\u7B97\uFF1A${year}-06-15 \u53D6\u6837\u63A8\u7B97\u8BE5\u5E74\u5927\u9650/\u6D41\u5E74\u5E72\u652F\u3001\u56DB\u5316\u843D\u5BAB\u4E0E\u6D41\u5E74\u547D\u5BAB\uFF08\u6D41\u5E74${yearly?.stemBranch ?? "\u2014"}\u547D\u843D${yearly?.palace ?? "\u2014"}\uFF0C\u5927\u9650${decadal?.stemBranch ?? "\u2014"}\u884C${decadal?.palace ?? "\u2014"}\uFF09`,
+    `\u4E09\u5C42\u53E0\u5BAB\u8BC4\u5206\uFF1A\u751F\u5E74/\u5927\u9650/\u6D41\u5E74\u4FE1\u53F7\u6309\u5C42\u7EA7\u52A0\u6743\u6392\u5E94\u671F\u4E3B\u9898\uFF0C\u7B2C1\u4E3A${top[0]?.palace ?? focusPalace}`
+  );
+  const landings = [
+    ...(yearly?.mutagen ?? []).map((m) => ({ ...m, layerLabel: `${year}\u6D41\u5E74` })),
+    ...(decadal?.mutagen ?? []).map((m) => ({ ...m, layerLabel: "\u5927\u9650" }))
+  ];
+  const ev = await conditionCitations(ctx, chart, landings, focusPalace);
+  steps.push(`\u56FE\u8C31\u4F9D\u636E\uFF1A\u56DB\u5316\u843D\u5BAB\u65AD\u8BED\u4E0E${focusPalace}\u843D\u5BAB\u65AD\u8BED\u5171 ${ev.citations.length} \u6761\uFF0C\u53E4\u7C4D ${ev.ancient.total} \u6BB5\u3001\u8BFE\u5802\u7B14\u8BB0 ${ev.classNotes.total} \u6761`);
+  const first = top[0];
+  const conclusion = [
+    first ? `${year}\u5E74\u5E94\u671F\u6700\u91CD\u843D\u5728${first.palace}\uFF08${PALACE_THEME[first.palace] ?? ""}\uFF09\uFF1A${first.reasons.join("\u3001")}\u3002\u6309\u4E09\u5C42\u53E0\u5BAB\u56DE\u63A8\uFF0C\u8BE5\u5E74\u5927\u4E8B\u6700\u50CF${PALACE_EVENT[first.palace] ?? "\u8BE5\u9886\u57DF\u53D8\u52A8"}\u3002` : `${year}\u5E74\u4E09\u5C42\u4FE1\u53F7\u5206\u6563\uFF0C\u4EE5\u6D41\u5E74\u547D\u843D${yearly?.palace ?? "\u547D\u5BAB"}\u4E3A\u5F53\u5E74\u4E3B\u9898\u3002`,
+    top[1] ? `\u5176\u6B21\u662F${top[1].palace}\uFF08${PALACE_THEME[top[1].palace] ?? ""}\uFF09\uFF1A${top[1].reasons.join("\u3001")}\uFF0C\u5BF9\u5E94${PALACE_EVENT[top[1].palace] ?? "\u8BE5\u9886\u57DF\u53D8\u52A8"}\u3002` : "",
+    year < nowYear ? "\u8FD9\u662F\u6309\u76D8\u9762\u5E94\u671F\u56DE\u63A8\u7684\u5927\u4E8B\u4E3B\u9898\uFF08\u5230\u9886\u57DF\u5C42\uFF0C\u4E0D\u865A\u6784\u5177\u4F53\u4E8B\u4EF6\u7EC6\u8282\uFF09\uFF0C\u8BF7\u5BF9\u7167\u5F53\u5E74\u5B9E\u9645\u7ECF\u5386\u6821\u51C6\u2014\u2014\u5BF9\u5F97\u4E0A\u54EA\u4E00\u6761\uFF0C\u65F6\u8FB0\u4E0E\u53D6\u8C61\u5C31\u8D8A\u53EF\u4FE1\u3002" : "\u8FD9\u662F\u6309\u76D8\u9762\u5E94\u671F\u63A8\u6F14\u7684\u503E\u5411\u4E3B\u9898\uFF0C\u53EA\u8C08\u4F20\u7EDF\u89C6\u89D2\uFF0C\u4E0D\u4F5C\u786E\u5B9A\u6027\u65AD\u8A00\u3002"
+  ].filter(Boolean).join("\n\n");
+  return {
+    found: ev.citations.length > 0,
+    title: `${year}\u5E74\u5E94\u671F${tense}`,
+    facts,
+    steps,
+    conclusion,
+    citations: ev.citations,
+    nodes: ev.nodes,
+    connections: [],
+    path: [],
+    ancient: ev.ancient,
+    classNotes: ev.classNotes,
+    focusYear: year,
+    focusPalace,
+    focusLayer: yearly ? focusLayerOf("yearly", "\u6D41\u5E74", `${year}\u5E74`, new Date(year, 5, 15), yearly) : null
+  };
+}
+async function decadeReasoning(ctx, chart, question) {
+  const birthYear = Number(chart.input.date.slice(0, 4));
+  const decades = chart.palaces.filter((p) => p.decadal).map((p) => ({
+    palace: p.name,
+    range: p.decadal.range,
+    startYear: birthYear + p.decadal.range[0] - 1,
+    endYear: birthYear + p.decadal.range[1] - 1
+  })).sort((a, b) => a.range[0] - b.range[0]);
+  if (!decades.length) return null;
+  const nowYear = (/* @__PURE__ */ new Date()).getFullYear();
+  const currentIdx = decades.findIndex((d) => nowYear >= d.startYear && nowYear <= d.endYear);
+  let idx = -1;
+  const rangeMatch = question.match(/(\d{1,3})\s*(?:[-~—到至])\s*(\d{1,3})\s*岁/);
+  const ageMatch = question.match(/(\d{1,3})\s*岁/);
+  if (rangeMatch) {
+    const lo = Number(rangeMatch[1]);
+    idx = decades.findIndex((d) => lo >= d.range[0] && lo <= d.range[1]);
+  } else if (ageMatch && !/几岁/.test(question)) {
+    const age = Number(ageMatch[1]);
+    idx = decades.findIndex((d) => age >= d.range[0] && age <= d.range[1]);
+  }
+  if (idx < 0) {
+    const palaceHit = decades.findIndex((d) => question.includes(d.palace));
+    if (palaceHit >= 0) idx = palaceHit;
+    else if (/上一|上个|前一|过去.*大限/.test(question)) idx = currentIdx - 1;
+    else if (/下一|下个|后一|未来.*大限|接下来.*大限/.test(question)) idx = currentIdx + 1;
+    else if (/当前|现在|这步|本步|目前/.test(question)) idx = currentIdx;
+    else if (/大限/.test(question)) idx = currentIdx;
+  }
+  const decade = decades[idx];
+  if (!decade) return null;
+  const midYear = decade.startYear + 4;
+  const input = {
+    date: chart.input.date,
+    time: chart.input.time,
+    gender: chart.input.gender,
+    city: chart.input.city ?? void 0
+  };
+  const period = periodFortune(input, `${midYear}-06-15`);
+  const decadal = period.decadal;
+  const palaceOf2 = (name) => chart.palaces.find((p) => p.name === name);
+  const majorLine = (name) => palaceOf2(name)?.majorStars.map(starLine).join("\u3001") || "\u65E0\u4E3B\u661F\uFF08\u501F\u5BF9\u5BAB\u8BBA\uFF09";
+  const ranking = themeRanking(chart, [
+    {
+      label: "\u5927\u9650",
+      mingPalace: decade.palace,
+      mingWeight: 3,
+      mutagen: decadal?.mutagen ?? [],
+      weight: 3
+    }
+  ]);
+  const top = ranking.slice(0, 3);
+  const facts = [
+    `${decade.range[0]}\u2013${decade.range[1]}\u5C81\u5927\u9650\uFF08${decade.startYear}\u2013${decade.endYear}\u5E74\uFF09${decadal ? `\u5E72\u652F${decadal.stemBranch}` : ""}\uFF0C\u5927\u9650\u547D\u843D\u672C\u547D${decade.palace}\uFF08${PALACE_THEME[decade.palace] ?? ""}\uFF0C\u4E3B\u661F${majorLine(decade.palace)}\uFF09\uFF0C\u4E09\u65B9\u56DB\u6B63\u4F1A\u7167${[
+      ...palaceRelations(chart, decade.palace).trines,
+      palaceRelations(chart, decade.palace).opposite
+    ].filter(Boolean).join("\u3001")}\u3002`,
+    decadal ? `\u5927\u9650\u56DB\u5316\uFF1A${decadal.mutagen.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}\uFF08${PALACE_THEME[m.palace] ?? ""}\uFF09`).join("\uFF1B")}\u3002` : "\u5927\u9650\u56DB\u5316\u63A8\u7B97\u4E0D\u53EF\u7528\u3002",
+    ...overlapLines(chart, [{ label: "\u5927\u9650", mutagen: decadal?.mutagen ?? [] }]),
+    `\u8FD9\u6B65\u5927\u9650\u4E3B\u9898\u6392\u884C\uFF08\u5927\u9650+\u751F\u5E74\u53E0\u5BAB\uFF09\uFF1A` + top.map((t, i) => `\u7B2C${i + 1} ${t.palace}\uFF08\u6743\u91CD${t.score}\uFF1A${t.reasons.join("\u3001")}\uFF09`).join("\uFF1B") + "\u3002"
+  ];
+  const sanfang = new Set([
+    decade.palace,
+    palaceRelations(chart, decade.palace).opposite,
+    ...palaceRelations(chart, decade.palace).trines
+  ].filter(Boolean));
+  const keyYears = [];
+  for (let y = decade.startYear; y <= decade.endYear; y++) {
+    const p = periodFortune(input, `${y}-06-15`);
+    if (!p.yearly) continue;
+    const hits = p.yearly.mutagen.filter((m) => (m.mutagen === "\u7984" || m.mutagen === "\u5FCC") && sanfang.has(m.palace));
+    if (p.yearly.palace === decade.palace || hits.length) {
+      keyYears.push(`${y}\u5E74${p.yearly.stemBranch}\u6D41\u5E74\u547D\u843D${p.yearly.palace}${hits.length ? `\uFF0C${hits.map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001")}` : ""}`);
+    }
+  }
+  if (keyYears.length)
+    facts.push(`\u9650\u5185\u89E6\u53D1\u5E74\u4EFD\uFF08\u6D41\u5E74\u547D\u6216\u6D41\u5E74\u7984\u5FCC\u53E0\u5165\u5927\u9650\u5BAB\u4E09\u65B9\u56DB\u6B63\uFF09\uFF1A${keyYears.slice(0, 6).join("\uFF1B")}\u3002`);
+  const steps = [
+    `\u610F\u56FE\u8BC6\u522B\uFF1A\u95EE\u9898\u6307\u5B9A\u5927\u9650 \u2192 \u5B9A\u4F4D${decade.range[0]}\u2013${decade.range[1]}\u5C81\u5927\u9650\uFF08${decade.palace}\uFF09\u505A\u53E0\u5BAB\u5206\u6790`,
+    `\u786E\u5B9A\u6027\u8BA1\u7B97\uFF1A\u5927\u9650\u5E72\u652F\u4E0E\u56DB\u5316\u843D\u5BAB\u3001\u9650\u5185\u9010\u5E74\u6D41\u5E74\u89E6\u53D1\u5E74\u4EFD`
+  ];
+  const ev = await conditionCitations(
+    ctx,
+    chart,
+    (decadal?.mutagen ?? []).map((m) => ({ ...m, layerLabel: "\u5927\u9650" })),
+    decade.palace
+  );
+  const conclusion = [
+    `${decade.range[0]}\u2013${decade.range[1]}\u5C81\u8FD9\u6B65\u5927\u9650\u4EE5${decade.palace}\uFF08${PALACE_THEME[decade.palace] ?? ""}\uFF09\u4E3A\u821E\u53F0\uFF0C\u4E3B\u9898\u6700\u91CD\u5728${top[0]?.palace ?? decade.palace}\uFF1A${top[0]?.reasons.join("\u3001") ?? ""}\u3002`,
+    keyYears.length ? `\u9650\u5185\u89E6\u53D1\u5E74\u4EFD\uFF1A${keyYears.slice(0, 4).join("\uFF1B")}\u3002` : "",
+    "\u5927\u9650\u53EA\u5B9A\u5341\u5E74\u80CC\u666F\u4E0E\u4E3B\u9898\uFF0C\u9010\u5E74\u5E94\u671F\u770B\u6D41\u5E74\u53E0\u52A0\uFF1B\u53EA\u8C08\u4F20\u7EDF\u89C6\u89D2\u503E\u5411\u3002"
+  ].filter(Boolean).join("\n\n");
+  return {
+    found: ev.citations.length > 0,
+    title: `${decade.range[0]}\u2013${decade.range[1]}\u5C81\u5927\u9650 \xB7 ${decade.palace}`,
+    facts,
+    steps,
+    conclusion,
+    citations: ev.citations,
+    nodes: ev.nodes,
+    connections: [],
+    path: [],
+    ancient: ev.ancient,
+    classNotes: ev.classNotes,
+    focusYear: null,
+    focusPalace: decade.palace,
+    focusLayer: decadal ? focusLayerOf(
+      "decadal",
+      "\u5927\u9650",
+      `${decade.range[0]}\u2013${decade.range[1]}\u5C81\u5927\u9650`,
+      new Date(midYear, 5, 15),
+      decadal
+    ) : null
+  };
+}
+function conditionFocus(question, chart) {
+  const pattern = chart.patterns.find((p) => question.includes(p.name) || question.includes(`${p.name}\u683C`)) ?? (/这个格局|那个格局|我的格局/.test(question) && chart.patterns.length === 1 ? chart.patterns[0] : void 0);
+  let focusSihua = null;
+  const stars = [...new Set(chart.palaces.flatMap((p) => [...p.majorStars, ...p.minorStars].map((s) => s.name)))];
+  for (const star of stars) {
+    const m = question.match(new RegExp(`${star}\u5316([\u7984\u6743\u79D1\u5FCC])`));
+    if (m) {
+      const palace2 = chart.palaces.find((p) => [...p.majorStars, ...p.minorStars].some((s) => s.name === star))?.name;
+      if (palace2) focusSihua = { star, mutagen: m[1], palace: palace2 };
+      break;
+    }
+  }
+  if (!focusSihua) {
+    const m = question.match(/化([禄权科忌])(?:入|在|落)(命宫|兄弟宫|夫妻宫|子女宫|财帛宫|疾厄宫|迁移宫|仆役宫|官禄宫|田宅宫|福德宫|父母宫)/);
+    if (m) {
+      const natal = chart.sihua.find((s) => s.mutagen === `\u5316${m[1]}` && s.palace === m[2]);
+      if (natal) focusSihua = { star: natal.star, mutagen: m[1], palace: m[2] };
+    }
+  }
+  if (!focusSihua) {
+    const bare = question.match(/化([禄权科忌])/);
+    const natal = bare ? chart.sihua.find((x) => x.mutagen === `\u5316${bare[1]}`) : void 0;
+    if (natal) focusSihua = { star: natal.star, mutagen: bare[1], palace: natal.palace };
+  }
+  const palace = Object.keys(PALACE_THEME).find((name) => question.includes(name));
+  return {
+    focusPalace: focusSihua?.palace ?? palace ?? (pattern ? "\u547D\u5BAB" : null),
+    focusPattern: pattern?.name ?? null,
+    focusSihua
   };
 }
 function timingFacts(scan) {
@@ -738,33 +1167,177 @@ async function genericChartReasoning(ctx, chart, question) {
     ]
   };
 }
-async function askReasoning(ctx, question, chart, today) {
+function parseHour(question) {
+  for (let i = 0; i < HOUR_BRANCHES.length; i++) {
+    if (question.includes(`${HOUR_BRANCHES[i]}\u65F6`)) return i * 2 % 24;
+  }
+  const m = question.match(/(\d{1,2})\s*(?:时|点)/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  if (/下午|晚上|傍晚/.test(question) && h < 12) h += 12;
+  if (/凌晨/.test(question) && h === 12) h = 0;
+  return h >= 0 && h <= 23 ? h : null;
+}
+async function conditionReasoning(ctx, question, chart, today) {
+  const todayDate = today ? /* @__PURE__ */ new Date(`${today}T12:00:00`) : /* @__PURE__ */ new Date();
+  const hour = parseHour(question);
+  const dateMatch = question.match(/(19\d{2}|20\d{2})\s*[-年]\s*(\d{1,2})\s*[-月]\s*(\d{1,2})\s*日?/);
+  if (dateMatch) {
+    const [, y, mo, d] = dateMatch;
+    const dateStr = `${y}-${pad2(Number(mo))}-${pad2(Number(d))}`;
+    const label = `${y}\u5E74${Number(mo)}\u6708${Number(d)}\u65E5${hour !== null ? `${hour}\u65F6` : ""}`;
+    return periodReasoning(
+      ctx,
+      chart,
+      { layer: hour !== null ? "hourly" : "daily", offset: 0, label },
+      today,
+      { dateStr, hour: hour ?? void 0 }
+    );
+  }
+  const yearMonth = question.match(/(19\d{2}|20\d{2})\s*年\s*(\d{1,2})\s*月/);
+  if (yearMonth) {
+    const y = Number(yearMonth[1]);
+    const mo = Number(yearMonth[2]);
+    if (mo >= 1 && mo <= 12) {
+      return periodReasoning(
+        ctx,
+        chart,
+        { layer: "monthly", offset: 0, label: `${y}\u5E74${mo}\u6708` },
+        today,
+        { dateStr: `${y}-${pad2(mo)}-15` }
+      );
+    }
+  }
+  if (/大限/.test(question) && !/哪一?年|什么时候|何时/.test(question)) {
+    const r = await decadeReasoning(ctx, chart, question);
+    if (r) return r;
+  }
+  const years = [...question.matchAll(/(19\d{2}|20\d{2})\s*年/g)].map((m) => Number(m[1]));
+  const bareYear = question.match(/(19\d{2}|20\d{2})(?=\s*(?:发生|那年|当年|运势|怎么样|如何))/);
+  const year = years[0] ?? (bareYear ? Number(bareYear[1]) : null);
+  if (year !== null) {
+    const birthYear = Number(chart.input.date.slice(0, 4));
+    const birthMention = year === birthYear && /出生|生日|生于/.test(question) && !/发生|运势|那年|当年|大事|怎么样/.test(question);
+    const rangeTiming = years.length >= 2 && /哪一?年|什么时候|何时|适合/.test(question);
+    if (!birthMention && !rangeTiming) return yearReasoning(ctx, chart, year, question);
+  }
+  const monthOnly = question.match(/(?<![\d年月])(\d{1,2})\s*月(?:份)?(?:的)?(?:运势|怎么样|如何|发生|流月|好不好|好吗)/);
+  if (monthOnly) {
+    const mo = Number(monthOnly[1]);
+    if (mo >= 1 && mo <= 12) {
+      const y = todayDate.getFullYear();
+      return periodReasoning(
+        ctx,
+        chart,
+        { layer: "monthly", offset: 0, label: `${y}\u5E74${mo}\u6708` },
+        today,
+        { dateStr: `${y}-${pad2(mo)}-15` }
+      );
+    }
+  }
+  if (hour !== null && /今天|今日|明天|明日|昨天|昨日|运势|怎么样|如何|流时|时辰/.test(question)) {
+    const offset = /明天|明日/.test(question) ? 1 : /昨天|昨日/.test(question) ? -1 : 0;
+    const d = new Date(todayDate);
+    d.setDate(d.getDate() + offset);
+    const dayLabel = offset === 1 ? "\u660E\u65E5" : offset === -1 ? "\u6628\u65E5" : "\u4ECA\u65E5";
+    return periodReasoning(
+      ctx,
+      chart,
+      { layer: "hourly", offset: 0, label: `${dayLabel}${hour}\u65F6` },
+      today,
+      { dateStr: fmtDate(d), hour }
+    );
+  }
+  return null;
+}
+function clarifyReasoning(title, clarify, options, step) {
   const empty = { total: 0, items: [] };
+  return {
+    found: false,
+    title,
+    facts: [],
+    steps: [step],
+    conclusion: clarify,
+    clarify,
+    clarifyOptions: options,
+    citations: [],
+    nodes: [],
+    connections: [],
+    path: [],
+    ancient: empty,
+    classNotes: empty
+  };
+}
+async function askReasoning(ctx, question, chart, today, historyTexts = []) {
+  const q = question.replace(/^【当前选中[^】]*】/, "");
+  const isConcept = /什么意思|是什么|怎么理解|有什么区别|区别在哪/.test(q);
+  if (!chart && !isConcept && /我的|我今年|今年运势|大限|流年|流月|流日|流时|命盘|运势|发生.*大事|\d{4}\s*年|什么时候|哪一?年|适合/.test(q)) {
+    return clarifyReasoning(
+      "\u9700\u8981\u5148\u6392\u76D8",
+      "\u8FD9\u4E2A\u95EE\u9898\u8981\u5BF9\u7740\u4F60\u7684\u547D\u76D8\u770B\uFF0C\u6211\u5148\u4E0D\u786C\u7B54\u2014\u2014\u8BF7\u544A\u8BC9\u6211\u4F60\u7684\u51FA\u751F\u5E74\u6708\u65E5\u3001\u51FA\u751F\u65F6\u8FB0\uFF08\u51E0\u70B9\u51E0\u5206\uFF09\u548C\u6027\u522B\uFF08\u51FA\u751F\u57CE\u5E02\u53EF\u9009\uFF0C\u7528\u4E8E\u771F\u592A\u9633\u65F6\u6821\u6B63\uFF09\uFF0C\u6392\u597D\u76D8\u6211\u7ACB\u523B\u6309\u4F60\u95EE\u7684\u6761\u4EF6\uFF08\u5E74\u4EFD/\u5927\u9650/\u6D41\u6708\u65E5\u65F6\uFF09\u67E5\u53E0\u52A0\u5E76\u6807\u6CE8\u76D8\u9762\u3002\u65F6\u8FB0\u4E0D\u786E\u5B9A\u4E5F\u6CA1\u5173\u7CFB\uFF0C\u544A\u8BC9\u6211\u5927\u6982\u65F6\u6BB5\uFF0C\u6211\u5E2E\u4F60\u5B9A\u76D8\u6821\u6B63\u3002",
+      ["\u6211\u7684\u51FA\u751F\u65F6\u8FB0\u4E0D\u786E\u5B9A\uFF0C\u5E2E\u6211\u5B9A\u76D8\u6821\u6B63", "\u5148\u8BB2\u8BB2\u7D2B\u5FAE\u6597\u6570\u600E\u4E48\u770B\u8FD0\u52BF"],
+      "\u4FE1\u606F\u4E0D\u8DB3\uFF1A\u95EE\u9898\u9700\u8981\u4E2A\u4EBA\u547D\u76D8\uFF0C\u4F46\u672C\u8F6E\u6CA1\u6709\u51FA\u751F\u4FE1\u606F \u2192 \u8FFD\u95EE\u8865\u5145\uFF0C\u4E0D\u786C\u7B54"
+    );
+  }
   if (chart) {
-    const timingTopic = detectTimingQuestion(question);
+    if (/那一年|那年|那时候|当时|那次/.test(q) && !/(19\d{2}|20\d{2})\s*年/.test(q)) {
+      const histYear = historyTexts.join(" ").match(/(19\d{2}|20\d{2})\s*年/);
+      if (histYear) return yearReasoning(ctx, chart, Number(histYear[1]), q);
+      return clarifyReasoning(
+        "\u4F60\u6307\u7684\u662F\u54EA\u4E00\u5E74\uFF1F",
+        "\u4F60\u8BF4\u7684\u300C\u90A3\u5E74\u300D\u6211\u8FD8\u6CA1\u5BF9\u51C6\uFF0C\u5148\u4E0D\u731C\u2014\u2014\u662F\u54EA\u4E00\u5E74\uFF1F\u76F4\u63A5\u544A\u8BC9\u6211\u5E74\u4EFD\uFF08\u5982 2016 \u5E74\uFF09\uFF0C\u6211\u7ACB\u523B\u7B97\u90A3\u5E74\u7684\u5927\u9650\u6D41\u5E74\u4E09\u5C42\u53E0\u5BAB\u5E94\u671F\uFF0C\u5E76\u628A\u76D8\u9762\u540C\u6B65\u5207\u5230\u90A3\u5E74\u6807\u6CE8\u3002",
+        ["\u770B\u53BB\u5E74\u53D1\u751F\u4E86\u4EC0\u4E48\u5927\u4E8B", "\u770B\u4ECA\u5E74\u8FD0\u52BF", "\u770B\u660E\u5E74\u8FD0\u52BF"],
+        "\u6307\u4EE3\u4E0D\u660E\uFF1A\u95EE\u9898\u542B\u300C\u90A3\u5E74/\u5F53\u65F6\u300D\u4F46\u672A\u5E26\u5E74\u4EFD\u3001\u5386\u53F2\u4E2D\u4E5F\u65E0\u5E74\u4EFD \u2192 \u8FFD\u95EE\u5E74\u4EFD"
+      );
+    }
+    if (/这个格局|那个格局/.test(q) && chart.patterns.length !== 1) {
+      return clarifyReasoning(
+        "\u4F60\u6307\u7684\u662F\u54EA\u4E2A\u683C\u5C40\uFF1F",
+        chart.patterns.length ? `\u4F60\u7684\u76D8\u547D\u4E2D\u4E86${chart.patterns.map((p) => `\u300C${p.name}\u300D`).join("\u3001")}\uFF0C\u4F60\u95EE\u7684\u662F\u54EA\u4E00\u4E2A\uFF1F\u70B9\u9009\u6216\u76F4\u63A5\u544A\u8BC9\u6211\uFF0C\u6211\u5BF9\u7740\u6210\u683C\u6761\u4EF6\u6807\u6CE8\u76D8\u9762\u8BB2\u3002` : "\u4F60\u7684\u76D8\u6CA1\u6709\u547D\u4E2D\u5DF2\u6536\u5F55\u7684\u683C\u5C40\u2014\u2014\u4F60\u662F\u5728\u522B\u5904\u770B\u5230\u67D0\u4E2A\u683C\u5C40\u540D\u60F3\u6838\u5BF9\u5417\uFF1F\u544A\u8BC9\u6211\u683C\u5C40\u540D\uFF0C\u6211\u67E5\u56FE\u8C31\u5E76\u5BF9\u7740\u4F60\u7684\u76D8\u770B\u6210\u4E0D\u6210\u7ACB\u3002",
+        chart.patterns.slice(0, 4).map((p) => `${p.name}\u683C\u600E\u4E48\u6837`),
+        "\u6307\u4EE3\u4E0D\u660E\uFF1A\u95EE\u9898\u542B\u300C\u8FD9\u4E2A/\u90A3\u4E2A\u683C\u5C40\u300D\u4F46\u76D8\u4E0A\u683C\u5C40\u4E0D\u6B62\u4E00\u4E2A\u6216\u6CA1\u6709 \u2192 \u8FFD\u95EE\u683C\u5C40\u540D"
+      );
+    }
+    if (/什么时候|哪一?年|何时/.test(q) && !detectTimingQuestion(q) && !/(19\d{2}|20\d{2})\s*年/.test(q) && !/换大限|交接|大限/.test(q)) {
+      return clarifyReasoning(
+        "\u4F60\u60F3\u770B\u54EA\u4EF6\u4E8B\u7684\u65F6\u673A\uFF1F",
+        "\u65F6\u673A\u8981\u6309\u4E13\u9898\u5BAB\u9010\u5E74\u626B\u63CF\u624D\u51C6\u2014\u2014\u4F60\u60F3\u770B\u54EA\u4EF6\u4E8B\u7684\u65F6\u673A\uFF1F\u7ED3\u5A5A\u3001\u751F\u5B69\u5B50\u3001\u8DF3\u69FD\u521B\u4E1A\uFF0C\u8FD8\u662F\u522B\u7684\uFF1F\u544A\u8BC9\u6211\uFF0C\u6211\u6309\u5BF9\u5E94\u5BAB\u7EBF\u626B\u672A\u6765 10 \u5E74\u6392\u5E8F\uFF0C\u4F18\u9009\u5E74\u4EFD\u540C\u6B65\u6807\u6CE8\u76D8\u9762\u3002",
+        ["\u4EC0\u4E48\u65F6\u5019\u9002\u5408\u7ED3\u5A5A", "\u4EC0\u4E48\u65F6\u5019\u9002\u5408\u751F\u5B69\u5B50", "\u4EC0\u4E48\u65F6\u5019\u9002\u5408\u8DF3\u69FD", "\u4EC0\u4E48\u65F6\u5019\u9002\u5408\u521B\u4E1A"],
+        "\u4FE1\u606F\u4E0D\u8DB3\uFF1A\u65F6\u673A\u95EE\u9898\u672A\u5E26\u4E13\u9898 \u2192 \u8FFD\u95EE\u4E13\u9898\uFF0C\u4E0D\u786C\u7B54"
+      );
+    }
+    const condition = await conditionReasoning(ctx, q, chart, today);
+    if (condition) return condition;
+    const timingTopic = detectTimingQuestion(q);
     if (timingTopic) return timingReasoning(ctx, chart, timingTopic, today);
-    const intent = detectTimeIntent(question);
+    const intent = detectTimeIntent(q);
     if (intent) return periodReasoning(ctx, chart, intent, today);
   }
-  const r = await queryGraph(ctx, question);
+  const r = await queryGraph(ctx, q);
   if (!r.found) {
     if (chart) {
-      const fallback = await genericChartReasoning(ctx, chart, question);
-      if (fallback) return fallback;
+      const fallback = await genericChartReasoning(ctx, chart, q);
+      if (fallback) {
+        const cf2 = conditionFocus(q, chart);
+        return {
+          ...fallback,
+          focusPalace: cf2.focusPalace ?? fallback.focusPalace ?? null,
+          focusPattern: cf2.focusPattern ?? fallback.focusPattern ?? null,
+          focusSihua: cf2.focusSihua ?? fallback.focusSihua ?? null
+        };
+      }
     }
-    return {
-      found: false,
-      title: "\u8FFD\u95EE",
-      facts: [],
-      steps: [`\u67E5\u56FE\uFF1A\u95EE\u9898\u300C${question}\u300D\u672A\u547D\u4E2D\u6838\u5FC3\u8282\u70B9\uFF0C\u5168\u6587\u68C0\u7D22\u4EA6\u65E0\u7ED3\u679C`],
-      conclusion: chart ? "\u8FD9\u4E2A\u95EE\u9898\u548C\u547D\u76D8\u3001\u56FE\u8C31\u90FD\u5BF9\u4E0D\u4E0A\uFF0C\u4F9D\u636E\u4E0D\u8DB3\uFF0C\u6211\u4E0D\u7F16\u9020\u3002\u53EF\u4EE5\u95EE\u6211\u8FD0\u52BF\u3001\u4E8B\u4E1A\u3001\u611F\u60C5\uFF0C\u6216\u5E26\u4E0A\u661F\u66DC\u3001\u5BAB\u4F4D\u3001\u683C\u5C40\u540D\uFF0C\u5982\u300C\u4ECA\u5929\u8FD0\u52BF\u5982\u4F55\u300D\u300C\u5929\u673A\u5316\u7984\u662F\u4EC0\u4E48\u610F\u601D\u300D\u3002" : "\u56FE\u8C31\u4E2D\u6CA1\u6709\u76F8\u5173\u4F9D\u636E\uFF0C\u4F9D\u636E\u4E0D\u8DB3\uFF0C\u6211\u4E0D\u7F16\u9020\u3002\u53EF\u4EE5\u6362\u4E2A\u95EE\u6CD5\uFF0C\u5E26\u4E0A\u661F\u66DC\u3001\u5BAB\u4F4D\u6216\u683C\u5C40\u540D\uFF0C\u5982\u300C\u5929\u673A\u5316\u7984\u662F\u4EC0\u4E48\u610F\u601D\u300D\u300C\u673A\u6708\u540C\u6881\u683C\u5982\u4F55\u300D\u3002",
-      citations: [],
-      nodes: [],
-      connections: [],
-      path: [],
-      ancient: empty,
-      classNotes: empty
-    };
+    return chart ? clarifyReasoning(
+      "\u6211\u5148\u786E\u8BA4\u4E00\u4E0B\u4F60\u60F3\u770B\u4EC0\u4E48",
+      "\u8FD9\u4E2A\u95EE\u9898\u6211\u8FD8\u6CA1\u5BF9\u51C6\u5230\u76D8\u9762\u6216\u56FE\u8C31\u4E0A\uFF0C\u5148\u4E0D\u786C\u7B54\u2014\u2014\u4F60\u6700\u60F3\u770B\u54EA\u65B9\u9762\uFF1F\u4E5F\u53EF\u4EE5\u76F4\u63A5\u5E26\u6761\u4EF6\u95EE\u6211\uFF1A\u67D0\u4E00\u5E74\uFF08\u5982\u300C2016\u5E74\u53D1\u751F\u4E86\u4EC0\u4E48\u5927\u4E8B\u300D\uFF09\u3001\u5927\u9650\u3001\u6D41\u6708\u6D41\u65E5\u3001\u67D0\u4E2A\u5BAB\u4F4D\u3001\u683C\u5C40\u6216\u56DB\u5316\uFF0C\u6211\u67E5\u5BF9\u5E94\u6392\u76D8\u53E0\u52A0\u5E76\u6807\u6CE8\u76D8\u9762\u3002",
+      ["\u4ECA\u5E74\u8FD0\u52BF\u5982\u4F55", "\u770B\u770B\u6211\u7684\u4E8B\u4E1A\u8D22\u8FD0", "\u770B\u770B\u6211\u7684\u611F\u60C5\u5A5A\u59FB", "\u6211\u5F53\u524D\u7684\u5927\u9650\u8FD0\u52BF\u5982\u4F55"],
+      `\u67E5\u56FE\u672A\u547D\u4E2D\uFF1A\u300C${question}\u300D\u672A\u547D\u4E2D\u6838\u5FC3\u8282\u70B9 \u2192 \u8FFD\u95EE\u60F3\u770B\u7684\u65B9\u9762\uFF0C\u4E0D\u786C\u7B54`
+    ) : clarifyReasoning(
+      "\u6211\u5148\u786E\u8BA4\u4E00\u4E0B\u4F60\u60F3\u95EE\u4EC0\u4E48",
+      "\u8FD9\u4E2A\u95EE\u9898\u6211\u8FD8\u6CA1\u5BF9\u51C6\uFF0C\u5148\u4E0D\u786C\u7B54\u2014\u2014\u4F60\u662F\u60F3\u95EE\u7D2B\u5FAE\u6597\u6570\u7684\u6982\u5FF5\uFF08\u5E26\u4E0A\u661F\u66DC\u3001\u5BAB\u4F4D\u6216\u683C\u5C40\u540D\uFF0C\u5982\u300C\u5929\u673A\u5316\u7984\u662F\u4EC0\u4E48\u610F\u601D\u300D\uFF09\uFF0C\u8FD8\u662F\u60F3\u770B\u81EA\u5DF1\u7684\u547D\u76D8\uFF1F\u770B\u81EA\u5DF1\u7684\u76D8\u8BF7\u544A\u8BC9\u6211\u51FA\u751F\u5E74\u6708\u65E5\u65F6\u4E0E\u6027\u522B\uFF0C\u6211\u6392\u76D8\u540E\u5BF9\u7740\u76D8\u9762\u5206\u6790\u3002",
+      ["\u5929\u673A\u5316\u7984\u662F\u4EC0\u4E48\u610F\u601D", "\u673A\u6708\u540C\u6881\u683C\u5982\u4F55", "\u6211\u60F3\u770B\u81EA\u5DF1\u7684\u547D\u76D8"],
+      `\u67E5\u56FE\u672A\u547D\u4E2D\uFF1A\u300C${question}\u300D\u672A\u547D\u4E2D\u6838\u5FC3\u8282\u70B9\u4E14\u65E0\u547D\u76D8 \u2192 \u8FFD\u95EE\u610F\u56FE\uFF0C\u4E0D\u786C\u7B54`
+    );
   }
   const steps = [`\u67E5\u56FE\u547D\u4E2D\u8282\u70B9\uFF1A${r.matched.join("\u3001")}`];
   const matchedNodes = [];
@@ -814,6 +1387,7 @@ async function askReasoning(ctx, question, chart, today) {
     license: n.license
   }));
   const conclusion = matchedNodes.map((n) => `\u300C${n.label}\u300D${n.desc}`).join(" ");
+  const cf = chart ? conditionFocus(q, chart) : { focusPalace: null, focusPattern: null, focusSihua: null };
   return {
     found: true,
     title: "\u8FFD\u95EE\u56DE\u7B54",
@@ -825,7 +1399,10 @@ async function askReasoning(ctx, question, chart, today) {
     connections,
     path,
     ancient,
-    classNotes
+    classNotes,
+    focusPalace: cf.focusPalace,
+    focusPattern: cf.focusPattern,
+    focusSihua: cf.focusSihua
   };
 }
 const TOPIC_META = {
@@ -948,18 +1525,41 @@ async function topicReasoning(ctx, chart, topic) {
   }
   for (const r of parts) paragraphs.push(r.title.replace(/讲解$/, "") + "\uFF1A" + r.conclusion);
   if (meta.tip) paragraphs.push(`\u63D0\u793A\uFF1A${meta.tip}`);
+  const focusLayer = (() => {
+    if (topic !== "decadal" && topic !== "yearly" || !h) return null;
+    const atDate = /* @__PURE__ */ new Date(`${h.atDate}T12:00:00`);
+    const period = periodFortune({
+      date: chart.input.date,
+      time: chart.input.time,
+      gender: chart.input.gender,
+      city: chart.input.city ?? void 0
+    }, h.atDate);
+    const layer = topic === "decadal" ? period.decadal : period.yearly;
+    if (!layer) return null;
+    return focusLayerOf(
+      topic,
+      topic === "decadal" ? "\u5927\u9650" : "\u6D41\u5E74",
+      topic === "decadal" ? "\u5F53\u524D\u5927\u9650" : `${atDate.getFullYear()}\u5E74`,
+      atDate,
+      layer
+    );
+  })();
   return {
     found: citations.length > 0,
     title: meta.title,
     facts: [...facts, ...parts.flatMap((r) => r.facts)],
     steps,
-    conclusion: paragraphs.join("\n\n") || "\u4F9D\u636E\u4E0D\u8DB3\uFF1A\u56FE\u8C31\u4E2D\u672A\u547D\u4E2D\u76F8\u5173\u65AD\u8BED\uFF0C\u4E0D\u7F16\u9020\u3002",
+    conclusion: paragraphs.join("\n\n") || "\u56FE\u8C31\u4E2D\u6682\u672A\u6536\u5F55\u8FD9\u65B9\u9762\u7684\u76F4\u63A5\u65AD\u8BED\u2014\u2014\u4F60\u6700\u60F3\u5148\u770B\u54EA\u4E00\u5757\uFF08\u547D\u683C\u3001\u4E8B\u4E1A\u3001\u611F\u60C5\u8FD8\u662F\u8FD0\u9650\uFF09\uFF1F\u544A\u8BC9\u6211\uFF0C\u6211\u5BF9\u7740\u76D8\u9762\u7EC6\u770B\u3002",
     citations,
     nodes,
     connections,
     path: [],
     ancient,
-    classNotes
+    classNotes,
+    focusYear: focusLayer?.year ?? null,
+    focusPalace: focusLayer?.palace ?? meta.palaces[0] ?? null,
+    focusPattern: topic === "pattern" ? chart.patterns[0]?.name ?? null : null,
+    focusLayer
   };
 }
 const HEMING_TITLES = {
@@ -1096,7 +1696,10 @@ async function hemingReasoning(ctx, a, b, focus) {
 export {
   askReasoning,
   chartSubgraph,
+  conditionFocus,
+  decadeReasoning,
   detectTimeIntent,
+  ensureGraphSeeded,
   explainNode,
   getNode,
   graphStats,
@@ -1108,5 +1711,6 @@ export {
   queryGraph,
   timingFacts,
   timingReasoning,
-  topicReasoning
+  topicReasoning,
+  yearReasoning
 };

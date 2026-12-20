@@ -1,13 +1,23 @@
 // 由 Space 版 server/src/phase9.ts 同源转译（逻辑不变），接口层见 cf-ctx.js。
+import { sql, z, dbOf } from "./cf-ctx.js";
 import {
-castChart, fortuneTimeline, periodFortune} from "./cast-space.js";
-import { askReasoning} from "./graph-reasoning.js";
+  castChart,
+  fortuneTimeline,
+  periodFortune
+} from "./cast-space.js";
+import { askReasoning } from "./graph-reasoning.js";
 import {
-PALACE_THEME, citeNode, dedupeCitations, flyingMutagen, majorStarsOf,
-oppositePalace, starPalaceOf, trinePalaces} from "./phase4.js";
+  PALACE_THEME,
+  citeNode,
+  dedupeCitations,
+  flyingMutagen,
+  majorStarsOf,
+  oppositePalace,
+  starPalaceOf,
+  trinePalaces
+} from "./phase4.js";
 import { LESSON_DEEP, LESSON_NARRATIVE } from "./mentor-content.js";
 import { LESSON_LECTURE, LESSON_PRACTICE } from "./mentor-lectures.js";
-import { sql, z, dbOf } from "./cf-ctx.js";
 const palaceOf = (chart, name) => chart.palaces.find((p) => p.name === name);
 const themeOf = (name) => PALACE_THEME[name] ?? name;
 const clamp = (v) => Math.max(5, Math.min(95, Math.round(v)));

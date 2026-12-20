@@ -2,8 +2,8 @@
 // 气质：高级大气、克制——大留白、宋体判语、发丝金线、毛玻璃一层、
 // 顶边一道流光、命盘虚影水印、朱砂小印落款（样式见 theme.css
 // 「答案卡」节）；入场慢而稳，炫酷只收在细节里。
-// ① 结论总结——专业判语分行，星曜与四化关键词金标（化忌朱砂色）；
-// ② 直白讲解——把判语翻成日常语言，正文级字号，不再是小字注脚；
+// ① 批注——专业判语分行，星曜与四化关键词金标（化忌朱砂色）；
+// ② 解释——把判语翻成日常语言，正文级字号，不再是小字注脚；
 // ③ 要点讲解——条数按盘面实际情况（不固定三条），卡内发丝线分隔的行式排版，
 //    不再是卡外一排独立小卡；每条可展开看分析与依据。
 import { Children, type CSSProperties, type ReactNode } from "react";
@@ -69,12 +69,54 @@ export function CardSectionLabel({ label, note }: { label: string; note?: string
   );
 }
 
+export interface JudgmentSelfCheck {
+  question: string;
+  support: string;
+  sihua: string;
+  timeLayer: string;
+  limiters: string;
+  schoolEvidence: { sanhe: string; feixing: string; sihua: string };
+  graphEvidence: string;
+  realityFit: string;
+}
+
 export interface KeyPointSection {
   heading: string;
   verdict: string;
   tone: string;
   body: string;
   evidence?: string[];
+  selfCheck?: JudgmentSelfCheck;
+}
+
+/** 每条判断的完整性自检：问题、宫星、四化、时间层、限制、三派来源、图谱出处、现实贴合。 */
+export function SelfCheckView({ selfCheck }: { selfCheck?: JudgmentSelfCheck }) {
+  if (!selfCheck) return null;
+  const rows: [string, string][] = [
+    ["对应问题", selfCheck.question],
+    ["宫位星曜", selfCheck.support],
+    ["四化影响", selfCheck.sihua],
+    ["时间层次", selfCheck.timeLayer],
+    ["限制线索", selfCheck.limiters],
+    ["三合来源", selfCheck.schoolEvidence.sanhe],
+    ["飞星来源", selfCheck.schoolEvidence.feixing],
+    ["四化来源", selfCheck.schoolEvidence.sihua],
+    ["图谱出处", selfCheck.graphEvidence],
+    ["现实贴合", selfCheck.realityFit],
+  ];
+  return (
+    <div className="mt-3 border-t border-[var(--border)]/70 pt-2.5" aria-label="完整性自检">
+      <p className="text-[12px] font-bold tracking-[0.14em] text-[var(--gold)]">完整性自检</p>
+      <dl className="mt-1.5 space-y-1 text-[12px] leading-5">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2">
+            <dt className="font-bold text-[var(--dim)]">{label}</dt>
+            <dd className="min-w-0 text-[var(--text)]/85">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 export const TONE_PILL_STYLE: Record<string, string> = {
@@ -120,6 +162,7 @@ export function KeyPointRows({ sections, showEvidence = false }: {
                   </summary>
                   <div className="answer-expand">
                     <p className="mt-1.5 text-[13px] leading-7 text-[var(--dim)]">{s.body}</p>
+                    <SelfCheckView selfCheck={s.selfCheck} />
                     {showEvidence && (s.evidence?.length ?? 0) > 0 && (
                       <p className="mt-2 flex flex-wrap gap-1">
                         {s.evidence?.map((e) => (
@@ -142,7 +185,7 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
   summary: string;
   summaryPlain?: string;
   className?: string;
-  /** 卡内附加内容（要点讲解、提醒等），渲染在直白讲解之后、同一张卡内。 */
+  /** 卡内附加内容（要点讲解、提醒等），渲染在解释之后、同一张卡内。 */
   children?: ReactNode;
 }) {
   const lines = verdictLines(summary);
@@ -153,7 +196,7 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
         {/* ① 先总结说结论：宋体大判语逐行浮现，右上朱砂小印落款 */}
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            <CardSectionLabel label="结论总结" />
+            <CardSectionLabel label="批注" />
             <div className="mt-5 space-y-3">
               {lines.map((line, i) => (
                 <p key={i} className="answer-rise flex items-start gap-3.5"
@@ -177,7 +220,7 @@ export function ConclusionCard({ summary, summaryPlain, className = "", children
         {summaryPlain && (
           <div className="answer-rise mt-8"
             style={{ "--d": `${300 + lines.length * 120}ms` } as CSSProperties}>
-            <CardSectionLabel label="直白讲解" />
+            <CardSectionLabel label="解释" />
             <p className="mt-3.5 text-[15px] leading-[1.95] tracking-[0.01em] text-[var(--text)]/90 sm:text-base">
               {summaryPlain}
             </p>
