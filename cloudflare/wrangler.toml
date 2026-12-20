@@ -26,7 +26,12 @@ JARVIS_MODEL = "gpt-6.1-sol"
 GITHUB_CLIENT_ID = "Ov23libHOJ7drm8om1AZ"
 GOOGLE_CLIENT_ID = "500059764011-o41fk7q97f7chsbgcl180iffp0o5jc03.apps.googleusercontent.com"
 
-# 紫微星图图谱库（D1）。创建后把 database_id 填回：
+# 独立图谱查询服务（ziwei-xingtu-graph，内存索引不读 D1）
+[[services]]
+binding = "GRAPH"
+service = "ziwei-xingtu-graph"
+
+# D1 只留账号/用户数据（图谱查询已迁独立服务，不再烧日读额度）
 #   npx wrangler d1 create ziwei-xingtu
 [[d1_databases]]
 binding = "DB"
