@@ -133,6 +133,17 @@ export async function handleActions(req, env) {
         } finally { clearTimeout(t); }
       };
       const clip = (v, n) => String(v ?? '').slice(0, n);
+      const slimValue = (v, depth = 0) => {
+        if (typeof v === 'string') return clip(v, 220);
+        if (Array.isArray(v)) return v.slice(0, 10).map((x) => slimValue(x, depth + 1));
+        if (v && typeof v === 'object') {
+          if (depth > 6) return {};
+          return Object.fromEntries(Object.entries(v)
+            .filter(([k]) => k !== 'promptText')
+            .map(([k, x]) => [k, slimValue(x, depth + 1)]));
+        }
+        return v;
+      };
       const slim = (r) => ({
         ...r,
         conclusion: clip(r.conclusion, 6000),
@@ -143,6 +154,10 @@ export async function handleActions(req, env) {
         connections: (r.connections || []).slice(0, 24).map((c) => ({ ...c, desc: clip(c.desc, 300) })),
         ancient: r.ancient ? { ...r.ancient, items: (r.ancient.items || []).slice(0, 8).map((c) => ({ ...c, text: clip(c.text, 500) })) } : r.ancient,
         classNotes: r.classNotes ? { ...r.classNotes, items: (r.classNotes.items || []).slice(0, 10).map((c) => ({ ...c, text: clip(c.text, 500) })) } : r.classNotes,
+        plan: r.plan ? slimValue(r.plan) : r.plan,
+        sections: (r.sections || []).slice(0, 6).map((x) => slimValue(x)),
+        brain: r.brain ? slimValue(r.brain) : r.brain,
+        timing: r.timing ? slimValue(r.timing) : r.timing,
       });
       const template = (reasoning, note) => json({ reasoning: slim({
         ...reasoning, mode: 'template', brain: null, aiNote: note,
