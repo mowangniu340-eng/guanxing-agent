@@ -15,6 +15,21 @@ import { ASSETS } from './assets.js';
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
+
+// 安全头：全站响应统一加（HSTS/CSP/防嗅探/Referrer/防嵌入）
+const SECURITY_HEADERS = {
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+};
+const withSecurity = (res) => {
+  const h = new Headers(res.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) h.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+};
+
 const emptyEvidence = () => ({ placements: [], patterns: [], duanyu: [], heming: [],
   ancient: [], classNotes: [], searchHits: [], counts: {} });
 
@@ -109,6 +124,16 @@ async function handleAnalyze(req, env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // http 明文一律 301 到 https（手机浏览器安全提示主因之一）
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      return withSecurity(new Response(null, { status: 301, headers: { location: url.toString() } }));
+    }
+    return withSecurity(await handle(req, env, url));
+  },
+};
+
+async function handle(req, env, url) {
     try {
       if (url.pathname === '/api/health') {
         return json({ ok: true, app: '观星阁 Guanxing',
@@ -152,5 +177,4 @@ export default {
     } catch (e) {
       return json({ ok: false, error: String(e.message || e) }, 400);
     }
-  },
-};
+}

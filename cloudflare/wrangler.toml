@@ -5,11 +5,11 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 routes = [{ pattern = "guanxing.damengmeng.us.ci", custom_domain = true }]
 
-# 静态前端（public/index.html）；/api/* 先进 Worker
+# 静态前端（public/index.html）；全站先进 Worker 做跳转/安全头，静态资源仍由 ASSETS 托管
 [assets]
 directory = "public"
 binding = "ASSETS"
-run_worker_first = ["/api/*"]
+run_worker_first = true # 全站先进 Worker：http→https 跳转 + 安全头
 
 # Workers AI（AI 分析；未绑定/失败时自动模板回退）
 [ai]

@@ -3,10 +3,12 @@
 const SAFE = "n.type <> 'quote' AND COALESCE(n.commercial,1) <> 0";
 const COLS = 'n.id,n.label,n.type,n.desc,n.source,n.license';
 
+// 图谱规模为导入时固定值：health 每次打开页面都会调，COUNT(*) 全表扫描
+// 一次约 64,000 行读，约 78 次即耗尽 D1 免费日读额度（2026-12-20 告警根因）。
+// 改为常量缓存（重导图谱时同步更新此处），health 读取降为 0 行。
+const GRAPH_STATS = { nodes: 28758, edges: 35242, backend: 'd1' };
 export async function graphStats(db) {
-  const r = await db.prepare(
-    `SELECT (SELECT COUNT(*) FROM nodes) AS nodes,(SELECT COUNT(*) FROM edges) AS edges`).first();
-  return { ...r, backend: 'd1' };
+  return { ...GRAPH_STATS };
 }
 
 /** 关键词检索：标签精确/前缀优先，FTS 全文补充。 */
@@ -28,8 +30,8 @@ export async function searchGraph(db, q, limit = 20) {
              WHERE nodes_fts MATCH ? AND ${SAFE} ORDER BY rank LIMIT ?`)
             .bind(match, limit).all()).results
         : (await db.prepare(
-            `SELECT ${COLS} FROM nodes n WHERE ${SAFE} AND (n.label LIKE ? OR n.desc LIKE ?) LIMIT ?`)
-            .bind('%' + q + '%', '%' + q + '%', limit).all()).results;
+            `SELECT ${COLS} FROM nodes n WHERE ${SAFE} AND n.label LIKE ? LIMIT ?`)
+            .bind('%' + q + '%', limit).all()).results;
       add(rows);
     } catch { /* FTS 不可用时仅返回标签命中 */ }
   }
