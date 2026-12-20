@@ -19,6 +19,9 @@ const rowToNode = (r) => ({
   commercial: r.commercial !== 0
 });
 const VISIBLE = sql`commercial = 1`;
+// D1 单条 SQL 变量上限 100：IN 列表必须分批（双 IN 用 40，单 IN 用 80，留余量给其它参数）
+const chunksOf = (arr, size) => { const out = []; for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size)); return out; };
+const inList = (arr) => sql.join(arr.map((v) => sql`${v}`), sql`, `);
 async function ensureGraphSeeded(_ctx) {}
 async function getNode(ctx, nameOrId) {
   if (!nameOrId) return null;
@@ -101,8 +104,8 @@ async function pathBetween(ctx, a, b) {
   const MAX_VISITED = 2e4;
   while (frontier.length && !prev.has(B.id) && prev.size < MAX_VISITED) {
     const next = [];
-    for (let i = 0; i < frontier.length; i += 400) {
-      const chunk = frontier.slice(i, i + 400);
+    for (let i = 0; i < frontier.length; i += 40) {
+      const chunk = frontier.slice(i, i + 40);
       const ph = sql.join(chunk.map((id) => sql`${id}`), sql`, `);
       const rows = await db.all(sql`
         SELECT e.source_id AS from_id, e.target_id AS to_id, e.relation AS relation, n.label AS label
@@ -225,9 +228,11 @@ async function chartSubgraph(ctx, chart) {
   chart.patterns.forEach((p) => labels.add(p.name));
   if (chart.fiveElementsClass) labels.add(chart.fiveElementsClass);
   const wanted = [...labels, ...placementLabels];
-  const ph = sql.join(wanted.map((w) => sql`${w}`), sql`, `);
-  const nodeRows = await db.all(sql`
-    SELECT * FROM graph_nodes WHERE label IN (${ph}) AND commercial = 1`);
+  const nodeRows = [];
+  for (const part of chunksOf(wanted, 80)) {
+    nodeRows.push(...await db.all(sql`
+      SELECT * FROM graph_nodes WHERE label IN (${inList(part)}) AND commercial = 1`));
+  }
   const nodes = nodeRows.map(rowToNode);
   const ids = new Set(nodes.map((n) => n.id));
   const attachRows = await db.all(sql`
@@ -248,15 +253,20 @@ async function chartSubgraph(ctx, chart) {
     const specific = hit.filter((a) => a.type !== "palace").length;
     return specific >= 1 || hit.length >= 2;
   }).map(([id]) => id);
-  const duanyuRows = duanyuIds.length ? await db.all(sql`
-        SELECT * FROM graph_nodes
-        WHERE id IN (${sql.join(duanyuIds.map((id) => sql`${id}`), sql`, `)})`) : [];
+  const duanyuRows = [];
+  for (const part of chunksOf(duanyuIds, 80)) {
+    duanyuRows.push(...await db.all(sql`
+      SELECT * FROM graph_nodes WHERE id IN (${inList(part)})`));
+  }
   duanyuRows.forEach((n) => ids.add(n.id));
   const allIds = [...ids];
-  const phIds = sql.join(allIds.map((id) => sql`${id}`), sql`, `);
-  const edgeRows = allIds.length ? await db.all(sql`
-        SELECT COUNT(*) AS c FROM graph_edges
-        WHERE source_id IN (${phIds}) AND target_id IN (${phIds})`) : [{ c: 0 }];
+  let edgeCount = 0;
+  for (const part of chunksOf(allIds, 80)) {
+    const rows = await db.all(sql`
+      SELECT target_id FROM graph_edges WHERE source_id IN (${inList(part)})`);
+    for (const r of rows) if (ids.has(r.target_id)) edgeCount++;
+  }
+  const edgeRows = [{ c: edgeCount }];
   const placements = nodes.filter((n) => n.type === "star_palace" || n.type === "sihua_palace").map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }));
   const keyPalaces = ["\u547D\u5BAB", "\u8D22\u5E1B\u5BAB", "\u5B98\u7984\u5BAB", "\u592B\u59BB\u5BAB"];
   const keyStars = new Set(chart.palaces.filter((p) => keyPalaces.includes(p.name)).flatMap((p) => p.majorStars.map((s) => s.name)));
@@ -264,18 +274,16 @@ async function chartSubgraph(ctx, chart) {
   const coreIds = nodes.filter((n) => n.type === "major_star" && keyStars.has(n.label) || n.type === "pattern").map((n) => n.id);
   async function extra(type, lim) {
     if (!coreIds.length) return { total: 0, items: [] };
-    const phx = sql.join(coreIds.map((id) => sql`${id}`), sql`, `);
-    const totalRows = await db.all(sql`
-      SELECT COUNT(DISTINCT e.source_id) AS c
-      FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})`);
-    const itemRows = await db.all(sql`
-      SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})
-      LIMIT ${lim}`);
+    const seen = new Set(); const itemRows = [];
+    for (const part of chunksOf(coreIds, 80)) {
+      const rows = await db.all(sql`
+        SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
+        WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${inList(part)})`);
+      for (const n of rows) if (!seen.has(n.id)) { seen.add(n.id); itemRows.push(n); }
+    }
     return {
-      total: totalRows[0]?.c ?? 0,
-      items: itemRows.map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }))
+      total: seen.size,
+      items: itemRows.slice(0, lim).map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }))
     };
   }
   const ancient = await extra("ancient_text", 30);
@@ -293,20 +301,16 @@ async function graphStats(_ctx) { return { nodeCount: 28758, edgeCount: 35242, b
 async function attachedEvidence(ctx, coreIds, type, lim) {
   const db = dbOf(ctx);
   if (!coreIds.length) return { total: 0, items: [] };
-  const phx = sql.join(coreIds.map((id) => sql`${id}`), sql`, `);
-  const [totalRows, itemRows] = await Promise.all([
-    db.all(sql`
-      SELECT COUNT(DISTINCT e.source_id) AS c
-      FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})`),
-    db.all(sql`
+  const seen = new Set(); const itemRows = [];
+  for (const part of chunksOf(coreIds, 80)) {
+    const rows = await db.all(sql`
       SELECT DISTINCT d.* FROM graph_edges e JOIN graph_nodes d ON d.id = e.source_id
-      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${phx})
-      LIMIT ${lim}`)
-  ]);
+      WHERE d.type = ${type} AND d.commercial = 1 AND e.target_id IN (${inList(part)})`);
+    for (const n of rows) if (!seen.has(n.id)) { seen.add(n.id); itemRows.push(n); }
+  }
   return {
-    total: totalRows[0]?.c ?? 0,
-    items: itemRows.map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }))
+    total: seen.size,
+    items: itemRows.slice(0, lim).map((n) => ({ label: n.label, text: n.desc, source: n.source, license: n.license }))
   };
 }
 const starLine = (s) => s.name + (s.brightness ? `(${s.brightness})` : "") + (s.mutagen ? `\u5316${s.mutagen}` : "");
