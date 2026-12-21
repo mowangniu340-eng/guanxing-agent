@@ -12,7 +12,10 @@ upstream/
 *.key
 credentials*.json
 
-# SQLite runtime sidecars (graph.db itself is tracked: open graph data)
+# Graph data lives in ziwei-xingtu-mcp; fetched/generated locally, never committed
+graph/graph.json
+graph/graph.db
+cloudflare/graph-service/public/graph.json.gz
 graph/graph.db-wal
 graph/graph.db-shm
 *.db-wal
