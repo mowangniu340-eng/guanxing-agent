@@ -529,7 +529,8 @@ async function enhanceWithAi(ctx, opts) {
       ],
       followUps: out.followUps
     };
-  } catch {
+  } catch (e) {
+    console.error("enhanceWithAi failed", String(e?.message || e).slice(0, 300));
     return templateResult(
       reasoning,
       opts.brain ? "\u5927\u8111\u6A21\u5F0F\u672A\u751F\u6548\uFF1AAI \u5206\u6790\u6682\u4E0D\u53EF\u7528\uFF0C\u672C\u8F6E\u5DF2\u81EA\u52A8\u56DE\u9000\u4E3A\u56FE\u8C31\u6A21\u677F\u56DE\u7B54\uFF0C\u4F9D\u636E\u4ECD\u53EF\u5C55\u5F00\u6838\u5BF9\u3002" : "AI \u5206\u6790\u6682\u4E0D\u53EF\u7528\uFF0C\u672C\u8F6E\u5DF2\u81EA\u52A8\u56DE\u9000\u4E3A\u56FE\u8C31\u6A21\u677F\u56DE\u7B54\uFF0C\u4F9D\u636E\u4ECD\u53EF\u5C55\u5F00\u6838\u5BF9\u3002",
