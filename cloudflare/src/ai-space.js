@@ -194,10 +194,10 @@ async function planAndAugment(ctx, opts) {
     const labels = planEvidenceLabels(opts.chart, first.plan).filter((label) => !reasoning.citations.some((c) => c.label === label)).slice(0, supplemented ? 12 : 8);
     const citations = [...reasoning.citations];
     const nodes = [...reasoning.nodes];
-    for (let i = 0; i < labels.length; i += 4) {
+    for (let i = 0; i < labels.length; i += 16) {
       if (citations.length >= (supplemented ? 20 : 16)) break;
       if (opts.deadlineAt && opts.deadlineAt - Date.now() < 12000) break;
-      const batch = await Promise.all(labels.slice(i, i + 4).map((label) => getNode(ctx, label).catch(() => null)));
+      const batch = await Promise.all(labels.slice(i, i + 16).map((label) => getNode(ctx, label).catch(() => null)));
       for (let j = 0; j < batch.length; j++) {
         const node = batch[j], label = labels[i + j];
         if (!node || node.label !== label || citations.length >= (supplemented ? 20 : 16)) continue;
