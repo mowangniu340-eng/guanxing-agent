@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "cloudflare/**"
+      - "scripts/fetch-graph.mjs"
       - ".github/workflows/deploy-cf.yml"
   workflow_dispatch:
 
