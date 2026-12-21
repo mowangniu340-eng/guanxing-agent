@@ -4,7 +4,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# 图谱数据打包静态资产：public/graph.json.gz（列式瘦身，仅可见节点）
+# 图谱资产 public/graph.json.gz 部署时从 ziwei-xingtu-mcp 仓图谱生成（不入本仓）
 [assets]
 directory = "public"
 binding = "ASSETS"
