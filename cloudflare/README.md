@@ -31,8 +31,7 @@
 `wrangler.toml` 已配好：Worker `guanxing`、D1 binding `DB`
 （database `ziwei-xingtu`，database_id 已填）、Workers AI binding `AI`、
 变量 `AI_MODEL`、Static Assets 目录 `public/`、自定义域名 route
-`guanxing.damengmeng.us.ci`。图谱数据已导入线上 D1，日常更新前端/API
-**不要**重跑 seed（D1 Free 每日写入 10 万行，全量导入约 9.3 万行起）。
+`guanxing.damengmeng.us.ci`。图谱数据不在本仓：完整图谱存 ziwei-xingtu-mcp 仓，部署时 `scripts/fetch-graph.mjs` 拉取并生成图谱 Worker 的可见版资产（剔除引用层）；图谱查询走独立 Worker 内存索引，不读 D1，D1 只存账号/用户数据，日常部署不要重跑 seed。
 
 ```bash
 cd cloudflare
