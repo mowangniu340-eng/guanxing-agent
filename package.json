@@ -11,10 +11,11 @@
   "scripts": {
     "build-graph": "node graph/ingest-upstream.js",
     "build-db": "node graph/build-db.js",
-    "test": "node tests/run-tests.js",
+    "test": "node scripts/fetch-graph.mjs --full && node graph/build-db.js && node tests/run-tests.js",
     "example": "node examples/run-example.js",
     "mcp": "node mcp-server/server.js",
-    "ingest": "node graph/ingest-upstream.js"
+    "ingest": "node graph/ingest-upstream.js",
+    "fetch-graph": "node scripts/fetch-graph.mjs --full"
   },
   "keywords": [],
   "author": "",
