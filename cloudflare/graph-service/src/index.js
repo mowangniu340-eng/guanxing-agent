@@ -241,6 +241,13 @@ export default {
         const { text, params } = await req.json();
         return json({ results: execute(g, text, params) });
       }
+      if (url.pathname === '/batch' && req.method === 'POST') {
+        const { queries } = await req.json();
+        return json({ results: (queries || []).map((q) => {
+          try { return execute(g, q.text, q.params); }
+          catch (e) { return { __error: String(e.message || e) }; }
+        }) });
+      }
       return json({ ok: false, error: 'not found' }, 404);
     } catch (e) {
       return json({ ok: false, error: String(e.message || e) }, e.status || 500);
