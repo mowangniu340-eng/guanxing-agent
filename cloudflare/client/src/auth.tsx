@@ -1978,12 +1978,15 @@ function AdminTab({ me, flash, fail }: {
   const [clearGhSecret, setClearGhSecret] = useState(false);
   const [clearGoogleSecret, setClearGoogleSecret] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
-  /* 邮箱验证码发信状态（只读）：CF 端密钥只经 Worker secret 配置，
-     本站不保存、不回显，只显示是否已配置与发信人。 */
+  /* 邮箱验证码发信：API Key 只写不回显（加密保存）；发信人可回显，
+     空=默认 noreply@damengmeng.us.ci。 */
   const [emailFrom, setEmailFrom] = useState("");
+  const [resendKey, setResendKey] = useState("");
+  const [brevoKey, setBrevoKey] = useState("");
   const [resendConfigured, setResendConfigured] = useState(false);
   const [brevoConfigured, setBrevoConfigured] = useState(false);
-  const [emailCodeEnabled, setEmailCodeEnabled] = useState(false);
+  const [clearResendKey, setClearResendKey] = useState(false);
+  const [clearBrevoKey, setClearBrevoKey] = useState(false);
 
   const reload = async () => {
     try {
@@ -2005,7 +2008,6 @@ function AdminTab({ me, flash, fail }: {
           setEmailFrom(r.emailFrom);
           setResendConfigured(r.resendConfigured);
           setBrevoConfigured(r.brevoConfigured);
-          setEmailCodeEnabled(r.emailCodeEnabled);
         }
         setConfigLoaded(true);
       })
@@ -2030,6 +2032,29 @@ function AdminTab({ me, flash, fail }: {
         setGhSecretConfigured(r.githubSecretConfigured);
         setGoogleSecretConfigured(r.googleSecretConfigured);
         flash("第三方一键登录配置已保存，登录页立即生效（Client ID 与 Client Secret 齐备才启用）。");
+      } else fail(r.error || "保存失败，请重试。");
+    } catch { fail("保存失败，请稍后重试。"); } finally { setBusy(""); }
+  };
+  const saveEmailConfig = async () => {
+    setBusy("emailConfig");
+    try {
+      const r = await api.adminSetAuthConfig({
+        token: getToken(),
+        emailFrom: emailFrom.trim(),
+        resendApiKey: resendKey.trim() || undefined,
+        brevoApiKey: brevoKey.trim() || undefined,
+        clearResendKey: clearResendKey || undefined,
+        clearBrevoKey: clearBrevoKey || undefined,
+      });
+      if (r.ok) {
+        setResendKey(""); setBrevoKey("");
+        setClearResendKey(false); setClearBrevoKey(false);
+        setEmailFrom(r.emailFrom);
+        setResendConfigured(r.resendConfigured);
+        setBrevoConfigured(r.brevoConfigured);
+        flash(r.emailCodeEnabled
+          ? "邮箱验证码发信配置已保存，注册与绑定邮箱即刻起须验码。"
+          : "邮箱验证码发信配置已保存：当前未配置密钥，注册与绑定邮箱不验码、可直接进行。");
       } else fail(r.error || "保存失败，请重试。");
     } catch { fail("保存失败，请稍后重试。"); } finally { setBusy(""); }
   };
@@ -2172,20 +2197,63 @@ function AdminTab({ me, flash, fail }: {
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">邮箱验证码</p>
         <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
           注册与绑定邮箱的 6 位验证码（10 分钟有效）经 Resend 发送，
-          Resend 未配置或发送失败时备用 Brevo。任一发信密钥配置后
+          Resend 未配置或发送失败时备用 Brevo。任一 API Key 配置后
           注册/绑定即强制验码；<b>都未配置时不验码、可直接注册，不会锁死</b>，
-          点「发送验证码」会明确提示未配置。CF 端密钥不经本站保存：
-          在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets
-          以 Secret 类型填入 MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用），
-          发信人用变量 MAIL_FROM。发信前须先在 Resend 验证发信域名
-          （或在 Brevo 验证发信人/域名）并配好 DNS，否则邮件会被服务商拒绝。
+          点「发送验证码」会明确提示未配置。API Key 加密保存、只写不回显，
+          留空保存保持原样，勾选清空即停用。发信前须先在 Resend
+          验证发信域名（或在 Brevo 验证发信人/域名）并配好 DNS，
+          否则邮件会被服务商拒绝。
         </p>
-        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
-          当前状态：{emailCodeEnabled ? "已启用强制验码" : "未配置发信，注册/绑定不验码"}
-          ；Resend {resendConfigured ? "已配置" : "未配置"}
-          ；Brevo {brevoConfigured ? "已配置" : "未配置"}
-          ；发信人 {emailFrom || "noreply@damengmeng.us.ci"}。
-        </p>
+        <label htmlFor="cfg-email-from" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          发信人（留空用默认 noreply@damengmeng.us.ci）
+        </label>
+        <input id="cfg-email-from" type="text" value={emailFrom}
+          {...FIELDS.adminSetAuthConfig.emailFrom}
+          autoCapitalize="none" placeholder="noreply@damengmeng.us.ci"
+          onChange={(e) => setEmailFrom(e.target.value)} className={inputCls} />
+        <label htmlFor="cfg-resend-key" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          Resend API Key
+          <span className="ml-1.5 font-normal">
+            {resendConfigured ? "（已配置，留空不改，填新值替换）" : "（未配置）"}
+          </span>
+        </label>
+        <input id="cfg-resend-key" value={resendKey}
+          {...FIELDS.adminSetAuthConfig.resendApiKey}
+          type="password" autoComplete="new-password" autoCapitalize="none"
+          placeholder={resendConfigured ? "已配置，不回显" : "填入 Resend API Key（re_ 开头）"}
+          onChange={(e) => setResendKey(e.target.value)} className={inputCls} />
+        {resendConfigured && (
+          <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[12px] text-[var(--dim)]">
+            <input type="checkbox" checked={clearResendKey}
+              onChange={(e) => setClearResendKey(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[var(--gold)]" />
+            清空 Resend API Key
+          </label>
+        )}
+        <label htmlFor="cfg-brevo-key" className="mt-3 block text-[12px] font-bold text-[var(--dim)]">
+          Brevo API Key（备用）
+          <span className="ml-1.5 font-normal">
+            {brevoConfigured ? "（已配置，留空不改，填新值替换）" : "（未配置）"}
+          </span>
+        </label>
+        <input id="cfg-brevo-key" value={brevoKey}
+          {...FIELDS.adminSetAuthConfig.brevoApiKey}
+          type="password" autoComplete="new-password" autoCapitalize="none"
+          placeholder={brevoConfigured ? "已配置，不回显" : "填入 Brevo API Key（可选备用）"}
+          onChange={(e) => setBrevoKey(e.target.value)} className={inputCls} />
+        {brevoConfigured && (
+          <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[12px] text-[var(--dim)]">
+            <input type="checkbox" checked={clearBrevoKey}
+              onChange={(e) => setClearBrevoKey(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[var(--gold)]" />
+            清空 Brevo API Key
+          </label>
+        )}
+        <button type="button" disabled={busy === "emailConfig" || !configLoaded}
+          onClick={() => void saveEmailConfig()}
+          className="mt-3 rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
+          {busy === "emailConfig" ? "保存中…" : "保存发信配置"}
+        </button>
       </section>
       <p className="text-sm leading-5 text-[var(--dim)]">
         共 {users?.length ?? 0} 位用户（正常 {activeCount} · 停用 {(users?.length ?? 0) - activeCount}）。
