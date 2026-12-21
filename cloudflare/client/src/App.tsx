@@ -1943,6 +1943,11 @@ export function App() {
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setMessages((prev) => [...prev, { id: nextId(), role: "user", text: askText }]);
     setPending(label);
+    const skeletonId = nextId(); let skeletonShown = false;
+    const onSkeleton = (e: Event) => { skeletonShown = true;
+      setMessages((prev) => [...prev.filter((m) => m.id !== skeletonId),
+        { id: skeletonId, role: "agent", reasoning: (e as CustomEvent).detail }]); };
+    window.addEventListener("guanxing:ask-skeleton", onSkeleton);
     retryRef.current = () => void runTurn(askText, label, call);
     try {
       // 查图/成文偶发超时或瞬时故障时自动重试一次，不让用户对着报错手动点；
@@ -1956,9 +1961,11 @@ export function App() {
         await new Promise((r) => setTimeout(r, 800));
         reasoning = await call(brainOn);
       }
-      const msgId = nextId();
+      const msgId = skeletonShown ? skeletonId : nextId();
       applyAnswerAnnotations(msgId, reasoning);
-      setMessages((prev) => [...prev, { id: msgId, role: "agent", reasoning }]);
+      setMessages((prev) => skeletonShown
+        ? prev.map((m) => m.id === skeletonId ? { id: msgId, role: "agent" as const, reasoning } : m)
+        : [...prev, { id: msgId, role: "agent" as const, reasoning }]);
       if (soundRef.current) playAnswerSound();
     } catch (err) {
       const detail = err instanceof Error && err.message
@@ -1967,7 +1974,7 @@ export function App() {
         id: nextId(), role: "agent", error: true,
         text: `这一轮没答上来${detail}。点下方重试，或换个问法。`,
       }]);
-    } finally { setPending(""); }
+    } finally { window.removeEventListener("guanxing:ask-skeleton", onSkeleton); setPending(""); }
   };
 
   if (authChecking)

@@ -119,9 +119,9 @@ export async function handleActions(req, env) {
     case 'askAgent': {
       // 提问永不 503：38s 硬预算，图谱/模型真取消，超时或异常一律 200 模板兜底。
       // 旧版 50s Promise.race 只放弃等待、后台模型续跑，平台在约 51s 掐断响应。
-      const deadlineAt = Date.now() + 38000;
+      const deadlineAt = Date.now() + 170000;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 38000);
+      const timer = setTimeout(() => controller.abort(), 170000);
       const askCtx = makeCtx(env, { signal: controller.signal, deadlineAt });
       const withDeadline = async (promise, label) => {
         let t;
@@ -178,7 +178,7 @@ export async function handleActions(req, env) {
           citations: [], nodes: [], connections: [], path: [],
           ancient: { total: 0, items: [] }, classNotes: { total: 0, items: [] } };
       };
-      try {
+      const runAsk = async (emit) => {
         let reasoning;
         try {
           reasoning = await withDeadline(
@@ -186,22 +186,50 @@ export async function handleActions(req, env) {
             '图谱查询超时');
         } catch (e) {
           console.error('askAgent reasoning fallback', String(e?.message || e).slice(0, 200));
-          return template(fallbackReasoning(), '图谱查询暂时失败或超时，本轮未调用 AI 编造。');
+          return { reasoning: slim({ ...fallbackReasoning(), mode: 'template', brain: null,
+            aiNote: '图谱查询暂时失败或超时，本轮未调用 AI 编造。', summary: '', summaryPlain: '',
+            sections: [], cautions: [], followUps: [] }) };
         }
-        if (deadlineAt - Date.now() < 4000)
-          return template(reasoning, '本轮预算已用完，已自动回退图谱模板回答，依据仍可展开核对。');
-        try {
-          const enhanced = await withDeadline(
-            enhanceWithAi(askCtx, { chart, question: args.question, reasoning,
-              history: args.history, brain: args.brain, signal: controller.signal, deadlineAt }),
-            'AI 成文超时');
-          return json({ reasoning: slim(enhanced) });
-        } catch (e) {
-          console.error('askAgent enhance fallback', String(e?.message || e).slice(0, 200));
-          return template({ ...reasoning,
-            steps: [...(reasoning.steps || []), 'AI 成文超时或失败，已回退模板拼装'] },
-            'AI 成文超时或失败，本轮已自动回退图谱模板回答，依据仍可展开核对。');
+        // 第一阶段：图谱骨架先到前端展示，AI 精修中自动替换，不再干等/模板终局
+        if (emit) emit({ type: 'skeleton', reasoning: slim({ ...reasoning, mode: 'skeleton', brain: null,
+          aiNote: 'AI 精修中…', summary: reasoning.summary || '', summaryPlain: reasoning.summaryPlain || '',
+          sections: reasoning.sections || [], cautions: reasoning.cautions || [], followUps: reasoning.followUps || [] }) });
+        let enhanced = null, lastErr = null;
+        for (let attempt = 0; attempt < 2 && !enhanced; attempt++) {
+          try {
+            const r = await withDeadline(
+              enhanceWithAi(askCtx, { chart, question: args.question, reasoning,
+                history: args.history, brain: args.brain, signal: controller.signal, deadlineAt }),
+              'AI 成文超时');
+            if (r?.mode === 'ai') enhanced = r;
+            else lastErr = new Error(r?.aiNote || 'AI 未返回 ai 模式');
+          } catch (e) { lastErr = e; }
+          if (!enhanced && deadlineAt - Date.now() < 25000) break;
         }
+        if (enhanced) return { reasoning: slim(enhanced) };
+        console.error('askAgent enhance fallback', String(lastErr?.message || lastErr).slice(0, 200));
+        return { reasoning: slim({ ...reasoning, mode: 'template', brain: null,
+          aiNote: 'AI 成文超时或失败，本轮已自动回退图谱模板回答，依据仍可展开核对。',
+          summary: reasoning.summary || '', summaryPlain: reasoning.summaryPlain || '',
+          sections: reasoning.sections || [], cautions: reasoning.cautions || [], followUps: reasoning.followUps || [],
+          steps: [...(reasoning.steps || []), 'AI 成文超时或失败，已回退模板拼装'] }) };
+      };
+      try {
+        if (args.stream) {
+          const enc = new TextEncoder();
+          const stream = new ReadableStream({
+            async start(ctrl) {
+              const emit = (obj) => { try { ctrl.enqueue(enc.encode(JSON.stringify(obj) + '\n')); } catch {} };
+              emit({ type: 'ping' });
+              const beat = setInterval(() => emit({ type: 'ping' }), 5000);
+              try { emit({ type: 'final', ...(await runAsk(emit)) }); }
+              catch (e) { emit({ type: 'final', reasoning: slim({ ...fallbackReasoning(), mode: 'template', brain: null, aiNote: '本轮暂时失败，已回退模板回答。', summary: '', summaryPlain: '', sections: [], cautions: [], followUps: [] }) }); }
+              finally { clearInterval(beat); clearTimeout(timer); try { ctrl.close(); } catch {} }
+            },
+          });
+          return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
+        }
+        return json(await runAsk(null));
       } catch (e) {
         console.error('askAgent outer fallback', String(e?.message || e).slice(0, 200));
         return template(fallbackReasoning(), '本轮暂时失败，已回退模板回答。');
