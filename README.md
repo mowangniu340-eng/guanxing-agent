@@ -215,7 +215,7 @@ npm run build-graph                     # 种子图 + 上游全量摄入
 ZIWEI_COMMERCIAL=1 npm run build-graph  # 商用构建：剔除 CC BY-NC-SA 原话
 ```
 
-摄入管线只解析上游文本/JSON，不执行上游代码。仓库不含 `graph.db`/`graph.json` 大文件，图谱数据经 ziwei-xingtu-mcp 分发，本地可由摄入管线重建。
+摄入管线只解析上游文本/JSON，不执行上游代码。仓库不含图谱数据文件：完整图谱只存 ziwei-xingtu-mcp 仓，本地 `npm run fetch-graph` 拉取生成 `graph/graph.json`（已 gitignore），线上图谱 Worker 资产部署时由同一数据源生成可见版。
 
 </details>
 
@@ -229,7 +229,7 @@ ZIWEI_COMMERCIAL=1 npm run build-graph  # 商用构建：剔除 CC BY-NC-SA 原�
 | 静态排盘页 | `web/index.html` 自包含，出生信息仅浏览器本地计算 |
 | MCP 服务 | 本仓库五工具 + 紫微星图独立七工具 |
 
-手动部署：`cd cloudflare && npm install && npm run deploy`。图谱由独立 Worker 内存索引提供查询，不再写入或读取 D1；D1 只承载账号与用户数据，日常部署无需重导图谱数据。
+手动部署：`cd cloudflare && npm install && npm run deploy`（部署脚本先从 ziwei-xingtu-mcp 仓拉取图谱并生成可见版资产）。图谱由独立 Worker 内存索引提供查询，不再写入或读取 D1；D1 只承载账号与用户数据，日常部署无需重导图谱数据。
 
 ## 🗺 路线图
 
