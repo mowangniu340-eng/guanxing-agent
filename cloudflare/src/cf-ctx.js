@@ -324,6 +324,7 @@ export function makeCtx(env, opts = {}) {
             if (parsed && looksValid(parsed, opts.schema))
               return normalize(parsed, opts.schema);
           } catch (e) {
+            console.error("jarvis failed", String(e?.message || e).slice(0, 300));
             if (e?.name === "TimeoutError" || e?.name === "AbortError" || remainingMs(deadlineAt) < 10000) throw e;
             /* 快速失败且预算充足才回退 Workers AI，避免后台续跑掐断响应 */
           }
@@ -363,6 +364,7 @@ export function makeCtx(env, opts = {}) {
             lastErr = new Error(parsed ? "模型 JSON 结构不完整" : "模型未输出可解析 JSON");
             if (remainingMs(deadlineAt) < 10000) break;
           } catch (e) {
+            console.error("workers ai failed", String(e?.message || e).slice(0, 300));
             lastErr = e;
             if (e?.name === "TimeoutError" || e?.name === "AbortError" || remainingMs(deadlineAt) < 10000) throw e;
           }
