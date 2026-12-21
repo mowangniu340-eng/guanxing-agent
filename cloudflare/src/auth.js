@@ -10,8 +10,10 @@
 // 绝不下发前端。邮箱验证码发信密钥由管理员在后台填写、AES-256-GCM
 // 加密存 app_config（只写不回显，与 Space 版同口径），Worker secret
 // MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用）作兜底；发信人后台
-// 可填、MAIL_FROM 兜底，默认 noreply@damengmeng.us.ci。未配置发信时
-// 注册/绑邮箱不验码、不锁死，配置后自动强制验码。
+// 可填、MAIL_FROM 兜底，默认 noreply@damengmeng.us.ci。强制验码由
+// 后台开关 email_code_required 控制、默认关：关时即使已配置 Brevo/
+// Resend Key 也不验码（Key 保留，后台测试发信照常）；管理员在后台
+// 勾选开启且发信已配置后，注册/绑邮箱才强制验码。
 
 import { validateEmail } from "./email-policy.js";
 
@@ -190,8 +192,8 @@ export async function registerUser(db, env, input) {
   const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
     .bind(email.toLowerCase()).first();
   if (hit) return { ok: false, error: "这个邮箱已注册，直接用邮箱登录即可。" };
-  // 发信已配置才强制验码（验码在查重之后，重复注册不烧码）；
-  // 未配置时 verifyEmailCode 直接放行、required=false（不锁死注册）。
+  // 开关开且发信已配置才强制验码（验码在查重之后，重复注册不烧码）；
+  // 开关关/未配置时 verifyEmailCode 直接放行、required=false（不锁死注册）。
   const verified = await verifyEmailCode(
     db, env, email, "register", String(args.emailCode || ""), "");
   if (!verified.ok) return { ok: false, error: verified.error };
@@ -289,8 +291,8 @@ export async function bindEmail(db, env, user, emailRaw, password, emailCode = "
     .bind(email.toLowerCase()).first();
   if (hit && hit.id !== user.id)
     return { ok: false, error: "这个邮箱已被其他账号使用。", user: null };
-  // 变更邮箱：发信已配置时须验码（purpose=bind，码须由当前账号请求）；
-  // 同邮箱重绑免码；未配置发信时保持现状可用，新邮箱记为未验证。
+  // 变更邮箱：开关开且发信已配置时须验码（purpose=bind，码须由当前账号请求）；
+  // 同邮箱重绑免码；开关关/未配置时保持可用，新邮箱记为未验证。
   const sameEmail = (user.email_lower || "") === email.toLowerCase();
   const verified = sameEmail
     ? { ok: true, error: "", required: false }
@@ -446,6 +448,7 @@ const CONFIG_KEYS = {
   emailFrom: "email_from",
   resendKeyEnc: "resend_api_key_enc",
   brevoKeyEnc: "brevo_api_key_enc",
+  emailCodeRequired: "email_code_required",
 };
 const SECRET_ENV = { github: "GITHUB_CLIENT_SECRET", google: "GOOGLE_CLIENT_SECRET" };
 const CLIENT_ID_ENV = { github: "GITHUB_CLIENT_ID", google: "GOOGLE_CLIENT_ID" };
@@ -460,6 +463,9 @@ async function setConfigValue(db, key, value) {
   await db.prepare(`INSERT INTO app_config(key,value) VALUES(?,?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(key, value).run();
 }
+/** 强制验码开关（后台可调）：app_config 无此行/非 "1" 一律视为关（默认关）。 */
+const emailCodeRequiredFromMap = (map) =>
+  map.get(CONFIG_KEYS.emailCodeRequired) === "1";
 
 // 发信 API Key 加密存储（与 Space 版同格式 v1.<iv>.<ct>、同主密钥键名）：
 // 主密钥首次保存时随机生成单独存一行；库里只有密文，Key 只在发信时
@@ -536,7 +542,11 @@ export async function getAuthConfig(db, env = {}) {
     emailFrom: map.get(CONFIG_KEYS.emailFrom) || "",
     resendConfigured: !!mail.resendKey,
     brevoConfigured: !!mail.brevoKey,
-    emailCodeEnabled: !!(mail.resendKey || mail.brevoKey),
+    // 开关状态（后台勾选，默认关）与实际是否强制验码分开报：
+    // emailCodeEnabled=true 才表示注册/绑邮箱须验码（开关开且发信已配置）
+    emailCodeRequired: emailCodeRequiredFromMap(map),
+    emailCodeEnabled: emailCodeRequiredFromMap(map)
+      && !!(mail.resendKey || mail.brevoKey),
   };
 }
 export async function setAuthConfig(db, env, input) {
@@ -555,6 +565,11 @@ export async function setAuthConfig(db, env, input) {
     return fail("Client ID 格式不对，请从 GitHub / Google 控制台原样复制。");
   const emailFrom = input.emailFrom === undefined
     ? undefined : String(input.emailFrom || "").trim();
+  // 强制验码开关：缺省=保持原样；只接受布尔（后台勾选），默认关
+  const emailCodeRequired = input.emailCodeRequired === undefined
+    ? undefined : input.emailCodeRequired;
+  if (emailCodeRequired !== undefined && typeof emailCodeRequired !== "boolean")
+    return fail("邮箱验证码开关格式不对，请在后台勾选后保存。");
   if (emailFrom !== undefined && !validEmailFrom(emailFrom))
     return fail("发信人格式不对：填纯邮箱，或「观星阁 <noreply@damengmeng.us.ci>」这种形式。");
   const secrets = [
@@ -574,6 +589,9 @@ export async function setAuthConfig(db, env, input) {
   if (google !== undefined) await setConfigValue(db, CONFIG_KEYS.google, google);
   if (emailFrom !== undefined)
     await setConfigValue(db, CONFIG_KEYS.emailFrom, emailFrom);
+  if (emailCodeRequired !== undefined)
+    await setConfigValue(db, CONFIG_KEYS.emailCodeRequired,
+      emailCodeRequired ? "1" : "0");
   for (const { key, secret, clear } of secrets) {
     if (clear) await setConfigValue(db, key, "");
     else if (secret) {
@@ -794,9 +812,10 @@ export async function oauthExchange(db, env, input) {
 // 发信走 Resend API（优先），失败或未配置时备用 Brevo；Key 由管理员
 // 后台填写加密存 app_config，Worker secret MAIL_API_KEY /
 // BREVO_API_KEY 兜底；发信人后台可填、MAIL_FROM 兜底，默认
-// noreply@damengmeng.us.ci。关键口径：未配置任何发信密钥时不锁死
-// 注册——sendEmailCode 明确报未配置，register/bind 保持现状可用；
-// 一旦配置即强制验码。发送前先过邮箱白名单，不合规不发信。
+// noreply@damengmeng.us.ci。关键口径：强制验码开关默认关，不锁死
+// 注册——关时 sendEmailCode 明确报已关闭且不发码，register/bind
+// 直接可用（Key 保留）；管理员后台开启且发信已配置后才强制验码。
+// 发送前先过邮箱白名单，不合规不发信。
 
 const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 const EMAIL_CODE_COOLDOWN_MS = 60 * 1000;
@@ -807,7 +826,7 @@ const EMAIL_CODE_IP_HOUR_LIMIT = 20;
 const DEFAULT_EMAIL_FROM = "noreply@damengmeng.us.ci";
 
 export const EMAIL_CODE_NOT_CONFIGURED =
-  "邮箱验证码发信尚未配置：管理员登录后在「用户管理 → 邮箱验证码」填入 Brevo（或 Resend）API Key 即可启用；未配置期间可直接注册/绑定邮箱。";
+  "邮箱验证码发信尚未配置：管理员登录后在「用户管理 → 邮箱验证码」填入 Brevo（或 Resend）API Key 并勾选开启强制验码后启用；未启用期间可直接注册/绑定邮箱。";
 
 /** 后台加密存的 Key 优先，Worker secret 兜底；发信人同理。 */
 async function readMailConfig(db, env = {}, map) {
@@ -825,9 +844,11 @@ async function readMailConfig(db, env = {}, map) {
   };
 }
 
-/** 发信是否已配置（后台 Key 或 Worker secret 任一可用）。 */
+/** 是否强制验码：后台开关开（默认关）且发信已配置（Key/secret 任一可用）。 */
 export async function emailCodeEnabled(db, env = {}) {
-  const mail = await readMailConfig(db, env);
+  const map = await readConfigMap(db);
+  if (!emailCodeRequiredFromMap(map)) return false;
+  const mail = await readMailConfig(db, env, map);
   return !!(mail.resendKey || mail.brevoKey);
 }
 
@@ -917,7 +938,7 @@ export async function adminTestEmail(db, env, user, toRaw) {
 /**
  * 发送邮箱验证码。purpose=register 无需登录（邮箱已注册则明确报错，
  * 与注册接口口径一致）；purpose=bind 须传已登录 user，码绑定该账号。
- * 未配置发信密钥时明确报未配置，绝不假装已发送。
+ * 开关关时明确报已关闭、不发码；开关开但未配置密钥时报未配置，绝不假装已发送。
  */
 export async function sendEmailCode(db, env, input) {
   await ensureAuthSchema(db);
@@ -932,7 +953,12 @@ export async function sendEmailCode(db, env, input) {
   if (input.purpose === "bind" && !input.user)
     return fail("登录已失效，请重新登录后再绑定邮箱。");
 
-  const mail = await readMailConfig(db, env);
+  // 开关关（默认）时不发码、不烧额度：明确告知可直接注册/绑定。
+  // configured=false 与前端口径一致（不强制填码）；后台测试发信不受影响。
+  const map = await readConfigMap(db);
+  if (!emailCodeRequiredFromMap(map))
+    return fail("邮箱验证码当前已关闭，可直接注册/绑定邮箱，无需验证码。", false);
+  const mail = await readMailConfig(db, env, map);
   if (!mail.resendKey && !mail.brevoKey)
     return fail(EMAIL_CODE_NOT_CONFIGURED, false);
 
@@ -1019,8 +1045,9 @@ export async function sendEmailCode(db, env, input) {
 }
 
 /**
- * 校验邮箱验证码。未配置发信时 required=false 直接放行（不锁死注册）；
- * 已配置时强制验码：无码/过期/attempts>=5 明确报错，验错计数，
+ * 校验邮箱验证码。开关关（默认）或未配置发信时 required=false
+ * 直接放行（不锁死注册，Key 配置保留）；开关开且已配置时强制验码：
+ * 无码/过期/attempts>=5 明确报错，验错计数，
  * 验对即消费（一次性）。bind 码须由同一账号请求。
  */
 export async function verifyEmailCode(db, env, email, purpose, codeRaw, userId) {
