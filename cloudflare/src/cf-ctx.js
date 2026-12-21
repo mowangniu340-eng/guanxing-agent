@@ -51,14 +51,30 @@ export function combinedSignal(signal, deadlineAt, capMs) {
 
 // 图谱查询走独立图谱服务（service binding，内存索引，不读 D1）；
 // 未绑定 GRAPH 时回退 D1（本地 dev）。D1 只留账号/用户数据。
-export async function graphQuery(env, text, params, signal) {
-  const res = await env.GRAPH.fetch('https://graph.internal/query', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, params }), signal,
+const graphCache = new Map();
+let graphQueue = [], graphTimer = null;
+export function graphQuery(env, text, params, signal) {
+  const key = text + '\u0000' + JSON.stringify(params);
+  if (graphCache.has(key)) return Promise.resolve(graphCache.get(key));
+  return new Promise((resolve, reject) => {
+    graphQueue.push({ env, text, params, key, resolve, reject });
+    if (!graphTimer) graphTimer = setTimeout(async () => {
+      const batch = graphQueue; graphQueue = []; graphTimer = null;
+      try {
+        const res = await batch[0].env.GRAPH.fetch('https://graph.internal/batch', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ queries: batch.map((q) => ({ text: q.text, params: q.params })) }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('图谱服务 ' + res.status));
+        batch.forEach((q, i) => {
+          const r = data.results?.[i];
+          if (r && !Array.isArray(r) && r.__error) q.reject(new Error(r.__error));
+          else { if (graphCache.size > 800) graphCache.clear(); graphCache.set(q.key, r || []); q.resolve(r || []); }
+        });
+      } catch (e) { batch.forEach((q) => q.reject(e)); }
+    }, 8);
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('图谱服务 ' + res.status));
-  return data.results || [];
 }
 export function dbOf(ctx) {
   const DB = ctx.DB;
