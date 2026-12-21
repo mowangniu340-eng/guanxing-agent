@@ -44,9 +44,21 @@ cd guanxing-agent && npm install
 npm run example   # 示例盘：1985-07-04 20:10 上海 男
 ```
 
-## 📸 截图
+## 📸 产品实图
 
-> 截图待补充：此处将放真实产品截图（命盘 + 对话解读、盘面因果标注、时间层推演），不使用示意图冒充。贡献截图时请将图片放入 `docs/assets/` 并在此处引用，截图前请隐去真实出生信息。
+以下均为线上版真实界面截图（示例盘，已隐去真实出生信息），点击图片可看大图。
+
+**登录页** —— 星图入阁，四套主题可轮换，游客可先体验一次完整排盘与解读。
+
+[![观星阁登录页](docs/assets/screenshot-login.jpg)](docs/assets/screenshot-login.jpg)
+
+**命盘对话** —— 命盘常驻左栏、对话为主区，对着这张盘直接提问，回答同步在盘面标注宫位与因果。
+
+[![观星阁命盘对话](docs/assets/screenshot-chart.jpg)](docs/assets/screenshot-chart.jpg)
+
+**答案卡** —— 专业判语 +「说人话」双层表达，要点逐条展开，依据出处可核对图谱原文。
+
+[![观星阁答案卡](docs/assets/screenshot-answer.jpg)](docs/assets/screenshot-answer.jpg)
 
 ---
 
