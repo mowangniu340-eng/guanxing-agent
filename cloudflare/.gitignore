@@ -3,4 +3,3 @@ node_modules/
 seed/
 dist/*.map
 dist/README.md
-graph-service/public/graph.json.gz
