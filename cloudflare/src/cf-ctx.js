@@ -333,8 +333,8 @@ export function makeCtx(env, opts = {}) {
         if (env.JARVIS_API_KEY) {
           try {
             const raw = await jarvisComplete(env,
-              opts.system ? compressPrompt(opts.system, 4000) : "",
-              compressPrompt(prompt, 10000) + schemaHint0,
+              opts.system ? compressPrompt(opts.system, 3000) : "",
+              compressPrompt(prompt, 8000) + schemaHint0,
               { signal, deadlineAt });
             const parsed = parseJsonLoose(raw);
             if (parsed && looksValid(parsed, opts.schema))
