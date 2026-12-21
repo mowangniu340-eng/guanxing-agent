@@ -117,7 +117,7 @@ function describeSchema(s, indent = "") {
   if (!s || !s.__z) return "任意 JSON";
   const d = s.desc ? ` // ${s.desc}` : "";
   if (s.kind === "object") {
-    const lines = Object.entries(s.shape).map(([k, v]) =>
+    const lines = Object.entries(s.shape).filter(([k]) => k !== 'selfCheck').map(([k, v]) =>
       `${indent}  "${k}": ${describeSchema(v, indent + "  ")}`);
     return `{\n${lines.join(",\n")}\n${indent}}${d}`;
   }
