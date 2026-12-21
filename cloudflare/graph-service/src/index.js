@@ -1,6 +1,7 @@
 // 紫微星图图谱查询服务（独立 Worker）
-// 图谱打包为静态资产 graph.json.gz（列式瘦身，仅 commercial 可见节点，
-// quote/原话节点不打包），冷启动解压建内存索引，查询全走内存，
+// 图谱数据来自 ziwei-xingtu-mcp 仓完整图谱，部署时由 scripts/fetch-graph.mjs
+// 生成静态资产 graph.json.gz（列式瘦身，仅 commercial 可见节点，quote/原话节点不打包），
+// 本仓库不保存图谱数据文件。冷启动解压建内存索引，查询全走内存，
 // 不读 D1——观星阁 D1 只留账号/用户数据，不再受免费日读额度影响。
 // 接口：POST /query {text, params} -> {results:[...]}（观星阁 SQL 垫片转发）
 //       GET /health -> 图谱规模
