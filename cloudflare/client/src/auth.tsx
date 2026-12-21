@@ -11,6 +11,7 @@ OAUTH_PROVIDER_NAME, buildAuthorizeUrl, oauthCallbackUrl,
 type OAuthProviderId,
 } from "./oauth";
 import { getToken, readData } from "./storage";
+import { validateEmail } from "./email-policy";
 import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 import { AvatarPicker, AvatarView, MyAvatar, parseAvatarSpec } from "./avatar";
 
@@ -1069,7 +1070,6 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
   notice?: string;
 }) {
   const [tab, setTab] = useState<"login" | "register">("login");
-  const [regMode, setRegMode] = useState<"username" | "email">("email");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -1088,12 +1088,10 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
     const name = username.trim();
     const mail = email.trim();
     if (tab === "login" && name.length < 1) { setError("请填写用户名或邮箱。"); return; }
-    if (tab === "register" && regMode === "username" && name.length < 3) {
-      setError("用户名至少 3 个字符。"); return;
-    }
-    if (tab === "register" && regMode === "email"
-      && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) {
-      setError("邮箱格式不对，请检查后重试。"); return;
+    // 注册只用邮箱：格式 + 主流域名白名单，拦截临时邮箱（与服务端同一口径）。
+    if (tab === "register") {
+      const check = validateEmail(mail);
+      if (!check.ok) { setError(check.error); return; }
     }
     if (password.length < 8) { setError("密码至少 8 位。"); return; }
     if (tab === "register" && password !== confirm) {
@@ -1103,8 +1101,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
     try {
       const r = tab === "register"
         ? await api.authRegister({
-            username: regMode === "username" ? name : undefined,
-            email: regMode === "email" ? mail : undefined,
+            email: mail,
             displayName: displayName.trim() || undefined, password,
           })
         : await api.authLogin({ username: name, password });
@@ -1235,35 +1232,22 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
               ))}
             </div>
 
-            {tab === "register" && (
-              <div className="mt-4 flex justify-center gap-2" role="group" aria-label="注册方式">
-                {([["email", "邮箱注册"], ["username", "用户名注册"]] as const).map(([m, label]) => (
-                  <button key={m} type="button" aria-pressed={regMode === m}
-                    onClick={() => { setRegMode(m); setError(""); }}
-                    className={`rounded-full px-4 py-1.5 text-[13px] transition-colors ${regMode === m
-                      ? "bg-[var(--login-accent)]/20 font-bold text-[var(--login-ink)]"
-                      : "text-[var(--login-faint)] hover:text-[var(--login-ink-2)]"}`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {tab === "register" && regMode === "email" ? underlineField("auth-email", "邮箱", (
+            {tab === "register" ? underlineField("auth-email", "邮箱", (
               <input id="auth-email" type="email" value={email} {...FIELDS.authRegister.email}
                 autoComplete="email" autoCapitalize="none"
                 onChange={(e) => setEmail(e.target.value)} className={lineInputCls}
                 placeholder="邮箱" />
-            )) : tab === "login" ? underlineField("auth-username", "用户名或邮箱", (
+            )) : underlineField("auth-username", "用户名或邮箱", (
               <input id="auth-username" type="text" value={username} {...FIELDS.authLogin.username}
                 autoComplete="username" autoCapitalize="none"
                 onChange={(e) => setUsername(e.target.value)} className={lineInputCls}
                 placeholder="用户名或邮箱" />
-            )) : underlineField("auth-username", "用户名", (
-              <input id="auth-username" type="text" value={username} {...FIELDS.authRegister.username}
-                autoComplete="username" autoCapitalize="none"
-                onChange={(e) => setUsername(e.target.value)} className={lineInputCls}
-                placeholder="用户名" />
             ))}
+            {tab === "register" && (
+              <p className="mt-2 text-center text-[11px] leading-4 text-[var(--login-faint)]">
+                请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
+              </p>
+            )}
             {tab === "register" && underlineField("auth-display", (
               <>显示昵称 <span className="font-normal tracking-normal text-[var(--dim)]/70">（可选）</span></>
             ), (
@@ -1514,9 +1498,9 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
     } catch { fail("更新失败，请稍后重试。"); } finally { setBusy(""); }
   };
   const saveEmail = async () => {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(bindMail.trim())) {
-      fail("邮箱格式不对，请检查后重试。"); return;
-    }
+    // 绑定/更换邮箱与注册同一校验：格式 + 主流域名白名单，拦截临时邮箱。
+    const check = validateEmail(bindMail);
+    if (!check.ok) { fail(check.error); return; }
     setBusy("email");
     try {
       const r = await api.authBindEmail({
