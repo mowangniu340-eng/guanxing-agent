@@ -303,7 +303,7 @@ export async function handleActions(req, env) {
     }
     // 账号：登录界面 + 用户单独管理
     case 'authRegister': {
-      // 发信已配置时 args.emailCode 必填验码；未配置不验码、不锁死
+      // 开关开且发信已配置时 args.emailCode 必填验码；默认关、不验码不锁死
       const r = await registerUser(db, env, args);
       return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
         : { ok: false, error: r.error, token: '', user: null });
@@ -318,13 +318,13 @@ export async function handleActions(req, env) {
       return json({
         githubEnabled: !!c.githubClientId && c.githubSecretConfigured,
         googleEnabled: !!c.googleClientId && c.googleSecretConfigured,
-        // emailCodeEnabled=true 表示发信已配置、注册/绑邮箱须验码
+        // emailCodeEnabled=true 表示开关开且发信已配置、注册/绑邮箱须验码（默认关）
         ...c,
       });
     }
     case 'authSendEmailCode': {
       // purpose=register 无需登录；purpose=bind 须带登录 token，码绑定该账号。
-      // 未配置发信密钥时明确返回 configured=false，注册/绑定可直接进行。
+      // 开关关/未配置发信密钥时明确返回 configured=false，注册/绑定可直接进行。
       const purpose = args.purpose === 'bind' ? 'bind' : 'register';
       const user = purpose === 'bind' ? await requireUser(db, args.token) : null;
       if (purpose === 'bind' && !user)
@@ -437,6 +437,7 @@ export async function handleActions(req, env) {
           githubClientId: '', googleClientId: '',
           githubSecretConfigured: false, googleSecretConfigured: false,
           emailFrom: '', resendConfigured: false, brevoConfigured: false,
+          emailCodeRequired: false,
           emailCodeEnabled: false });
       return json({ ok: true, error: '', ...(await getAuthConfig(db, env)) });
     }
@@ -446,6 +447,7 @@ export async function handleActions(req, env) {
         return json({ ok: false, error: '只有管理员能配置第三方登录。',
           githubSecretConfigured: false, googleSecretConfigured: false,
           emailFrom: '', resendConfigured: false, brevoConfigured: false,
+          emailCodeRequired: false,
           emailCodeEnabled: false });
       const r = await setAuthConfig(db, env, args);
       return json({ ok: r.ok, error: r.error,
@@ -454,6 +456,7 @@ export async function handleActions(req, env) {
         emailFrom: r.config.emailFrom,
         resendConfigured: r.config.resendConfigured,
         brevoConfigured: r.config.brevoConfigured,
+        emailCodeRequired: r.config.emailCodeRequired,
         emailCodeEnabled: r.config.emailCodeEnabled });
     }
     case 'adminTestEmail': {
