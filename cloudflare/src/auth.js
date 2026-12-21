@@ -3,10 +3,14 @@
 // 已有账号仍可用户名/邮箱+密码登录，GitHub/Google authorization-code 跳转授权+PKCE 不变。
 // PBKDF2-SHA256 100k 轮（Workers 上限）+随机盐、会话只存 token 哈希、30 天过期、
 // 连续失败 8 次锁定 10 分钟、停用即失效、每用户数据隔离、管理员管用户。
-// 表在现有 D1 中幂等迁移（users 增 email/password_set，新增
-// oauth_identities/app_config），不重导图谱；Client ID 存 app_config
-// （或 wrangler vars 预置），Client Secret 只读 Worker secret
-// GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET，绝不入库、绝不下发前端。
+// 表在现有 D1 中幂等迁移（users 增 email/password_set/email_verified_at，
+// 新增 oauth_identities/app_config/email_verification_codes），不重导图谱；
+// Client ID 存 app_config（或 wrangler vars 预置），Client Secret 只读
+// Worker secret GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET，绝不入库、
+// 绝不下发前端。邮箱验证码发信密钥同理只读 Worker secret MAIL_API_KEY
+// （Resend）/ BREVO_API_KEY（备用），发信人 MAIL_FROM（默认
+// noreply@damengmeng.us.ci）；未配置发信时注册/绑邮箱不验码、不锁死，
+// 配置后自动强制验码（与 Space 版 server/src/auth.ts 同口径）。
 
 import { validateEmail } from "./email-policy.js";
 
@@ -76,6 +80,8 @@ export function ensureAuthSchema(db) {
         ["email", "ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''"],
         ["email_lower", "ALTER TABLE users ADD COLUMN email_lower TEXT NOT NULL DEFAULT ''"],
         ["password_set", "ALTER TABLE users ADD COLUMN password_set INTEGER NOT NULL DEFAULT 1"],
+        // 存量账号 email_verified_at 为空=未验证，不强制补验；新注册/新绑验码后写入
+        ["email_verified_at", "ALTER TABLE users ADD COLUMN email_verified_at INTEGER"],
       ]) if (!cols.includes(col)) await db.prepare(ddl).run();
       await db.batch([
         db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique
@@ -87,6 +93,19 @@ export function ensureAuthSchema(db) {
           PRIMARY KEY(provider, provider_user_id))`),
         db.prepare(`CREATE TABLE IF NOT EXISTS app_config(
           key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`),
+        // 邮箱验证码：只存加盐哈希；ip_hash 供 CF 端 IP 限频（1 小时<=20）
+        db.prepare(`CREATE TABLE IF NOT EXISTS email_verification_codes(
+          id TEXT PRIMARY KEY, email_lower TEXT NOT NULL, purpose TEXT NOT NULL,
+          user_id TEXT NOT NULL DEFAULT '', code_hash TEXT NOT NULL,
+          salt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL, consumed_at INTEGER,
+          ip_hash TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_codes_email_created
+          ON email_verification_codes(email_lower, created_at)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_codes_lookup
+          ON email_verification_codes(email_lower, purpose, consumed_at, expires_at)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_codes_ip_created
+          ON email_verification_codes(ip_hash, created_at)`),
       ]);
       const existing = await db.prepare(
         "SELECT id FROM users WHERE username_lower = ?").bind(ADMIN_USERNAME).first();
@@ -105,7 +124,8 @@ export function ensureAuthSchema(db) {
 
 const toPublic = (u, providers = []) => ({
   id: u.id, username: u.username, displayName: u.display_name,
-  email: u.email || "", hasPassword: (u.password_set ?? 1) === 1, providers,
+  email: u.email || "", emailVerifiedAt: u.email_verified_at ?? null,
+  hasPassword: (u.password_set ?? 1) === 1, providers,
   role: u.role, status: u.status,
   createdAt: u.created_at, lastLoginAt: u.last_login_at,
 });
@@ -153,11 +173,13 @@ async function generateUsername(db, seed) {
   return `user${randomHex(5)}`;
 }
 
-export async function registerUser(db, input) {
+export async function registerUser(db, env, input) {
   await ensureAuthSchema(db);
   const args = typeof input === "object" && input !== null ? input : {};
-  // 注册只收邮箱：不再接受用户名注册（args.username 一律忽略，
-  // 内部用户名由邮箱前缀自动生成，仅作账号标识，已有账号登录不受影响）。
+  // 注册只收邮箱：带 username 的用户名注册请求一律拒绝（与 Space 版同口径），
+  // 内部用户名由邮箱前缀自动生成，仅作账号标识，已有账号登录不受影响。
+  if (String(args.username || "").trim())
+    return { ok: false, error: "注册只能使用邮箱。请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。" };
   const check = validateEmail(args.email);
   if (!check.ok) return { ok: false, error: check.error };
   const email = check.email;
@@ -167,22 +189,28 @@ export async function registerUser(db, input) {
   const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
     .bind(email.toLowerCase()).first();
   if (hit) return { ok: false, error: "这个邮箱已注册，直接用邮箱登录即可。" };
+  // 发信已配置才强制验码（验码在查重之后，重复注册不烧码）；
+  // 未配置时 verifyEmailCode 直接放行、required=false（不锁死注册）。
+  const verified = await verifyEmailCode(
+    db, env, email, "register", String(args.emailCode || ""), "");
+  if (!verified.ok) return { ok: false, error: verified.error };
   const name = await generateUsername(db, email.split("@")[0] || "");
   const salt = randomHex(16);
   const user = {
     id: randomHex(16), username: name, username_lower: name.toLowerCase(),
     display_name: String(args.displayName || "").trim().slice(0, 30) || name,
-    email, email_lower: email.toLowerCase(), password_set: 1,
+    email, email_lower: email.toLowerCase(),
+    email_verified_at: verified.required ? Date.now() : null, password_set: 1,
     password_hash: await hashPassword(password, salt), password_salt: salt,
     role: "member", status: "active", failed_count: 0, locked_until: 0,
     created_at: Date.now(), last_login_at: Date.now(),
   };
   await db.prepare(`INSERT INTO users(id,username,username_lower,display_name,email,email_lower,
-    password_hash,password_salt,password_set,role,status,failed_count,locked_until,created_at,last_login_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    email_verified_at,password_hash,password_salt,password_set,role,status,failed_count,locked_until,created_at,last_login_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(user.id, user.username, user.username_lower, user.display_name, user.email,
-      user.email_lower, user.password_hash, user.password_salt, 1, user.role, user.status,
-      0, 0, user.created_at, user.last_login_at).run();
+      user.email_lower, user.email_verified_at, user.password_hash, user.password_salt, 1,
+      user.role, user.status, 0, 0, user.created_at, user.last_login_at).run();
   return { ok: true, user: toPublic(user), token: await createSession(db, user.id) };
 }
 
@@ -245,7 +273,7 @@ export async function updateProfile(db, user, displayName) {
   return publicUser(db, { ...user, display_name: name });
 }
 
-export async function bindEmail(db, user, emailRaw, password) {
+export async function bindEmail(db, env, user, emailRaw, password, emailCode = "") {
   await ensureAuthSchema(db);
   // 绑定/更换邮箱与注册同一校验：格式 + 主流域名白名单，拦截临时邮箱。
   const check = validateEmail(emailRaw);
@@ -260,9 +288,21 @@ export async function bindEmail(db, user, emailRaw, password) {
     .bind(email.toLowerCase()).first();
   if (hit && hit.id !== user.id)
     return { ok: false, error: "这个邮箱已被其他账号使用。", user: null };
-  await db.prepare("UPDATE users SET email = ?, email_lower = ? WHERE id = ?")
-    .bind(email, email.toLowerCase(), user.id).run();
-  return { ok: true, error: "", user: await publicUser(db, { ...user, email }) };
+  // 变更邮箱：发信已配置时须验码（purpose=bind，码须由当前账号请求）；
+  // 同邮箱重绑免码；未配置发信时保持现状可用，新邮箱记为未验证。
+  const sameEmail = (user.email_lower || "") === email.toLowerCase();
+  const verified = sameEmail
+    ? { ok: true, error: "", required: false }
+    : await verifyEmailCode(db, env, email, "bind", String(emailCode || ""), user.id);
+  if (!verified.ok) return { ok: false, error: verified.error, user: null };
+  const emailVerifiedAt = verified.required
+    ? Date.now()
+    : sameEmail ? (user.email_verified_at ?? null) : null;
+  await db.prepare(
+    "UPDATE users SET email = ?, email_lower = ?, email_verified_at = ? WHERE id = ?")
+    .bind(email, email.toLowerCase(), emailVerifiedAt, user.id).run();
+  return { ok: true, error: "",
+    user: await publicUser(db, { ...user, email, email_verified_at: emailVerifiedAt }) };
 }
 
 async function purgeUser(db, userId) {
@@ -271,6 +311,7 @@ async function purgeUser(db, userId) {
     db.prepare("DELETE FROM oauth_identities WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM user_data WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_charts WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM email_verification_codes WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM users WHERE id = ?").bind(userId),
   ]);
 }
@@ -415,11 +456,17 @@ async function setConfigValue(db, key, value) {
 export async function getAuthConfig(db, env = {}) {
   const map = await readConfigMap(db);
   const id = (provider) => map.get(CONFIG_KEYS[provider]) || env[CLIENT_ID_ENV[provider]] || "";
+  const mail = readMailConfig(env);
   return {
     githubClientId: id("github"),
     googleClientId: id("google"),
     githubSecretConfigured: !!env[SECRET_ENV.github],
     googleSecretConfigured: !!env[SECRET_ENV.google],
+    // 邮箱验证码：发信人可回显（非密钥），密钥只报是否已配置、永不下发
+    emailFrom: mail.from,
+    resendConfigured: !!mail.resendKey,
+    brevoConfigured: !!mail.brevoKey,
+    emailCodeEnabled: !!(mail.resendKey || mail.brevoKey),
   };
 }
 export async function setAuthConfig(db, env, input) {
@@ -428,6 +475,10 @@ export async function setAuthConfig(db, env, input) {
   if (input.githubClientSecret || input.googleClientSecret
     || input.clearGithubSecret || input.clearGoogleSecret)
     return fail("Client Secret 不经本站保存：请在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 以 Secret 类型填入 GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET。");
+  // 发信密钥同理不经本站保存（与 Space 版后台填 Key 不同，CF 只读 Worker secret）
+  if (input.resendApiKey || input.brevoApiKey
+    || input.clearResendKey || input.clearBrevoKey)
+    return fail("发信 API Key 不经本站保存：请在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 以 Secret 类型填入 MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用 Brevo），发信人用变量 MAIL_FROM。");
   const github = String(input.githubClientId || "").trim();
   const google = String(input.googleClientId || "").trim();
   if ((github && !/^[A-Za-z0-9_-]{8,100}$/.test(github))
@@ -468,9 +519,14 @@ async function settleOAuth(db, profile, linkToken) {
       const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
         .bind(profile.verifiedEmail.toLowerCase()).first();
       if (!hit) {
-        await db.prepare("UPDATE users SET email = ?, email_lower = ? WHERE id = ?")
-          .bind(profile.verifiedEmail, profile.verifiedEmail.toLowerCase(), linkUser.id).run();
+        // provider 已验证邮箱：记 email_verified_at
+        const verifiedAt = Date.now();
+        await db.prepare(
+          "UPDATE users SET email = ?, email_lower = ?, email_verified_at = ? WHERE id = ?")
+          .bind(profile.verifiedEmail, profile.verifiedEmail.toLowerCase(),
+            verifiedAt, linkUser.id).run();
         linkUser.email = profile.verifiedEmail;
+        linkUser.email_verified_at = verifiedAt;
       }
     }
     return { status: "ok", created: false, token: linkToken,
@@ -486,9 +542,13 @@ async function settleOAuth(db, profile, linkToken) {
         return { status: "error", error: "这个账号已被管理员停用，请联系管理员恢复。" };
       await insertIdentity(hit.id);
       const now = Date.now();
-      await db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, hit.id).run();
+      const emailVerifiedAt = hit.email_verified_at ?? now;
+      await db.prepare(
+        "UPDATE users SET last_login_at = ?, email_verified_at = ? WHERE id = ?")
+        .bind(now, emailVerifiedAt, hit.id).run();
       return { status: "ok", created: false, token: await createSession(db, hit.id),
-        user: await publicUser(db, { ...hit, last_login_at: now }) };
+        user: await publicUser(db,
+          { ...hit, last_login_at: now, email_verified_at: emailVerifiedAt }) };
     }
   }
   const username = await generateUsername(db, profile.usernameSeed);
@@ -497,16 +557,17 @@ async function settleOAuth(db, profile, linkToken) {
     id: randomHex(16), username, username_lower: username.toLowerCase(),
     display_name: String(profile.displayName || "").trim().slice(0, 30) || username,
     email: profile.verifiedEmail, email_lower: profile.verifiedEmail.toLowerCase(),
+    email_verified_at: profile.verifiedEmail ? Date.now() : null,
     password_hash: await hashPassword(randomHex(32), salt), password_salt: salt,
     password_set: 0, role: "member", status: "active",
     failed_count: 0, locked_until: 0, created_at: Date.now(), last_login_at: Date.now(),
   };
   await db.prepare(`INSERT INTO users(id,username,username_lower,display_name,email,email_lower,
-    password_hash,password_salt,password_set,role,status,failed_count,locked_until,created_at,last_login_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    email_verified_at,password_hash,password_salt,password_set,role,status,failed_count,locked_until,created_at,last_login_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(user.id, user.username, user.username_lower, user.display_name, user.email,
-      user.email_lower, user.password_hash, user.password_salt, 0, user.role, user.status,
-      0, 0, user.created_at, user.last_login_at).run();
+      user.email_lower, user.email_verified_at, user.password_hash, user.password_salt, 0,
+      user.role, user.status, 0, 0, user.created_at, user.last_login_at).run();
   await insertIdentity(user.id);
   return { status: "ok", created: true, token: await createSession(db, user.id),
     user: await publicUser(db, user) };
@@ -625,4 +686,263 @@ export async function oauthExchange(db, env, input) {
     displayName: str(data.name) || email.split("@")[0] || "",
     usernameSeed: email.split("@")[0] || "",
   }, input.linkToken || "");
+}
+
+// ---------- 邮箱验证码（注册 / 绑定邮箱） ----------
+//
+// 与 Space 版 server/src/auth.ts 同口径：6 位数字码，10 分钟有效，
+// 库里只存加盐 SHA-256 哈希（salt + purpose + email_lower + code），
+// 明文只出现在发出的邮件里；验错 attempts+1，>=5 作废；验对即
+// consumed，一次性。发码限流按单邮箱（不分 purpose）：60 秒冷却、
+// 1 小时<=5、1 天<=10；CF 端另加 IP 限频 1 小时<=20（ip_hash 只存哈希）。
+// 发信走 Resend API（优先，Worker secret MAIL_API_KEY），失败或未配置
+// 时备用 Brevo（BREVO_API_KEY）；发信人 MAIL_FROM，默认
+// noreply@damengmeng.us.ci。关键口径：未配置任何发信密钥时不锁死
+// 注册——sendEmailCode 明确报未配置，register/bind 保持现状可用；
+// 一旦配置即强制验码。发送前先过邮箱白名单，不合规不发信。
+
+const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
+const EMAIL_CODE_COOLDOWN_MS = 60 * 1000;
+const EMAIL_CODE_MAX_ATTEMPTS = 5;
+const EMAIL_CODE_HOUR_LIMIT = 5;
+const EMAIL_CODE_DAY_LIMIT = 10;
+const EMAIL_CODE_IP_HOUR_LIMIT = 20;
+const DEFAULT_EMAIL_FROM = "noreply@damengmeng.us.ci";
+
+export const EMAIL_CODE_NOT_CONFIGURED =
+  "邮箱验证码发信尚未配置：管理员在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 填入 Secret MAIL_API_KEY（Resend，或备用 BREVO_API_KEY）即可启用；未配置期间可直接注册/绑定邮箱。";
+
+function readMailConfig(env = {}) {
+  const from = String(env.MAIL_FROM || "").trim();
+  return {
+    // 发信人格式不合法时回退默认，避免配置错一位就全站发不出
+    from: /^[^<>\s]+@[^<>\s]+$/.test(from)
+      || /^[^<>]+<[^<>\s]+@[^<>\s]+>$/.test(from) ? from : DEFAULT_EMAIL_FROM,
+    resendKey: String(env.MAIL_API_KEY || "").trim(),
+    brevoKey: String(env.BREVO_API_KEY || "").trim(),
+  };
+}
+
+/** 发信是否已配置（任一 Worker secret 已填）。 */
+export function emailCodeEnabled(env = {}) {
+  const mail = readMailConfig(env);
+  return !!(mail.resendKey || mail.brevoKey);
+}
+
+const codeHash = (salt, purpose, emailLower, code) =>
+  sha256Hex(`${salt}:${purpose}:${emailLower}:${code}`);
+
+function randomEmailCode() {
+  // 拒绝采样去模偏差：只接受 < 4294000000 的 32 位随机数
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while ((buf[0] ?? 0) >= 4_294_000_000);
+  return String((buf[0] ?? 0) % 1_000_000).padStart(6, "0");
+}
+
+function parseFrom(from) {
+  const m = from.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
+  if (m) return { name: (m[1] ?? "").trim(), email: (m[2] ?? "").trim() };
+  return { name: "", email: from.trim() };
+}
+
+async function sendViaResend(mail, to, subject, text, html) {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${mail.resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from: mail.from, to: [to], subject, text, html }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    return res.ok;
+  } catch { return false; }
+}
+
+async function sendViaBrevo(mail, to, subject, text, html) {
+  try {
+    const sender = parseFrom(mail.from);
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": mail.brevoKey,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: sender.name
+          ? { name: sender.name, email: sender.email }
+          : { email: sender.email },
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    return res.ok;
+  } catch { return false; }
+}
+
+/**
+ * 发送邮箱验证码。purpose=register 无需登录（邮箱已注册则明确报错，
+ * 与注册接口口径一致）；purpose=bind 须传已登录 user，码绑定该账号。
+ * 未配置发信密钥时明确报未配置，绝不假装已发送。
+ */
+export async function sendEmailCode(db, env, input) {
+  await ensureAuthSchema(db);
+  const fail = (error, configured = true, retryAfterSeconds = 0) => ({
+    ok: false, error, configured, retryAfterSeconds,
+    expiresInSeconds: EMAIL_CODE_TTL_MS / 1000,
+  });
+  // 发送前先过邮箱白名单（QQ/163/Gmail 等、拦临时邮箱），不合规不发信
+  const check = validateEmail(input.email);
+  if (!check.ok) return fail(check.error);
+  const email = check.email;
+  if (input.purpose === "bind" && !input.user)
+    return fail("登录已失效，请重新登录后再绑定邮箱。");
+
+  const mail = readMailConfig(env);
+  if (!mail.resendKey && !mail.brevoKey)
+    return fail(EMAIL_CODE_NOT_CONFIGURED, false);
+
+  const emailLower = email.toLowerCase();
+  const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
+    .bind(emailLower).first();
+  if (input.purpose === "register" && hit)
+    return fail("这个邮箱已注册，直接用邮箱登录即可。");
+  if (input.purpose === "bind" && hit && hit.id !== input.user?.id)
+    return fail("这个邮箱已被其他账号使用。");
+
+  const now = Date.now();
+  const recent = (await db.prepare(
+    `SELECT created_at FROM email_verification_codes
+     WHERE email_lower = ? AND created_at >= ? ORDER BY created_at DESC`)
+    .bind(emailLower, now - 24 * 60 * 60 * 1000).all()).results || [];
+  const latest = recent[0]?.created_at ?? 0;
+  if (now - latest < EMAIL_CODE_COOLDOWN_MS) {
+    const wait = Math.ceil((EMAIL_CODE_COOLDOWN_MS - (now - latest)) / 1000);
+    return fail(`验证码刚发送过，请 ${wait} 秒后再试。`, true, wait);
+  }
+  const hourCount = recent.filter(
+    (r) => r.created_at >= now - 60 * 60 * 1000).length;
+  if (hourCount >= EMAIL_CODE_HOUR_LIMIT)
+    return fail("这个邮箱 1 小时内发送次数已达上限（5 次），请稍后再试。", true, 3600);
+  if (recent.length >= EMAIL_CODE_DAY_LIMIT)
+    return fail("这个邮箱今天发送次数已达上限（10 次），请明天再试。", true, 86400);
+
+  // CF 端另加 IP 限频：同一 IP 1 小时最多发 20 次（防轰炸烧额度）
+  const ipHash = input.ip ? await sha256Hex(`ip:${input.ip}`) : "";
+  if (ipHash) {
+    const ipRow = await db.prepare(
+      `SELECT COUNT(*) AS n FROM email_verification_codes
+       WHERE ip_hash = ? AND created_at >= ?`)
+      .bind(ipHash, now - 60 * 60 * 1000).first();
+    if ((ipRow?.n ?? 0) >= EMAIL_CODE_IP_HOUR_LIMIT)
+      return fail("发送太频繁，请稍后再试。", true, 3600);
+  }
+
+  // 新码作废同邮箱同 purpose 的旧未用码（过期置为 now）
+  await db.prepare(
+    `UPDATE email_verification_codes SET expires_at = ?
+     WHERE email_lower = ? AND purpose = ? AND consumed_at IS NULL AND expires_at >= ?`)
+    .bind(now, emailLower, input.purpose, now).run();
+  // 顺手清掉 7 天前的历史码，表不无限膨胀（限流只需近 1 天）
+  await db.prepare(
+    "DELETE FROM email_verification_codes WHERE email_lower = ? AND created_at < ?")
+    .bind(emailLower, now - 7 * 24 * 60 * 60 * 1000).run();
+
+  const code = randomEmailCode();
+  const salt = randomHex(16);
+  const id = randomHex(16);
+  await db.prepare(
+    `INSERT INTO email_verification_codes
+     (id,email_lower,purpose,user_id,code_hash,salt,attempts,expires_at,consumed_at,ip_hash,created_at)
+     VALUES(?,?,?,?,?,?,0,?,NULL,?,?)`)
+    .bind(id, emailLower, input.purpose,
+      input.purpose === "bind" ? (input.user?.id ?? "") : "",
+      await codeHash(salt, input.purpose, emailLower, code), salt,
+      now + EMAIL_CODE_TTL_MS, ipHash, now).run();
+
+  const actionLabel = input.purpose === "register" ? "注册" : "绑定邮箱";
+  const subject = `${actionLabel}验证码：${code}`;
+  const text = `你正在观星阁${actionLabel}，验证码是 ${code}，10 分钟内有效。\n`
+    + "请勿把验证码告诉任何人；若非本人操作，忽略这封邮件即可。";
+  const html = `<div style="font-family:sans-serif;line-height:1.7;color:#222">`
+    + `<p>你正在观星阁${actionLabel}，验证码是：</p>`
+    + `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p>`
+    + `<p>10 分钟内有效。请勿把验证码告诉任何人；若非本人操作，忽略这封邮件即可。</p></div>`;
+
+  // Resend 优先，失败（或未配置）时备用 Brevo
+  const sent = (mail.resendKey
+    && await sendViaResend(mail, email, subject, text, html))
+    || (mail.brevoKey
+    && await sendViaBrevo(mail, email, subject, text, html));
+  if (!sent) {
+    // 发信失败不烧限流额度：删掉刚插入的码，用户改好配置可立即重试
+    await db.prepare("DELETE FROM email_verification_codes WHERE id = ?")
+      .bind(id).run();
+    return fail("验证码邮件发送失败：请管理员检查 Worker secret MAIL_API_KEY / BREVO_API_KEY 与发信域名验证状态后重试。");
+  }
+  return {
+    ok: true, error: "", configured: true,
+    retryAfterSeconds: EMAIL_CODE_COOLDOWN_MS / 1000,
+    expiresInSeconds: EMAIL_CODE_TTL_MS / 1000,
+  };
+}
+
+/**
+ * 校验邮箱验证码。未配置发信时 required=false 直接放行（不锁死注册）；
+ * 已配置时强制验码：无码/过期/attempts>=5 明确报错，验错计数，
+ * 验对即消费（一次性）。bind 码须由同一账号请求。
+ */
+export async function verifyEmailCode(db, env, email, purpose, codeRaw, userId) {
+  await ensureAuthSchema(db);
+  if (!emailCodeEnabled(env))
+    return { ok: true, error: "", required: false };
+  const code = String(codeRaw || "").trim();
+  if (!/^\d{6}$/.test(code))
+    return {
+      ok: false, required: true,
+      error: "请先点「发送验证码」，再填写邮件里的 6 位验证码。",
+    };
+  const emailLower = String(email || "").trim().toLowerCase();
+  const row = await db.prepare(
+    `SELECT * FROM email_verification_codes
+     WHERE email_lower = ? AND purpose = ? AND consumed_at IS NULL
+     ORDER BY created_at DESC LIMIT 1`)
+    .bind(emailLower, purpose).first();
+  if (!row || row.expires_at <= Date.now())
+    return {
+      ok: false, required: true,
+      error: "验证码已过期或不存在，请重新获取。",
+    };
+  if (purpose === "bind" && row.user_id && row.user_id !== userId)
+    return {
+      ok: false, required: true,
+      error: "这个验证码不是当前账号请求的，请重新获取。",
+    };
+  if (row.attempts >= EMAIL_CODE_MAX_ATTEMPTS)
+    return {
+      ok: false, required: true,
+      error: "验证码错误次数过多已作废，请重新获取。",
+    };
+  const hash = await codeHash(row.salt, purpose, emailLower, code);
+  if (!timingSafeEqual(hash, row.code_hash)) {
+    const attempts = row.attempts + 1;
+    await db.prepare(
+      "UPDATE email_verification_codes SET attempts = ? WHERE id = ?")
+      .bind(attempts, row.id).run();
+    return {
+      ok: false, required: true,
+      error: attempts >= EMAIL_CODE_MAX_ATTEMPTS
+        ? "验证码错误次数过多已作废，请重新获取。"
+        : `验证码不对，还可试 ${EMAIL_CODE_MAX_ATTEMPTS - attempts} 次。`,
+    };
+  }
+  await db.prepare(
+    "UPDATE email_verification_codes SET consumed_at = ? WHERE id = ?")
+    .bind(Date.now(), row.id).run();
+  return { ok: true, error: "", required: true };
 }
