@@ -7,10 +7,11 @@
 // 新增 oauth_identities/app_config/email_verification_codes），不重导图谱；
 // Client ID 存 app_config（或 wrangler vars 预置），Client Secret 只读
 // Worker secret GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET，绝不入库、
-// 绝不下发前端。邮箱验证码发信密钥同理只读 Worker secret MAIL_API_KEY
-// （Resend）/ BREVO_API_KEY（备用），发信人 MAIL_FROM（默认
-// noreply@damengmeng.us.ci）；未配置发信时注册/绑邮箱不验码、不锁死，
-// 配置后自动强制验码（与 Space 版 server/src/auth.ts 同口径）。
+// 绝不下发前端。邮箱验证码发信密钥由管理员在后台填写、AES-256-GCM
+// 加密存 app_config（只写不回显，与 Space 版同口径），Worker secret
+// MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用）作兜底；发信人后台
+// 可填、MAIL_FROM 兜底，默认 noreply@damengmeng.us.ci。未配置发信时
+// 注册/绑邮箱不验码、不锁死，配置后自动强制验码。
 
 import { validateEmail } from "./email-policy.js";
 
@@ -439,7 +440,13 @@ export function isValidAvatarPayload(payload) {
 // ---------- 第三方一键登录（authorization-code 跳转 + PKCE） ----------
 // Client ID：app_config 优先，wrangler vars 预置兜底。
 // Client Secret：只读 Worker secret，绝不入库/下发/写日志。
-const CONFIG_KEYS = { github: "github_client_id", google: "google_client_id" };
+const CONFIG_KEYS = {
+  github: "github_client_id", google: "google_client_id",
+  masterKey: "oauth_secret_master_key",
+  emailFrom: "email_from",
+  resendKeyEnc: "resend_api_key_enc",
+  brevoKeyEnc: "brevo_api_key_enc",
+};
 const SECRET_ENV = { github: "GITHUB_CLIENT_SECRET", google: "GOOGLE_CLIENT_SECRET" };
 const CLIENT_ID_ENV = { github: "GITHUB_CLIENT_ID", google: "GOOGLE_CLIENT_ID" };
 const PROVIDER_NAME = { github: "GitHub", google: "Google" };
@@ -453,17 +460,80 @@ async function setConfigValue(db, key, value) {
   await db.prepare(`INSERT INTO app_config(key,value) VALUES(?,?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(key, value).run();
 }
+
+// 发信 API Key 加密存储（与 Space 版同格式 v1.<iv>.<ct>、同主密钥键名）：
+// 主密钥首次保存时随机生成单独存一行；库里只有密文，Key 只在发信时
+// 于服务端内存短暂出现，不下发前端、不写日志、后台只报已配置/未配置。
+const bytesToB64url = (bytes) => {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const b64urlToBytes = (s) => {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/")
+    + "=".repeat((4 - (s.length % 4)) % 4);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+async function masterKey(db, map, create) {
+  let raw = map.get(CONFIG_KEYS.masterKey) || "";
+  if (!raw) {
+    if (!create) return null;
+    raw = bytesToB64url(crypto.getRandomValues(new Uint8Array(32)));
+    await setConfigValue(db, CONFIG_KEYS.masterKey, raw);
+    map.set(CONFIG_KEYS.masterKey, raw);
+  }
+  try {
+    const bytes = b64urlToBytes(raw);
+    if (bytes.length !== 32) return null;
+    return await crypto.subtle.importKey("raw", bytes, "AES-GCM", false,
+      ["encrypt", "decrypt"]);
+  } catch { return null; }
+}
+async function encryptSecret(db, map, secret) {
+  const key = await masterKey(db, map, true);
+  if (!key) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, key, encoder.encode(secret));
+  return `v1.${bytesToB64url(iv)}.${bytesToB64url(new Uint8Array(ct))}`;
+}
+async function decryptConfigSecret(db, map, configKey) {
+  const enc = map.get(configKey) || "";
+  if (!enc) return "";
+  const [ver, ivPart, ctPart] = enc.split(".");
+  if (ver !== "v1" || !ivPart || !ctPart) return "";
+  const key = await masterKey(db, map, false);
+  if (!key) return "";
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64urlToBytes(ivPart) }, key,
+      b64urlToBytes(ctPart));
+    return new TextDecoder().decode(plain);
+  } catch { return ""; }
+}
+/** 发信人格式：纯邮箱，或 名称 <邮箱>（名称不含尖括号/换行）；空串合法=默认。 */
+function validEmailFrom(raw) {
+  if (!raw) return true;
+  if (raw.length > 254 || /[\r\n]/.test(raw)) return false;
+  const m = raw.match(/^(?:[^<>]{1,60}<)?([^<>\s]+@[^<>\s]+)>?$/);
+  if (!m) return false;
+  if (raw.includes("<") !== raw.endsWith(">")) return false;
+  return /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(m[1] || "");
+}
 export async function getAuthConfig(db, env = {}) {
   const map = await readConfigMap(db);
   const id = (provider) => map.get(CONFIG_KEYS[provider]) || env[CLIENT_ID_ENV[provider]] || "";
-  const mail = readMailConfig(env);
+  const mail = await readMailConfig(db, env, map);
   return {
     githubClientId: id("github"),
     googleClientId: id("google"),
     githubSecretConfigured: !!env[SECRET_ENV.github],
     googleSecretConfigured: !!env[SECRET_ENV.google],
-    // 邮箱验证码：发信人可回显（非密钥），密钥只报是否已配置、永不下发
-    emailFrom: mail.from,
+    // 邮箱验证码：发信人可回显（非密钥，空=默认），密钥只报是否已配置
+    emailFrom: map.get(CONFIG_KEYS.emailFrom) || "",
     resendConfigured: !!mail.resendKey,
     brevoConfigured: !!mail.brevoKey,
     emailCodeEnabled: !!(mail.resendKey || mail.brevoKey),
@@ -475,17 +545,43 @@ export async function setAuthConfig(db, env, input) {
   if (input.githubClientSecret || input.googleClientSecret
     || input.clearGithubSecret || input.clearGoogleSecret)
     return fail("Client Secret 不经本站保存：请在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 以 Secret 类型填入 GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET。");
-  // 发信密钥同理不经本站保存（与 Space 版后台填 Key 不同，CF 只读 Worker secret）
-  if (input.resendApiKey || input.brevoApiKey
-    || input.clearResendKey || input.clearBrevoKey)
-    return fail("发信 API Key 不经本站保存：请在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 以 Secret 类型填入 MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用 Brevo），发信人用变量 MAIL_FROM。");
-  const github = String(input.githubClientId || "").trim();
-  const google = String(input.googleClientId || "").trim();
+  // 缺省=保持原样（发信区单独保存不能清掉 Client ID，反之亦然）
+  const github = input.githubClientId === undefined
+    ? undefined : String(input.githubClientId || "").trim();
+  const google = input.googleClientId === undefined
+    ? undefined : String(input.googleClientId || "").trim();
   if ((github && !/^[A-Za-z0-9_-]{8,100}$/.test(github))
     || (google && !/^[A-Za-z0-9_.-]{8,200}$/.test(google)))
     return fail("Client ID 格式不对，请从 GitHub / Google 控制台原样复制。");
-  await setConfigValue(db, CONFIG_KEYS.github, github);
-  await setConfigValue(db, CONFIG_KEYS.google, google);
+  const emailFrom = input.emailFrom === undefined
+    ? undefined : String(input.emailFrom || "").trim();
+  if (emailFrom !== undefined && !validEmailFrom(emailFrom))
+    return fail("发信人格式不对：填纯邮箱，或「观星阁 <noreply@damengmeng.us.ci>」这种形式。");
+  const secrets = [
+    { label: "Resend API Key", key: CONFIG_KEYS.resendKeyEnc,
+      secret: String(input.resendApiKey || "").trim(), clear: !!input.clearResendKey },
+    { label: "Brevo API Key", key: CONFIG_KEYS.brevoKeyEnc,
+      secret: String(input.brevoApiKey || "").trim(), clear: !!input.clearBrevoKey },
+  ];
+  for (const { label, secret, clear } of secrets) {
+    if (secret && clear)
+      return fail(`${label} 不能同时填写和清空，请只选一种。`);
+    if (secret && (secret.length < 8 || secret.length > 200 || /\s/.test(secret)))
+      return fail(`${label} 格式不对，请从控制台原样复制（不要带空格）。`);
+  }
+  const map = await readConfigMap(db);
+  if (github !== undefined) await setConfigValue(db, CONFIG_KEYS.github, github);
+  if (google !== undefined) await setConfigValue(db, CONFIG_KEYS.google, google);
+  if (emailFrom !== undefined)
+    await setConfigValue(db, CONFIG_KEYS.emailFrom, emailFrom);
+  for (const { key, secret, clear } of secrets) {
+    if (clear) await setConfigValue(db, key, "");
+    else if (secret) {
+      const enc = await encryptSecret(db, map, secret);
+      if (!enc) return fail("密钥加密保存失败，请稍后重试。");
+      await setConfigValue(db, key, enc);
+    }
+  }
   return { ok: true, error: "", config: await getAuthConfig(db, env) };
 }
 
@@ -695,8 +791,9 @@ export async function oauthExchange(db, env, input) {
 // 明文只出现在发出的邮件里；验错 attempts+1，>=5 作废；验对即
 // consumed，一次性。发码限流按单邮箱（不分 purpose）：60 秒冷却、
 // 1 小时<=5、1 天<=10；CF 端另加 IP 限频 1 小时<=20（ip_hash 只存哈希）。
-// 发信走 Resend API（优先，Worker secret MAIL_API_KEY），失败或未配置
-// 时备用 Brevo（BREVO_API_KEY）；发信人 MAIL_FROM，默认
+// 发信走 Resend API（优先），失败或未配置时备用 Brevo；Key 由管理员
+// 后台填写加密存 app_config，Worker secret MAIL_API_KEY /
+// BREVO_API_KEY 兜底；发信人后台可填、MAIL_FROM 兜底，默认
 // noreply@damengmeng.us.ci。关键口径：未配置任何发信密钥时不锁死
 // 注册——sendEmailCode 明确报未配置，register/bind 保持现状可用；
 // 一旦配置即强制验码。发送前先过邮箱白名单，不合规不发信。
@@ -710,22 +807,27 @@ const EMAIL_CODE_IP_HOUR_LIMIT = 20;
 const DEFAULT_EMAIL_FROM = "noreply@damengmeng.us.ci";
 
 export const EMAIL_CODE_NOT_CONFIGURED =
-  "邮箱验证码发信尚未配置：管理员在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets 填入 Secret MAIL_API_KEY（Resend，或备用 BREVO_API_KEY）即可启用；未配置期间可直接注册/绑定邮箱。";
+  "邮箱验证码发信尚未配置：管理员登录后在「用户管理 → 邮箱验证码」填入 Brevo（或 Resend）API Key 即可启用；未配置期间可直接注册/绑定邮箱。";
 
-function readMailConfig(env = {}) {
-  const from = String(env.MAIL_FROM || "").trim();
+/** 后台加密存的 Key 优先，Worker secret 兜底；发信人同理。 */
+async function readMailConfig(db, env = {}, map) {
+  const config = map || await readConfigMap(db);
+  const storedFrom = String(config.get(CONFIG_KEYS.emailFrom) || "").trim();
+  const envFrom = String(env.MAIL_FROM || "").trim();
+  const from = validEmailFrom(storedFrom) && storedFrom ? storedFrom
+    : validEmailFrom(envFrom) && envFrom ? envFrom : DEFAULT_EMAIL_FROM;
   return {
-    // 发信人格式不合法时回退默认，避免配置错一位就全站发不出
-    from: /^[^<>\s]+@[^<>\s]+$/.test(from)
-      || /^[^<>]+<[^<>\s]+@[^<>\s]+>$/.test(from) ? from : DEFAULT_EMAIL_FROM,
-    resendKey: String(env.MAIL_API_KEY || "").trim(),
-    brevoKey: String(env.BREVO_API_KEY || "").trim(),
+    from,
+    resendKey: (await decryptConfigSecret(db, config, CONFIG_KEYS.resendKeyEnc))
+      || String(env.MAIL_API_KEY || "").trim(),
+    brevoKey: (await decryptConfigSecret(db, config, CONFIG_KEYS.brevoKeyEnc))
+      || String(env.BREVO_API_KEY || "").trim(),
   };
 }
 
-/** 发信是否已配置（任一 Worker secret 已填）。 */
-export function emailCodeEnabled(env = {}) {
-  const mail = readMailConfig(env);
+/** 发信是否已配置（后台 Key 或 Worker secret 任一可用）。 */
+export async function emailCodeEnabled(db, env = {}) {
+  const mail = await readMailConfig(db, env);
   return !!(mail.resendKey || mail.brevoKey);
 }
 
@@ -803,7 +905,7 @@ export async function sendEmailCode(db, env, input) {
   if (input.purpose === "bind" && !input.user)
     return fail("登录已失效，请重新登录后再绑定邮箱。");
 
-  const mail = readMailConfig(env);
+  const mail = await readMailConfig(db, env);
   if (!mail.resendKey && !mail.brevoKey)
     return fail(EMAIL_CODE_NOT_CONFIGURED, false);
 
@@ -883,7 +985,7 @@ export async function sendEmailCode(db, env, input) {
     // 发信失败不烧限流额度：删掉刚插入的码，用户改好配置可立即重试
     await db.prepare("DELETE FROM email_verification_codes WHERE id = ?")
       .bind(id).run();
-    return fail("验证码邮件发送失败：请管理员检查 Worker secret MAIL_API_KEY / BREVO_API_KEY 与发信域名验证状态后重试。");
+    return fail("验证码邮件发送失败：请管理员检查「用户管理 → 邮箱验证码」的 API Key 与发信域名验证状态后重试。");
   }
   return {
     ok: true, error: "", configured: true,
@@ -899,7 +1001,7 @@ export async function sendEmailCode(db, env, input) {
  */
 export async function verifyEmailCode(db, env, email, purpose, codeRaw, userId) {
   await ensureAuthSchema(db);
-  if (!emailCodeEnabled(env))
+  if (!(await emailCodeEnabled(db, env)))
     return { ok: true, error: "", required: false };
   const code = String(codeRaw || "").trim();
   if (!/^\d{6}$/.test(code))
