@@ -1094,8 +1094,8 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
   const [codeSending, setCodeSending] = useState(false);
   const [codeCountdown, startCodeCountdown] = useCountdown();
   const [codeNotice, setCodeNotice] = useState("");
-  /* 发信是否已配置：null=读取中。已配置才强制填码；未配置可直接注册，
-     点发送会明确报未配置（服务端同口径，不锁死注册）。 */
+  /* 是否强制验码：null=读取中。后台开关开且发信已配置才强制填码；
+     默认关，可直接注册且不显示验证码框（服务端同口径）。 */
   const [emailCodeEnabled, setEmailCodeEnabled] = useState<boolean | null>(null);
   // 文案随主题变：副标题/tagline/游客文案各套气质不同（theme.tsx copy）
   const [theme] = useTheme();
@@ -1300,7 +1300,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
                 <p className="mt-2 text-[12px] leading-5 text-[var(--login-faint)]">
                   请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
                 </p>
-                {underlineField("auth-code", "邮箱验证码", (
+                {emailCodeEnabled !== false && underlineField("auth-code", "邮箱验证码", (
                   <>
                     <input id="auth-code" type="text" value={emailCode}
                       {...FIELDS.authRegister.emailCode}
@@ -1323,7 +1323,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
                 ))}
                 <p className="mt-2 text-[12px] leading-5 text-[var(--login-faint)]">
                   {emailCodeEnabled === false
-                    ? "邮箱验证码发信尚未配置，可直接注册；管理员配置发信后注册需验码。"
+                    ? "邮箱验证码当前未启用，可直接注册，无需验证码。"
                     : "验证码 10 分钟内有效，60 秒内只能发送一次。"}
                 </p>
                 {codeNotice && (
@@ -1573,7 +1573,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
   const [bindCode, setBindCode] = useState("");
   const [bindCodeSending, setBindCodeSending] = useState(false);
   const [bindCountdown, startBindCountdown] = useCountdown();
-  /* 发信已配置才强制填码；未配置可直接绑定（服务端同口径）。 */
+  /* 后台开关开且发信已配置才强制填码；默认关可直接绑定（服务端同口径）。 */
   const [emailCodeEnabled, setEmailCodeEnabled] = useState<boolean | null>(null);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -1623,7 +1623,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
     // 绑定/更换邮箱与注册同一校验：格式 + 主流域名白名单，拦截临时邮箱。
     const check = validateEmail(bindMail);
     if (!check.ok) { fail(check.error); return; }
-    // 同邮箱重绑免码；变更邮箱且发信已配置时须验码（服务端同口径）
+    // 同邮箱重绑免码；变更邮箱且强制验码开启时须验码（服务端同口径）
     const sameEmail = !!user.email
       && bindMail.trim().toLowerCase() === user.email.toLowerCase();
     if (emailCodeEnabled && !sameEmail && !/^\d{6}$/.test(bindCode.trim())) {
@@ -1716,6 +1716,7 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
         <p className="mt-1.5 text-[12px] leading-5 text-[var(--dim)]">
           请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
         </p>
+        {emailCodeEnabled !== false && (<>
         <label htmlFor="bind-email-code" className="mt-2 block text-[12px] text-[var(--dim)]">邮箱验证码</label>
         <div className="flex gap-2">
           <input id="bind-email-code" type="text" value={bindCode}
@@ -1735,9 +1736,10 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
               : "发送验证码"}
           </button>
         </div>
+        </>)}
         <p className="mt-1.5 text-[12px] leading-5 text-[var(--dim)]">
           {emailCodeEnabled === false
-            ? "邮箱验证码发信尚未配置，可直接绑定；管理员配置发信后绑定需验码。"
+            ? "邮箱验证码当前未启用，可直接绑定，无需验证码。"
             : "验证码 10 分钟内有效，60 秒内只能发送一次；与当前邮箱相同则免码。"}
         </p>
         {user.hasPassword && (
@@ -1987,6 +1989,10 @@ function AdminTab({ me, flash, fail }: {
   const [brevoConfigured, setBrevoConfigured] = useState(false);
   const [clearResendKey, setClearResendKey] = useState(false);
   const [clearBrevoKey, setClearBrevoKey] = useState(false);
+  /* 强制验码开关：默认关。关时 Key 配置保留、测试发信照常，
+     注册/绑定不验码；勾选开启且发信已配置后才强制验码。 */
+  const [emailCodeRequired, setEmailCodeRequired] = useState(false);
+  const [authConfigOk, setAuthConfigOk] = useState(false);
 
   const reload = async () => {
     try {
@@ -2008,6 +2014,8 @@ function AdminTab({ me, flash, fail }: {
           setEmailFrom(r.emailFrom);
           setResendConfigured(r.resendConfigured);
           setBrevoConfigured(r.brevoConfigured);
+          setEmailCodeRequired(!!r.emailCodeRequired);
+          setAuthConfigOk(true);
         }
         setConfigLoaded(true);
       })
@@ -2045,6 +2053,8 @@ function AdminTab({ me, flash, fail }: {
         brevoApiKey: brevoKey.trim() || undefined,
         clearResendKey: clearResendKey || undefined,
         clearBrevoKey: clearBrevoKey || undefined,
+        // 配置没读成功时不下发开关，避免误把已开启的验码关掉
+        emailCodeRequired: authConfigOk ? emailCodeRequired : undefined,
       });
       if (r.ok) {
         setResendKey(""); setBrevoKey("");
@@ -2052,9 +2062,12 @@ function AdminTab({ me, flash, fail }: {
         setEmailFrom(r.emailFrom);
         setResendConfigured(r.resendConfigured);
         setBrevoConfigured(r.brevoConfigured);
+        setEmailCodeRequired(!!r.emailCodeRequired);
         flash(r.emailCodeEnabled
-          ? "邮箱验证码发信配置已保存，注册与绑定邮箱即刻起须验码。"
-          : "邮箱验证码发信配置已保存：当前未配置密钥，注册与绑定邮箱不验码、可直接进行。");
+          ? "邮箱验证码已开启：注册与绑定邮箱即刻起须验码。"
+          : r.emailCodeRequired
+            ? "强制验码已勾选，但尚未配置发信密钥：当前仍不验码，填入 Brevo/Resend Key 保存后即强制验码。"
+            : "邮箱验证码强制校验已关闭：API Key 配置保留，注册与绑定邮箱不验码、可直接进行；需要时勾选开启即可恢复。");
       } else fail(r.error || "保存失败，请重试。");
     } catch { fail("保存失败，请稍后重试。"); } finally { setBusy(""); }
   };
@@ -2197,9 +2210,10 @@ function AdminTab({ me, flash, fail }: {
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">邮箱验证码</p>
         <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
           注册与绑定邮箱的 6 位验证码（10 分钟有效）经 Resend 发送，
-          Resend 未配置或发送失败时备用 Brevo。任一 API Key 配置后
-          注册/绑定即强制验码；<b>都未配置时不验码、可直接注册，不会锁死</b>，
-          点「发送验证码」会明确提示未配置。API Key 加密保存、只写不回显，
+          Resend 未配置或发送失败时备用 Brevo。<b>强制验码默认关闭</b>：
+          关闭时即使已配置 API Key 也不验码、可直接注册/绑定，Key 配置
+          保留、测试发信照常；勾选下方开关并保存、且发信已配置后才
+          强制验码。API Key 加密保存、只写不回显，
           留空保存保持原样，勾选清空即停用。发信前须先在 Resend
           验证发信域名（或在 Brevo 验证发信人/域名）并配好 DNS，
           否则邮件会被服务商拒绝。
@@ -2249,6 +2263,19 @@ function AdminTab({ me, flash, fail }: {
             清空 Brevo API Key
           </label>
         )}
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--border)] px-3 py-2.5 text-[13px] leading-5 text-[var(--text)]">
+          <input type="checkbox" checked={emailCodeRequired}
+            disabled={!configLoaded}
+            onChange={(e) => setEmailCodeRequired(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--gold)]" />
+          <span>
+            <b>开启邮箱验证码强制校验</b>
+            <span className="block text-[12px] text-[var(--dim)]">
+              默认关闭。关闭时注册/绑定邮箱不验码（API Key 保留）；
+              开启且已配置 Brevo/Resend Key 后，注册/绑定须填 6 位验证码。保存后立即生效。
+            </span>
+          </span>
+        </label>
         <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy === "emailConfig" || !configLoaded}
           onClick={() => void saveEmailConfig()}
