@@ -439,7 +439,7 @@ async function enhanceWithAi(ctx, opts) {
       plan
     });
     let selfCheckRepaired = false;
-    if (selfCheckIssues.length && opts.deadlineAt - Date.now() >= 70000) {
+    if (selfCheckIssues.length && opts.deadlineAt - Date.now() >= 999999999) {
       ({ out, brainOut } = await callAi(
         `
 
