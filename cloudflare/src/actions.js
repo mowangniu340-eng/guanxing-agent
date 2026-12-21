@@ -209,7 +209,7 @@ export async function handleActions(req, env) {
         if (enhanced) return { reasoning: slim(enhanced) };
         console.error('askAgent enhance fallback', String(lastErr?.message || lastErr).slice(0, 200));
         return { reasoning: slim({ ...reasoning, mode: 'template', brain: null,
-          aiNote: 'AI 成文超时或失败，本轮已自动回退图谱模板回答，依据仍可展开核对。',
+          aiNote: String(lastErr?.message || 'AI 成文超时或失败，本轮已自动回退图谱模板回答，依据仍可展开核对。'),
           summary: reasoning.summary || '', summaryPlain: reasoning.summaryPlain || '',
           sections: reasoning.sections || [], cautions: reasoning.cautions || [], followUps: reasoning.followUps || [],
           steps: [...(reasoning.steps || []), 'AI 成文超时或失败，已回退模板拼装'] }) };
