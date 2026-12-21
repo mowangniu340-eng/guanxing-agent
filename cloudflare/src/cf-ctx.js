@@ -324,68 +324,59 @@ export function makeCtx(env, opts = {}) {
     deadlineAt: opts.deadlineAt,
     inference: {
       async complete(prompt, opts = {}) {
-        const deadlineAt = opts.deadlineAt || Date.now() + 35000;
-        const signal = opts.signal;
-        throwIfExpired(signal, deadlineAt);
-        const schemaHint0 = opts.schema
-          ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
-          : "";
-        if (env.JARVIS_API_KEY) {
-          try {
-            const raw = await jarvisComplete(env,
-              opts.system ? compressPrompt(opts.system, 3000) : "",
-              compressPrompt(prompt, 8000) + schemaHint0,
-              { signal, deadlineAt });
-            const parsed = parseJsonLoose(raw);
-            if (parsed && looksValid(parsed, opts.schema))
-              return normalize(parsed, opts.schema);
-          } catch (e) {
-            console.error("jarvis failed", String(e?.message || e).slice(0, 300));
-            if (e?.name === "TimeoutError" || e?.name === "AbortError" || remainingMs(deadlineAt) < 10000) throw e;
-            /* 快速失败且预算充足才回退 Workers AI，避免后台续跑掐断响应 */
-          }
-        }
-        if (!env.AI) throw new Error("Workers AI 未绑定");
-        const model = env.AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-        const jsonSchema = opts.schema ? toJsonSchema(opts.schema) : null;
+        const deadlineAt = opts.deadlineAt || Date.now() + 150000;
+        throwIfExpired(opts.signal, deadlineAt);
         const schemaHint = opts.schema
           ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`
           : "";
-        // 三级递进：文本+结构提示（质量最好）→ JSON Mode 兜底 → 文本降温强压缩
-        // 注：JSON Mode 对复杂嵌套 schema 偶发只返回摘要、要点为空，故不作首选，
-        // 且结构校验会拦截残缺结果触发下一级。
-        const attempts = [
-          { jsonMode: false, limit: 8000, temperature: 0.3, hint: schemaHint },
-          ...(remainingMs(deadlineAt) > 18000 ? [{ jsonMode: true, limit: 8000, temperature: 0.1, hint: "\n\n只输出符合给定结构的 JSON 对象，不要解释。keyPoints 等数组必须逐条填满，不要留空数组。" }] : []),
-        ];
-        let lastErr = null;
-        for (const att of attempts) {
-          throwIfExpired(signal, deadlineAt);
-          try {
-            const body = {
-              messages: [
-                ...(opts.system ? [{ role: "system", content: compressPrompt(opts.system, 2600) }] : []),
-                { role: "user", content: compressPrompt(prompt, att.limit) + att.hint },
-              ],
-              max_tokens: 3072, temperature: att.temperature, reasoning_effort: "low",
-            };
-            if (att.jsonMode && jsonSchema)
-              body.response_format = { type: "json_schema", json_schema: jsonSchema };
-            const r = await env.AI.run(model, body, { signal: combinedSignal(signal, deadlineAt, 45000) });
-            const raw = typeof r === "string" ? r
-              : (r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? "");
-            const parsed = parseJsonLoose(raw);
-            if (parsed && looksValid(parsed, opts.schema))
-              return normalize(parsed, opts.schema);
-            lastErr = new Error(parsed ? "模型 JSON 结构不完整" : "模型未输出可解析 JSON");
-            if (remainingMs(deadlineAt) < 10000) break;
-          } catch (e) {
-            console.error("workers ai failed", String(e?.message || e).slice(0, 300));
-            lastErr = e;
-            if (e?.name === "TimeoutError" || e?.name === "AbortError" || remainingMs(deadlineAt) < 10000) throw e;
+        const raceCtrl = new AbortController();
+        const signal = opts.signal ? AbortSignal.any([opts.signal, raceCtrl.signal]) : raceCtrl.signal;
+        const jarvisAttempt = async () => {
+          if (!env.JARVIS_API_KEY) throw new Error("JARVIS_API_KEY 未配置");
+          const raw = await jarvisComplete(env,
+            opts.system ? compressPrompt(opts.system, 3000) : "",
+            compressPrompt(prompt, 8000) + schemaHint,
+            { signal, deadlineAt, capMs: 120000 });
+          const parsed = parseJsonLoose(raw);
+          if (parsed && looksValid(parsed, opts.schema)) return normalize(parsed, opts.schema);
+          throw new Error("jarvis JSON 结构不完整");
+        };
+        const workersAttempt = async () => {
+          if (!env.AI) throw new Error("Workers AI 未绑定");
+          const model = env.AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+          let lastErr = null;
+          for (const att of [
+            { limit: 7000, temperature: 0.3 },
+            { limit: 6000, temperature: 0.1 },
+          ]) {
+            throwIfExpired(signal, deadlineAt);
+            try {
+              const r = await env.AI.run(model, {
+                messages: [
+                  ...(opts.system ? [{ role: "system", content: compressPrompt(opts.system, 2600) }] : []),
+                  { role: "user", content: compressPrompt(prompt, att.limit) + schemaHint },
+                ],
+                max_tokens: 3072, temperature: att.temperature, reasoning_effort: "low",
+              }, { signal: combinedSignal(signal, deadlineAt, 60000) });
+              const raw = typeof r === "string" ? r
+                : (r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? "");
+              const parsed = parseJsonLoose(raw);
+              if (parsed && looksValid(parsed, opts.schema)) return normalize(parsed, opts.schema);
+              lastErr = new Error(parsed ? "模型 JSON 结构不完整" : "模型未输出可解析 JSON");
+            } catch (e) { lastErr = e; if (signal.aborted) throw e; }
           }
+          throw lastErr || new Error("Workers AI 调用失败");
+        };
+        // 双模型竞速：先出有效 JSON 者胜，取消另一路；避免单模型慢尾拖到模板
+        try {
+          const result = await Promise.any([jarvisAttempt(), workersAttempt()]);
+          raceCtrl.abort();
+          return result;
+        } catch (e) {
+          const errs = e?.errors || [e];
+          console.error("ai race failed", errs.map((x) => String(x?.message || x).slice(0, 160)).join(" | "));
+          throw errs[0] || new Error("AI 调用失败");
         }
-        throw lastErr || new Error("AI 调用失败");
       },
     },
   };
