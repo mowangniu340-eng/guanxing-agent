@@ -357,7 +357,7 @@ const cleanSelfCheck = (sc) => ({
   realityFit: stripInlineCites(sc.realityFit)
 });
 async function enhanceWithAi(ctx, opts) {
-  opts = { ...opts, deadlineAt: opts.deadlineAt || Date.now() + 35000 };
+  opts = { ...opts, deadlineAt: opts.deadlineAt || Date.now() + 150000 };
   if (opts.reasoning.clarify) {
     return {
       ...templateResult(opts.reasoning, null),
@@ -407,7 +407,7 @@ async function enhanceWithAi(ctx, opts) {
         o.summaryPlain,
         ...o.keyPoints.flatMap((k) => [k.heading, k.verdict])
       ].join(" "));
-      if (isRefusal(out) && opts.deadlineAt - Date.now() < 14000) {
+      if (isRefusal(out) && opts.deadlineAt - Date.now() < 70000) {
         return templateResult(reasoning, "AI 成文未通过校验且预算不足，已回退图谱模板回答，依据仍可展开核对。", "AI 成文校验未通过，已回退模板拼装", plan);
       }
       if (isRefusal(out)) {
@@ -439,7 +439,7 @@ async function enhanceWithAi(ctx, opts) {
       plan
     });
     let selfCheckRepaired = false;
-    if (selfCheckIssues.length && opts.deadlineAt - Date.now() >= 14000) {
+    if (selfCheckIssues.length && opts.deadlineAt - Date.now() >= 70000) {
       ({ out, brainOut } = await callAi(
         `
 
