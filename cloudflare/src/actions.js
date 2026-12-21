@@ -24,7 +24,7 @@ import {
 } from './phase9.js';
 import {
   USER_DATA_KINDS, addSavedChart, adminDeleteUser, adminListUsers,
-  adminResetPassword, adminSetRole, adminSetStatus, bindEmail, changePassword,
+  adminResetPassword, adminSetRole, adminSetStatus, adminTestEmail, bindEmail, changePassword,
   deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getAuthConfig, getUserData,
   listSavedCharts, loginUser, logoutUser, oauthExchange, publicUser, registerUser,
   isValidAvatarPayload, requireUser, sendEmailCode, setAuthConfig, setUserData,
@@ -455,6 +455,11 @@ export async function handleActions(req, env) {
         resendConfigured: r.config.resendConfigured,
         brevoConfigured: r.config.brevoConfigured,
         emailCodeEnabled: r.config.emailCodeEnabled });
+    }
+    case 'adminTestEmail': {
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin') return json({ ok: false, error: '只有管理员能测试发信。' });
+      return json(await adminTestEmail(db, env, user, args.to));
     }
     default:
       return json({ ok: false, error: `unknown action ${action}` }, 400);

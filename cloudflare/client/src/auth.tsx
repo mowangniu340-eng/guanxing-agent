@@ -2249,11 +2249,18 @@ function AdminTab({ me, flash, fail }: {
             清空 Brevo API Key
           </label>
         )}
+        <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy === "emailConfig" || !configLoaded}
           onClick={() => void saveEmailConfig()}
-          className="mt-3 rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
+          className="rounded-full bg-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
           {busy === "emailConfig" ? "保存中…" : "保存发信配置"}
         </button>
+        <button type="button" disabled={busy === "testEmail" || !configLoaded}
+          onClick={() => void (async () => { setBusy("testEmail"); try { const r = await api.adminTestEmail({ token: getToken() }); if (r.ok) flash(`测试邮件已由 ${r.provider} 发出（${r.from} → ${r.to}），请查收。`); else fail(r.error || "测试发送失败。"); } catch { fail("测试发送失败，请稍后重试。"); } finally { setBusy(""); } })()}
+          className="rounded-full border border-[var(--gold)] px-4 py-1.5 text-sm font-bold text-[var(--gold)] disabled:opacity-60">
+          {busy === "testEmail" ? "发送中…" : "发送测试邮件到我的邮箱"}
+        </button>
+        </div>
       </section>
       <p className="text-sm leading-5 text-[var(--dim)]">
         共 {users?.length ?? 0} 位用户（正常 {activeCount} · 停用 {(users?.length ?? 0) - activeCount}）。

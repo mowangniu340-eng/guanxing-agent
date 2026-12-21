@@ -847,44 +847,71 @@ function parseFrom(from) {
   return { name: "", email: from.trim() };
 }
 
+async function providerError(provider, res) {
+  let detail = "";
+  try {
+    const body = await res.text();
+    try { const j = JSON.parse(body); detail = [j.code, j.message || j.error].filter(Boolean).join(": "); }
+    catch { detail = body; }
+  } catch {}
+  detail = String(detail || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  console.error(`[mail] ${provider} send failed status=${res.status} detail=${detail}`);
+  return { ok: false, provider, status: res.status, detail };
+}
 async function sendViaResend(mail, to, subject, text, html) {
   try {
+    const sender = parseFrom(mail.from);
+    const from = sender.name ? mail.from : `观星阁 <${sender.email}>`;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${mail.resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ from: mail.from, to: [to], subject, text, html }),
+      headers: { Authorization: `Bearer ${mail.resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, text, html }),
       signal: AbortSignal.timeout(12_000),
     });
-    return res.ok;
-  } catch { return false; }
+    return res.ok ? { ok: true, provider: "Resend", status: res.status, detail: "" }
+      : providerError("Resend", res);
+  } catch (e) {
+    console.error(`[mail] Resend send exception ${e?.message || e}`);
+    return { ok: false, provider: "Resend", status: 0, detail: String(e?.message || e).slice(0, 300) };
+  }
 }
-
 async function sendViaBrevo(mail, to, subject, text, html) {
   try {
     const sender = parseFrom(mail.from);
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
-      headers: {
-        "api-key": mail.brevoKey,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
+      headers: { "api-key": mail.brevoKey, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({
-        sender: sender.name
-          ? { name: sender.name, email: sender.email }
-          : { email: sender.email },
-        to: [{ email: to }],
-        subject,
-        textContent: text,
-        htmlContent: html,
+        sender: { name: sender.name || "观星阁", email: sender.email },
+        to: [{ email: to }], subject, textContent: text, htmlContent: html,
       }),
       signal: AbortSignal.timeout(12_000),
     });
-    return res.ok;
-  } catch { return false; }
+    return res.ok ? { ok: true, provider: "Brevo", status: res.status, detail: "" }
+      : providerError("Brevo", res);
+  } catch (e) {
+    console.error(`[mail] Brevo send exception ${e?.message || e}`);
+    return { ok: false, provider: "Brevo", status: 0, detail: String(e?.message || e).slice(0, 300) };
+  }
+}
+async function deliverMail(mail, to, subject, text, html) {
+  const errors = [];
+  if (mail.resendKey) { const r = await sendViaResend(mail, to, subject, text, html); if (r.ok) return r; errors.push(r); }
+  if (mail.brevoKey) { const r = await sendViaBrevo(mail, to, subject, text, html); if (r.ok) return r; errors.push(r); }
+  return { ok: false, errors };
+}
+export async function adminTestEmail(db, env, user, toRaw) {
+  const mail = await readMailConfig(db, env);
+  if (!mail.resendKey && !mail.brevoKey) return { ok: false, error: EMAIL_CODE_NOT_CONFIGURED };
+  const to = String(toRaw || user?.email || "").trim();
+  const check = validateEmail(to);
+  if (!check.ok) return { ok: false, error: check.error };
+  const r = await deliverMail(mail, check.email, "观星阁发信测试",
+    "这是一封观星阁邮箱验证码发信测试邮件，收到即说明发信通道正常。",
+    "<p>这是一封观星阁邮箱验证码发信测试邮件，收到即说明发信通道正常。</p>");
+  if (r.ok) return { ok: true, error: "", provider: r.provider, from: mail.from, to: check.email };
+  const detail = r.errors.map(e => `${e.provider} ${e.status || ""} ${e.detail}`.trim()).join("；");
+  return { ok: false, error: `测试邮件发送失败（发件人 ${mail.from}）：${detail}`, from: mail.from, to: check.email };
 }
 
 /**
@@ -976,16 +1003,13 @@ export async function sendEmailCode(db, env, input) {
     + `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p>`
     + `<p>10 分钟内有效。请勿把验证码告诉任何人；若非本人操作，忽略这封邮件即可。</p></div>`;
 
-  // Resend 优先，失败（或未配置）时备用 Brevo
-  const sent = (mail.resendKey
-    && await sendViaResend(mail, email, subject, text, html))
-    || (mail.brevoKey
-    && await sendViaBrevo(mail, email, subject, text, html));
-  if (!sent) {
+  const sent = await deliverMail(mail, email, subject, text, html);
+  if (!sent.ok) {
     // 发信失败不烧限流额度：删掉刚插入的码，用户改好配置可立即重试
     await db.prepare("DELETE FROM email_verification_codes WHERE id = ?")
       .bind(id).run();
-    return fail("验证码邮件发送失败：请管理员检查「用户管理 → 邮箱验证码」的 API Key 与发信域名验证状态后重试。");
+    const detail = sent.errors.map(e => `${e.provider} ${e.status || ""} ${e.detail}`.trim()).join("；");
+    return fail(`验证码邮件发送失败（发件人 ${mail.from}）：${detail}。请管理员检查 API Key、发信域名与账号状态。`);
   }
   return {
     ok: true, error: "", configured: true,
