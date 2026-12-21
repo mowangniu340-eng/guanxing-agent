@@ -17,12 +17,27 @@ jobs:
         working-directory: cloudflare
     steps:
       - uses: actions/checkout@v4
+      # 图谱 Worker 代码+数据在 ziwei-xingtu-mcp 仓；先部署 staging 验证，生产图谱暂不动
+      - uses: actions/checkout@v4
+        with:
+          repository: mowangniu340-eng/ziwei-xingtu-mcp
+          path: .mcp-graph
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: cloudflare/package-lock.json
       - run: npm ci
+      - name: Deploy graph staging from MCP repo and verify
+        working-directory: .
+        run: |
+          node .mcp-graph/scripts/build-visible-graph.mjs
+          npx -y wrangler@4 deploy -c .mcp-graph/cloudflare/wrangler.staging.toml
+          curl -fsS https://ziwei-xingtu-graph-staging.mowangniu340.workers.dev/health
+          curl -fsS -X POST https://ziwei-xingtu-graph-staging.mowangniu340.workers.dev/query -H 'content-type: application/json' -d '{"text":"SELECT * FROM graph_nodes WHERE label = ?","params":["天机"]}' | grep -q '天机'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
