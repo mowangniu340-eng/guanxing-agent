@@ -213,7 +213,6 @@ ZIWEI_COMMERCIAL=1 npm run build-graph  # 商用构建：剔除 CC BY-NC-SA 原�
 
 | 端 | 说明 |
 |---|---|
-| Muse Space | 主力体验版，运行时内置大模型 |
 | Cloudflare | 主站 Worker + 独立图谱 Worker（`ziwei-xingtu-graph`，图谱内存索引、主站经 service binding 调用）+ D1（只存账号与用户数据，图谱查询不读 D1）+ Workers AI；push `main` 改 `cloudflare/**` 由 GitHub Actions 自动部署 |
 | 静态排盘页 | `web/index.html` 自包含，出生信息仅浏览器本地计算 |
 | MCP 服务 | 本仓库五工具 + 紫微星图独立七工具 |
