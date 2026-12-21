@@ -23,6 +23,10 @@ JARVIS_BASE_URL = "https://jarvisai.to/v1"
 JARVIS_MODEL = "gpt-6.1-sol"
 # 第三方一键登录 Client ID（公开标识，非密钥；管理员配置区可覆盖）
 # Client Secret 只经 Worker secret 注入：GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET
+# 邮箱验证码发信人（域名须先在 Resend/Brevo 验证 DNS）；发信密钥只经
+# Worker secret 注入：MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用），
+# 未配置时注册/绑邮箱不验码、不锁死，配置后自动强制验码
+MAIL_FROM = "noreply@damengmeng.us.ci"
 GITHUB_CLIENT_ID = "Ov23libHOJ7drm8om1AZ"
 GOOGLE_CLIENT_ID = "500059764011-o41fk7q97f7chsbgcl180iffp0o5jc03.apps.googleusercontent.com"
 

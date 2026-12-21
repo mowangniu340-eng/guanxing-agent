@@ -35,6 +35,16 @@ const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm
 const fmtDate = (ms: number | null) => ms
   ? new Date(ms).toLocaleDateString("zh-CN", { year: "numeric", month: "numeric", day: "numeric" })
   : "—";
+/** 验证码发送倒计时（秒）：start(60) 后逐秒递减到 0。 */
+function useCountdown(): [number, (seconds: number) => void] {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return [left, setLeft];
+}
 const DATA_KIND_LABELS: Record<string, string> = {
   ledger: "预测账本", archive: "命理档案", mood: "情绪日记",
   mentor: "师承进度", brain: "大脑模式偏好", brainVotes: "双版对比投票", avatar: "头像",
@@ -960,6 +970,7 @@ export function OAuthButtons({ linkToken, boundProviders, dark, persist, onNotic
           githubEnabled: false, googleEnabled: false,
           githubClientId: "", googleClientId: "",
           githubSecretConfigured: false, googleSecretConfigured: false,
+          emailCodeEnabled: false,
         });
       });
     return () => { alive = false; };
@@ -1079,9 +1090,45 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
   const [persist, setPersist] = useState(true);
   const [error, setError] = useState(notice ?? "");
   const [busy, setBusy] = useState(false);
+  const [emailCode, setEmailCode] = useState("");
+  const [codeSending, setCodeSending] = useState(false);
+  const [codeCountdown, startCodeCountdown] = useCountdown();
+  const [codeNotice, setCodeNotice] = useState("");
+  /* 发信是否已配置：null=读取中。已配置才强制填码；未配置可直接注册，
+     点发送会明确报未配置（服务端同口径，不锁死注册）。 */
+  const [emailCodeEnabled, setEmailCodeEnabled] = useState<boolean | null>(null);
   // 文案随主题变：副标题/tagline/游客文案各套气质不同（theme.tsx copy）
   const [theme] = useTheme();
   const copy = themeDef(theme).copy;
+
+  useEffect(() => {
+    let alive = true;
+    api.authProviders({})
+      .then((r) => { if (alive) setEmailCodeEnabled(r.emailCodeEnabled); })
+      .catch(() => { if (alive) setEmailCodeEnabled(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const sendRegisterCode = async () => {
+    const mail = email.trim();
+    const check = validateEmail(mail);
+    if (!check.ok) { setError(check.error); return; }
+    setError(""); setCodeNotice(""); setCodeSending(true);
+    try {
+      const r = await api.authSendEmailCode({ email: mail, purpose: "register" });
+      if (r.ok) {
+        startCodeCountdown(r.retryAfterSeconds || 60);
+        setCodeNotice(`验证码已发送到 ${mail}，10 分钟内有效，请查收（留意垃圾箱）。`);
+      } else {
+        if (!r.configured) setEmailCodeEnabled(false);
+        if (r.retryAfterSeconds > 0 && r.retryAfterSeconds <= 60)
+          startCodeCountdown(r.retryAfterSeconds);
+        setError(r.error || "验证码发送失败，请稍后重试。");
+      }
+    } catch {
+      setError("网络或服务暂时不可用，验证码发送失败，请稍后重试。");
+    } finally { setCodeSending(false); }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1092,6 +1139,10 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
     if (tab === "register") {
       const check = validateEmail(mail);
       if (!check.ok) { setError(check.error); return; }
+      if (emailCodeEnabled && !/^\d{6}$/.test(emailCode.trim())) {
+        setError("请先点「发送验证码」，再填写邮件里的 6 位验证码。");
+        return;
+      }
     }
     if (password.length < 8) { setError("密码至少 8 位。"); return; }
     if (tab === "register" && password !== confirm) {
@@ -1103,6 +1154,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
         ? await api.authRegister({
             email: mail,
             displayName: displayName.trim() || undefined, password,
+            emailCode: emailCode.trim() || undefined,
           })
         : await api.authLogin({ username: name, password });
       if (r.ok && r.user) onAuthed(r.user, r.token, persist);
@@ -1122,6 +1174,11 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
     "auth-email": (
       <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m4 7 8 6 8-6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    "auth-code": (
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[var(--login-accent-soft)]/80" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3Z" strokeLinejoin="round" /><path d="m9 12 2 2 4-4.2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     ),
     "auth-display": (
@@ -1232,22 +1289,55 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
               ))}
             </div>
 
-            {tab === "register" ? underlineField("auth-email", "邮箱", (
-              <input id="auth-email" type="email" value={email} {...FIELDS.authRegister.email}
-                autoComplete="email" autoCapitalize="none"
-                onChange={(e) => setEmail(e.target.value)} className={lineInputCls}
-                placeholder="邮箱" />
-            )) : underlineField("auth-username", "用户名或邮箱", (
+            {tab === "register" ? (
+              <>
+                {underlineField("auth-email", "邮箱", (
+                  <input id="auth-email" type="email" value={email} {...FIELDS.authRegister.email}
+                    autoComplete="email" autoCapitalize="none"
+                    onChange={(e) => setEmail(e.target.value)} className={lineInputCls}
+                    placeholder="邮箱" />
+                ))}
+                <p className="mt-2 text-[12px] leading-5 text-[var(--login-faint)]">
+                  请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
+                </p>
+                {underlineField("auth-code", "邮箱验证码", (
+                  <>
+                    <input id="auth-code" type="text" value={emailCode}
+                      {...FIELDS.authRegister.emailCode}
+                      autoComplete="one-time-code" inputMode="numeric"
+                      maxLength={6} autoCapitalize="none"
+                      onChange={(e) => setEmailCode(
+                        e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className={`${lineInputCls} pr-28 tracking-[0.3em]`}
+                      placeholder="邮箱验证码" />
+                    <button type="button"
+                      disabled={codeSending || codeCountdown > 0}
+                      onClick={() => void sendRegisterCode()}
+                      aria-label="发送邮箱验证码"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 whitespace-nowrap px-1 py-1 text-xs font-bold tracking-widest text-[var(--login-accent)] transition-colors hover:text-[var(--login-bright)] disabled:opacity-50">
+                      {codeSending ? "发送中…"
+                        : codeCountdown > 0 ? `${codeCountdown} 秒后重发`
+                        : "发送验证码"}
+                    </button>
+                  </>
+                ))}
+                <p className="mt-2 text-[12px] leading-5 text-[var(--login-faint)]">
+                  {emailCodeEnabled === false
+                    ? "邮箱验证码发信尚未配置，可直接注册；管理员配置发信后注册需验码。"
+                    : "验证码 10 分钟内有效，60 秒内只能发送一次。"}
+                </p>
+                {codeNotice && (
+                  <p role="status" className="mt-2 text-[12px] leading-5 text-[var(--login-accent)]">
+                    {codeNotice}
+                  </p>
+                )}
+              </>
+            ) : underlineField("auth-username", "用户名或邮箱", (
               <input id="auth-username" type="text" value={username} {...FIELDS.authLogin.username}
                 autoComplete="username" autoCapitalize="none"
                 onChange={(e) => setUsername(e.target.value)} className={lineInputCls}
                 placeholder="用户名或邮箱" />
             ))}
-            {tab === "register" && (
-              <p className="mt-2 text-center text-[11px] leading-4 text-[var(--login-faint)]">
-                请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
-              </p>
-            )}
             {tab === "register" && underlineField("auth-display", (
               <>显示昵称 <span className="font-normal tracking-normal text-[var(--dim)]/70">（可选）</span></>
             ), (
@@ -1310,7 +1400,7 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
               </div>
             )}
             <p className="mt-6 text-center text-[11px] leading-4 text-[var(--login-faint)]">
-              密码加密存储；邮箱仅用于登录。出生信息默认不保存，主动点「保存命盘」才存入账号。
+              密码加密存储；邮箱仅用于登录与验证码验证。出生信息默认不保存，主动点「保存命盘」才存入账号。
             </p>
           </form>
           </div>
@@ -1480,6 +1570,11 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
   const [displayName, setDisplayName] = useState(user.displayName);
   const [bindMail, setBindMail] = useState(user.email);
   const [bindPw, setBindPw] = useState("");
+  const [bindCode, setBindCode] = useState("");
+  const [bindCodeSending, setBindCodeSending] = useState(false);
+  const [bindCountdown, startBindCountdown] = useCountdown();
+  /* 发信已配置才强制填码；未配置可直接绑定（服务端同口径）。 */
+  const [emailCodeEnabled, setEmailCodeEnabled] = useState<boolean | null>(null);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [deletePw, setDeletePw] = useState("");
@@ -1497,17 +1592,52 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
       else fail(r.error || "更新失败，请重试。");
     } catch { fail("更新失败，请稍后重试。"); } finally { setBusy(""); }
   };
+  useEffect(() => {
+    let alive = true;
+    api.authProviders({})
+      .then((r) => { if (alive) setEmailCodeEnabled(r.emailCodeEnabled); })
+      .catch(() => { if (alive) setEmailCodeEnabled(false); });
+    return () => { alive = false; };
+  }, []);
+  const sendBindCode = async () => {
+    const check = validateEmail(bindMail.trim());
+    if (!check.ok) { fail(check.error); return; }
+    setBindCodeSending(true);
+    try {
+      const r = await api.authSendEmailCode({
+        email: bindMail.trim(), purpose: "bind", token: getToken(),
+      });
+      if (r.ok) {
+        startBindCountdown(r.retryAfterSeconds || 60);
+        flash(`验证码已发送到 ${bindMail.trim()}，10 分钟内有效，请查收（留意垃圾箱）。`);
+      } else {
+        if (!r.configured) setEmailCodeEnabled(false);
+        if (r.retryAfterSeconds > 0 && r.retryAfterSeconds <= 60)
+          startBindCountdown(r.retryAfterSeconds);
+        fail(r.error || "验证码发送失败，请稍后重试。");
+      }
+    } catch { fail("验证码发送失败，请稍后重试。"); }
+    finally { setBindCodeSending(false); }
+  };
   const saveEmail = async () => {
     // 绑定/更换邮箱与注册同一校验：格式 + 主流域名白名单，拦截临时邮箱。
     const check = validateEmail(bindMail);
     if (!check.ok) { fail(check.error); return; }
+    // 同邮箱重绑免码；变更邮箱且发信已配置时须验码（服务端同口径）
+    const sameEmail = !!user.email
+      && bindMail.trim().toLowerCase() === user.email.toLowerCase();
+    if (emailCodeEnabled && !sameEmail && !/^\d{6}$/.test(bindCode.trim())) {
+      fail("请先点「发送验证码」，再填写邮件里的 6 位验证码。");
+      return;
+    }
     setBusy("email");
     try {
       const r = await api.authBindEmail({
         token: getToken(), email: bindMail.trim(), password: bindPw,
+        emailCode: bindCode.trim() || undefined,
       });
       if (r.ok && r.user) {
-        onUserChange(r.user); setBindPw("");
+        onUserChange(r.user); setBindPw(""); setBindCode("");
         flash("登录邮箱已绑定，之后可用邮箱+密码登录。");
       } else fail(r.error || "绑定失败，请重试。");
     } catch { fail("绑定失败，请稍后重试。"); } finally { setBusy(""); }
@@ -1572,13 +1702,44 @@ function AccountTab({ user, onUserChange, onLogout, onReplayTour, flash, fail }:
         <p className="text-sm font-bold">登录邮箱</p>
         <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
           {user.email
-            ? <>当前邮箱 <b className="text-[var(--text)]">{user.email}</b>，可用邮箱+密码登录。</>
+            ? <>当前邮箱 <b className="text-[var(--text)]">{user.email}</b>
+                {user.emailVerifiedAt
+                  ? `（已验证，${fmtDate(user.emailVerifiedAt)}）`
+                  : "（未验证）"}
+                ，可用邮箱+密码登录。</>
             : "尚未绑定邮箱。绑定后可用邮箱+密码登录，换设备更方便。"}
         </p>
         <label htmlFor="bind-email" className="mt-2 block text-[12px] text-[var(--dim)]">邮箱</label>
         <input id="bind-email" type="email" value={bindMail} {...FIELDS.authBindEmail.email}
-          autoComplete="email" autoCapitalize="none" placeholder="you@example.com"
+          autoComplete="email" autoCapitalize="none" placeholder="如 name@qq.com"
           onChange={(e) => setBindMail(e.target.value)} className={inputCls} />
+        <p className="mt-1.5 text-[12px] leading-5 text-[var(--dim)]">
+          请使用 QQ、163、Gmail 等常用邮箱注册，不支持临时邮箱。
+        </p>
+        <label htmlFor="bind-email-code" className="mt-2 block text-[12px] text-[var(--dim)]">邮箱验证码</label>
+        <div className="flex gap-2">
+          <input id="bind-email-code" type="text" value={bindCode}
+            {...FIELDS.authBindEmail.emailCode}
+            autoComplete="one-time-code" inputMode="numeric" maxLength={6}
+            autoCapitalize="none" placeholder="6 位验证码"
+            onChange={(e) => setBindCode(
+              e.target.value.replace(/\D/g, "").slice(0, 6))}
+            className={`${inputCls} min-w-0 flex-1 tracking-[0.3em]`} />
+          <button type="button"
+            disabled={bindCodeSending || bindCountdown > 0 || !bindMail.trim()}
+            onClick={() => void sendBindCode()}
+            aria-label="发送绑定邮箱验证码"
+            className={`${ghostBtn} mt-1 shrink-0 whitespace-nowrap`}>
+            {bindCodeSending ? "发送中…"
+              : bindCountdown > 0 ? `${bindCountdown} 秒后重发`
+              : "发送验证码"}
+          </button>
+        </div>
+        <p className="mt-1.5 text-[12px] leading-5 text-[var(--dim)]">
+          {emailCodeEnabled === false
+            ? "邮箱验证码发信尚未配置，可直接绑定；管理员配置发信后绑定需验码。"
+            : "验证码 10 分钟内有效，60 秒内只能发送一次；与当前邮箱相同则免码。"}
+        </p>
         {user.hasPassword && (
           <>
             <label htmlFor="bind-email-pw" className="mt-2 block text-[12px] text-[var(--dim)]">当前密码（确认身份）</label>
@@ -1817,6 +1978,12 @@ function AdminTab({ me, flash, fail }: {
   const [clearGhSecret, setClearGhSecret] = useState(false);
   const [clearGoogleSecret, setClearGoogleSecret] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
+  /* 邮箱验证码发信状态（只读）：CF 端密钥只经 Worker secret 配置，
+     本站不保存、不回显，只显示是否已配置与发信人。 */
+  const [emailFrom, setEmailFrom] = useState("");
+  const [resendConfigured, setResendConfigured] = useState(false);
+  const [brevoConfigured, setBrevoConfigured] = useState(false);
+  const [emailCodeEnabled, setEmailCodeEnabled] = useState(false);
 
   const reload = async () => {
     try {
@@ -1835,6 +2002,10 @@ function AdminTab({ me, flash, fail }: {
           setGhClientId(r.githubClientId); setGoogleClientId(r.googleClientId);
           setGhSecretConfigured(r.githubSecretConfigured);
           setGoogleSecretConfigured(r.googleSecretConfigured);
+          setEmailFrom(r.emailFrom);
+          setResendConfigured(r.resendConfigured);
+          setBrevoConfigured(r.brevoConfigured);
+          setEmailCodeEnabled(r.emailCodeEnabled);
         }
         setConfigLoaded(true);
       })
@@ -1996,6 +2167,26 @@ function AdminTab({ me, flash, fail }: {
           {busy === "config" ? "保存中…" : "保存配置"}
         </button>
       </section>
+      <section aria-label="邮箱验证码发信配置"
+        className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+        <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">邮箱验证码</p>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+          注册与绑定邮箱的 6 位验证码（10 分钟有效）经 Resend 发送，
+          Resend 未配置或发送失败时备用 Brevo。任一发信密钥配置后
+          注册/绑定即强制验码；<b>都未配置时不验码、可直接注册，不会锁死</b>，
+          点「发送验证码」会明确提示未配置。CF 端密钥不经本站保存：
+          在 Cloudflare 后台 Worker「guanxing」→ Settings → Variables and Secrets
+          以 Secret 类型填入 MAIL_API_KEY（Resend）/ BREVO_API_KEY（备用），
+          发信人用变量 MAIL_FROM。发信前须先在 Resend 验证发信域名
+          （或在 Brevo 验证发信人/域名）并配好 DNS，否则邮件会被服务商拒绝。
+        </p>
+        <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+          当前状态：{emailCodeEnabled ? "已启用强制验码" : "未配置发信，注册/绑定不验码"}
+          ；Resend {resendConfigured ? "已配置" : "未配置"}
+          ；Brevo {brevoConfigured ? "已配置" : "未配置"}
+          ；发信人 {emailFrom || "noreply@damengmeng.us.ci"}。
+        </p>
+      </section>
       <p className="text-sm leading-5 text-[var(--dim)]">
         共 {users?.length ?? 0} 位用户（正常 {activeCount} · 停用 {(users?.length ?? 0) - activeCount}）。
         每位用户的数据单独隔离；停用后对方不能登录且现有会话立即失效。
@@ -2036,7 +2227,9 @@ function AdminTab({ me, flash, fail }: {
                     {u.id === me.id && <span className="ml-1.5 text-[12px] text-[var(--gold)]">（我）</span>}
                   </span>
                   <span className="block text-[12px] leading-5 text-[var(--dim)]">
-                    {u.email ? `${u.email} · ` : "未绑邮箱 · "}
+                    {u.email
+                      ? `${u.email}${u.emailVerifiedAt ? "（已验证）" : "（未验证）"} · `
+                      : "未绑邮箱 · "}
                     {u.providers.length > 0
                       ? `一键登录 ${u.providers.map((p) => p === "github" ? "GitHub" : "Google").join("、")} · `
                       : ""}

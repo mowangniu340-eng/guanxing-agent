@@ -46,7 +46,7 @@ const ACTIONS = [
   "consultMasters","patternAtlas","sihuaChain","yingqiMonthly","timeLayers",
   "decadeHandover","careerMap","wealthCycle","healthMap","familyTree",
   "nobleRadar","annualReport","mentorLibrary","mentorLesson","mentorAsk","moodDiaryDay","forkSimulator",
-  "yearlyTheater","authRegister","authLogin","authProviders","authOAuthExchange","authMe","authLogout","authBindEmail",
+  "yearlyTheater","authRegister","authLogin","authProviders","authSendEmailCode","authOAuthExchange","authMe","authLogout","authBindEmail",
   "authUpdateProfile","authChangePassword","authDeleteAccount","userDataGet",
   "userDataSet","savedChartsList","savedChartsAdd","savedChartsDelete",
   "adminListUsers","adminSetUserStatus","adminSetUserRole",

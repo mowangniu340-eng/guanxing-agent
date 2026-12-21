@@ -27,7 +27,8 @@ import {
   adminResetPassword, adminSetRole, adminSetStatus, bindEmail, changePassword,
   deleteOwnAccount, deleteSavedChart, ensureAuthSchema, getAuthConfig, getUserData,
   listSavedCharts, loginUser, logoutUser, oauthExchange, publicUser, registerUser,
-  isValidAvatarPayload, requireUser, setAuthConfig, setUserData, updateProfile,
+  isValidAvatarPayload, requireUser, sendEmailCode, setAuthConfig, setUserData,
+  updateProfile,
 } from './auth.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -302,7 +303,8 @@ export async function handleActions(req, env) {
     }
     // 账号：登录界面 + 用户单独管理
     case 'authRegister': {
-      const r = await registerUser(db, args);
+      // 发信已配置时 args.emailCode 必填验码；未配置不验码、不锁死
+      const r = await registerUser(db, env, args);
       return json(r.ok ? { ok: true, error: '', token: r.token, user: r.user }
         : { ok: false, error: r.error, token: '', user: null });
     }
@@ -316,8 +318,23 @@ export async function handleActions(req, env) {
       return json({
         githubEnabled: !!c.githubClientId && c.githubSecretConfigured,
         googleEnabled: !!c.googleClientId && c.googleSecretConfigured,
+        // emailCodeEnabled=true 表示发信已配置、注册/绑邮箱须验码
         ...c,
       });
+    }
+    case 'authSendEmailCode': {
+      // purpose=register 无需登录；purpose=bind 须带登录 token，码绑定该账号。
+      // 未配置发信密钥时明确返回 configured=false，注册/绑定可直接进行。
+      const purpose = args.purpose === 'bind' ? 'bind' : 'register';
+      const user = purpose === 'bind' ? await requireUser(db, args.token) : null;
+      if (purpose === 'bind' && !user)
+        return json({ ok: false, error: '登录已失效，请重新登录后再绑定邮箱。',
+          configured: true, retryAfterSeconds: 0, expiresInSeconds: 600 });
+      const ip = req.headers.get('cf-connecting-ip')
+        || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+      return json(await sendEmailCode(db, env, {
+        email: String(args.email || ''), purpose, user, ip,
+      }));
     }
     case 'authOAuthExchange': {
       const r = await oauthExchange(db, env, {
@@ -344,7 +361,8 @@ export async function handleActions(req, env) {
     case 'authBindEmail': {
       const user = await requireUser(db, args.token);
       if (!user) return json({ ok: false, error: '登录已失效，请重新登录。', user: null });
-      return json(await bindEmail(db, user, args.email, args.password ?? ''));
+      return json(await bindEmail(
+        db, env, user, args.email, args.password ?? '', args.emailCode ?? ''));
     }
     case 'authChangePassword': {
       const user = await requireUser(db, args.token);
@@ -417,18 +435,26 @@ export async function handleActions(req, env) {
       if (!user || user.role !== 'admin')
         return json({ ok: false, error: '只有管理员能配置第三方登录。',
           githubClientId: '', googleClientId: '',
-          githubSecretConfigured: false, googleSecretConfigured: false });
+          githubSecretConfigured: false, googleSecretConfigured: false,
+          emailFrom: '', resendConfigured: false, brevoConfigured: false,
+          emailCodeEnabled: false });
       return json({ ok: true, error: '', ...(await getAuthConfig(db, env)) });
     }
     case 'adminSetAuthConfig': {
       const user = await requireUser(db, args.token);
       if (!user || user.role !== 'admin')
         return json({ ok: false, error: '只有管理员能配置第三方登录。',
-          githubSecretConfigured: false, googleSecretConfigured: false });
+          githubSecretConfigured: false, googleSecretConfigured: false,
+          emailFrom: '', resendConfigured: false, brevoConfigured: false,
+          emailCodeEnabled: false });
       const r = await setAuthConfig(db, env, args);
       return json({ ok: r.ok, error: r.error,
         githubSecretConfigured: r.config.githubSecretConfigured,
-        googleSecretConfigured: r.config.googleSecretConfigured });
+        googleSecretConfigured: r.config.googleSecretConfigured,
+        emailFrom: r.config.emailFrom,
+        resendConfigured: r.config.resendConfigured,
+        brevoConfigured: r.config.brevoConfigured,
+        emailCodeEnabled: r.config.emailCodeEnabled });
     }
     default:
       return json({ ok: false, error: `unknown action ${action}` }, 400);
