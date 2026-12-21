@@ -533,7 +533,7 @@ async function enhanceWithAi(ctx, opts) {
     console.error("enhanceWithAi failed", String(e?.message || e).slice(0, 300));
     return templateResult(
       reasoning,
-      opts.brain ? "\u5927\u8111\u6A21\u5F0F\u672A\u751F\u6548\uFF1AAI \u5206\u6790\u6682\u4E0D\u53EF\u7528\uFF0C\u672C\u8F6E\u5DF2\u81EA\u52A8\u56DE\u9000\u4E3A\u56FE\u8C31\u6A21\u677F\u56DE\u7B54\uFF0C\u4F9D\u636E\u4ECD\u53EF\u5C55\u5F00\u6838\u5BF9\u3002" : "AI \u5206\u6790\u6682\u4E0D\u53EF\u7528\uFF0C\u672C\u8F6E\u5DF2\u81EA\u52A8\u56DE\u9000\u4E3A\u56FE\u8C31\u6A21\u677F\u56DE\u7B54\uFF0C\u4F9D\u636E\u4ECD\u53EF\u5C55\u5F00\u6838\u5BF9\u3002",
+      opts.brain ? "大脑模式未生效：AI 分析暂不可用（" + String(e?.message || e).slice(0,160) + "）" : "AI 分析暂不可用（" + String(e?.message || e).slice(0,160) + "），本轮已自动回退为图谱模板回答，依据仍可展开核对。",
       "AI \u7EFC\u5408\u63A8\u7406\u5931\u8D25\uFF08\u6A21\u578B\u4E0D\u53EF\u7528\u6216\u8D85\u65F6\uFF09\uFF0C\u5DF2\u56DE\u9000\u6A21\u677F\u62FC\u88C5",
       plan
     );
