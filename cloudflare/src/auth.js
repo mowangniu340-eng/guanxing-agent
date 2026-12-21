@@ -1,11 +1,14 @@
 // 用户账号层（CF/D1 版）：与 Space 版 server/src/auth.ts 同口径——
-// 用户名/邮箱+密码、GitHub/Google authorization-code 跳转授权+PKCE。
+// 注册只用邮箱（主流域名白名单，拦截临时邮箱，见 email-policy.js）；
+// 已有账号仍可用户名/邮箱+密码登录，GitHub/Google authorization-code 跳转授权+PKCE 不变。
 // PBKDF2-SHA256 100k 轮（Workers 上限）+随机盐、会话只存 token 哈希、30 天过期、
 // 连续失败 8 次锁定 10 分钟、停用即失效、每用户数据隔离、管理员管用户。
 // 表在现有 D1 中幂等迁移（users 增 email/password_set，新增
 // oauth_identities/app_config），不重导图谱；Client ID 存 app_config
 // （或 wrangler vars 预置），Client Secret 只读 Worker secret
 // GITHUB_CLIENT_SECRET / GOOGLE_CLIENT_SECRET，绝不入库、绝不下发前端。
+
+import { validateEmail } from "./email-policy.js";
 
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const LOCK_MS = 10 * 60 * 1000;
@@ -40,7 +43,6 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 export const USERNAME_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 let schemaReady = null;
 export function ensureAuthSchema(db) {
@@ -151,33 +153,24 @@ async function generateUsername(db, seed) {
   return `user${randomHex(5)}`;
 }
 
-export async function registerUser(db, input, displayNameArg, passwordArg) {
+export async function registerUser(db, input) {
   await ensureAuthSchema(db);
-  const args = typeof input === "object" && input !== null
-    ? input : { username: input, displayName: displayNameArg, password: passwordArg };
-  const email = String(args.email || "").trim();
-  let name = String(args.username || "").trim();
+  const args = typeof input === "object" && input !== null ? input : {};
+  // 注册只收邮箱：不再接受用户名注册（args.username 一律忽略，
+  // 内部用户名由邮箱前缀自动生成，仅作账号标识，已有账号登录不受影响）。
+  const check = validateEmail(args.email);
+  if (!check.ok) return { ok: false, error: check.error };
+  const email = check.email;
   const password = String(args.password || "");
-  if (email && (email.length > 254 || !EMAIL_RE.test(email)))
-    return { ok: false, error: "邮箱格式不对，请检查后重试。" };
-  if (!name && !email) return { ok: false, error: "请填写用户名或邮箱。" };
-  if (name && !USERNAME_RE.test(name))
-    return { ok: false, error: "用户名需为 3–20 个字符（中文、字母、数字、下划线或连字符）。" };
   if (password.length < 8)
     return { ok: false, error: "密码至少 8 位，建议字母+数字组合。" };
-  if (email) {
-    const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
-      .bind(email.toLowerCase()).first();
-    if (hit) return { ok: false, error: "这个邮箱已注册，直接用邮箱登录即可。" };
-  }
-  if (!name) name = await generateUsername(db, email.split("@")[0] || "");
-  const lower = name.toLowerCase();
-  const existing = await db.prepare("SELECT id FROM users WHERE username_lower = ?")
-    .bind(lower).first();
-  if (existing) return { ok: false, error: "这个用户名已被注册，换一个试试，或直接登录。" };
+  const hit = await db.prepare("SELECT id FROM users WHERE email_lower = ?")
+    .bind(email.toLowerCase()).first();
+  if (hit) return { ok: false, error: "这个邮箱已注册，直接用邮箱登录即可。" };
+  const name = await generateUsername(db, email.split("@")[0] || "");
   const salt = randomHex(16);
   const user = {
-    id: randomHex(16), username: name, username_lower: lower,
+    id: randomHex(16), username: name, username_lower: name.toLowerCase(),
     display_name: String(args.displayName || "").trim().slice(0, 30) || name,
     email, email_lower: email.toLowerCase(), password_set: 1,
     password_hash: await hashPassword(password, salt), password_salt: salt,
@@ -254,9 +247,10 @@ export async function updateProfile(db, user, displayName) {
 
 export async function bindEmail(db, user, emailRaw, password) {
   await ensureAuthSchema(db);
-  const email = String(emailRaw || "").trim();
-  if (email.length > 254 || !EMAIL_RE.test(email))
-    return { ok: false, error: "邮箱格式不对，请检查后重试。", user: null };
+  // 绑定/更换邮箱与注册同一校验：格式 + 主流域名白名单，拦截临时邮箱。
+  const check = validateEmail(emailRaw);
+  if (!check.ok) return { ok: false, error: check.error, user: null };
+  const email = check.email;
   if ((user.password_set ?? 1) === 1) {
     const hash = await hashPassword(String(password || ""), user.password_salt);
     if (!timingSafeEqual(hash, user.password_hash))

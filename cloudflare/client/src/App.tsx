@@ -44,6 +44,9 @@ import {
 ForkPanel, MoodDiaryPanel, TheaterPanel,
 } from "./phase9";
 import { MentorSpace } from "./mentor";
+// 师承入口先关闭隐藏（功能/代码/数据保留，改回 true 即恢复全部入口）：
+// 模式选择、工具菜单、打字触发与提示文案都不再露出师承。
+const MENTOR_ENTRY_ENABLED = false;
 import { DepthSky } from "./depth-sky";
 import {
 AccountPanel, LoginScreen, SavedChartsSection, UserChip,
@@ -2205,7 +2208,7 @@ export function App() {
   };
   const askFree = (q: string) => {
     // 师承模式是独立教学空间（案例库可浏览），不算一轮解读，先于游客拦截与合盘分流
-    if (/^师承模式$|进入师承|师承空间|案例库/.test(q.trim())) { enterMentor(); return; }
+    if (MENTOR_ENTRY_ENABLED && (/^师承模式$|进入师承|师承空间|案例库/).test(q.trim())) { enterMentor(); return; }
     if (blockGuestReading()) return;
     // 合盘模式下所有问题都走合盘推理（双盘+合盘图谱依据），不回单人分析
     if (partner) {
@@ -2225,7 +2228,7 @@ export function App() {
       return;
     }
     // 师承模式独立教学空间：输入提到直接进入（不再是对话流工具卡）
-    if (/师承|倪师课堂|学紫微|跟.*学.*紫微|案例库|测验小题/.test(q)) { enterMentor(); return; }
+    if (MENTOR_ENTRY_ENABLED && (/师承|倪师课堂|学紫微|跟.*学.*紫微|案例库|测验小题/).test(q)) { enterMentor(); return; }
     // 九期专业向子集其余工具：日记/分叉/放映厅，输入提到直接打开对应工具卡
     if (/情绪.*日记|心情日记|运势日记|记录心情|心情.*运势/.test(q)) { openFeature("mood"); return; }
     if (/人生分叉|分叉模拟|两条路|两个选择.*推演|抉择推演/.test(q)) { openFeature("fork"); return; }
@@ -3596,7 +3599,7 @@ export function App() {
                       { label: "情绪-运势日记", hint: "情绪运势日记，每日记录心情与流日运势对照，月度回顾相关性，本地保存，卡片进对话流", run: () => openFeature("mood") },
                     ] },
                     { group: "研习", tools: [
-                      { label: "师承模式", hint: "师承模式，进入独立教学空间：案例库、基础八集进阶四讲专题六讲课程、命盘实例对照、测验与进度", run: () => enterMentor() },
+                      ...(MENTOR_ENTRY_ENABLED ? [{ label: "师承模式", hint: "师承模式，进入独立教学空间：案例库、基础八集进阶四讲专题六讲课程、命盘实例对照、测验与进度", run: () => enterMentor() }] : []),
                       { label: "格局图鉴", hint: "格局活体图鉴，命中格局卡牌、成格条件逐项点亮、破格点与古籍出处，卡片进对话流", run: () => openFeature("atlas") },
                       { label: "四化因果链", hint: "四化因果链追踪，点任意星曜单步追踪谁生它、它冲谁、应期年份，卡片进对话流", run: () => openChain() },
                       { label: "飞星模拟器", hint: "飞星模拟器，推演任意宫位宫干飞化与整盘飞星网络，卡片进对话流", run: () => openFlying() },
@@ -3618,7 +3621,7 @@ export function App() {
                     </div>
                   ))}
                   <p className="text-[11px] text-[var(--dim)]">
-                    也可以直接打字触发，如「一事一断：今年换工作」「师承模式」「情绪日记」「人生分叉」「流年放映厅」「年度报告」。
+                    也可以直接打字触发，如「一事一断：今年换工作」「情绪日记」「人生分叉」「流年放映厅」「年度报告」。
                   </p>
                 </div>
               )}
@@ -4223,7 +4226,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               ? "两人各排一张盘，看夫妻宫互照、四化互入与契合度，再对着双盘和 Agent 对话分析。"
               : themeDef(theme).copy.entryIntro}
           </p>
-          <div className="mt-8 flex items-center justify-center gap-7 border-b border-[var(--border)]" role="group" aria-label="选择模式：单人排盘、双人合盘或师承模式">
+          <div className="mt-8 flex items-center justify-center gap-7 border-b border-[var(--border)]" role="group" aria-label={MENTOR_ENTRY_ENABLED ? "选择模式：单人排盘、双人合盘或师承模式" : "选择模式：单人排盘或双人合盘"}>
             {([["single", "单人排盘"], ["dual", "双人合盘"]] as const).map(([m, label]) => (
               <button key={m} type="button" aria-pressed={mode === m}
                 onClick={() => { setMode(m); setFirst(null); resetFields(); }}
@@ -4233,11 +4236,13 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
                 {label}
               </button>
             ))}
-            <button type="button" onClick={onEnterMentor}
-              aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
-              className="relative pb-3 font-ziwei-serif text-[16px] font-bold tracking-[0.14em] text-[var(--dim)] transition-colors hover:text-[var(--gold-bright)]">
-              师承模式
-            </button>
+            {MENTOR_ENTRY_ENABLED && (
+              <button type="button" onClick={onEnterMentor}
+                aria-label="师承模式，进入独立教学空间：案例库、基础进阶专题课程、实例对照、测验与进度，无需先排盘"
+                className="relative pb-3 font-ziwei-serif text-[16px] font-bold tracking-[0.14em] text-[var(--dim)] transition-colors hover:text-[var(--gold-bright)]">
+                师承模式
+              </button>
+            )}
           </div>
         </div>
 
