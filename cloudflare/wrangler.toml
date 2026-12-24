@@ -16,8 +16,10 @@ run_worker_first = true # 全站先进 Worker：http→https 跳转 + 安全头
 binding = "AI"
 
 [vars]
-# 可换模型，如 "@cf/qwen/qwen2.5-coder-32b-instruct"（以账号可用模型为准）
-AI_MODEL = "@cf/qwen/qwen3.8-27b"
+# Workers AI 兜底成文模型：须能在单次 60s 上限内出完整 JSON。
+# 2026-12-24 实测 qwen3.8-27b 在本应用长提示+大 schema 下超时回退模板，
+# 且 jarvisai 当时 503 维护停服，故切 llama-3.3-70b-instruct-fp8-fast（实测约 12-16s mode=ai）。
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # jarvisai Responses 接口优先成文；密钥经 Worker secret JARVIS_API_KEY 注入
 JARVIS_BASE_URL = "https://jarvisai.to/v1"
 JARVIS_MODEL = "gpt-6.1-sol"
