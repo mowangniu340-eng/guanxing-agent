@@ -11,6 +11,7 @@ OAUTH_PROVIDER_NAME, buildAuthorizeUrl, oauthCallbackUrl,
 type OAuthProviderId,
 } from "./oauth";
 import { getToken, readData } from "./storage";
+import { track } from "./analytics";
 import { validateEmail } from "./email-policy";
 import { ThemeSwitcher, themeDef, useTheme } from "./theme";
 import { AvatarPicker, AvatarView, MyAvatar, parseAvatarSpec } from "./avatar";
@@ -34,6 +35,10 @@ const inputCls = "mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(-
 const ghostBtn = "rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50";
 const fmtDate = (ms: number | null) => ms
   ? new Date(ms).toLocaleDateString("zh-CN", { year: "numeric", month: "numeric", day: "numeric" })
+  : "—";
+const fmtDateTime = (ms: number | null) => ms
+  ? new Date(ms).toLocaleString("zh-CN", { month: "numeric", day: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false })
   : "—";
 /** 验证码发送倒计时（秒）：start(60) 后逐秒递减到 0。 */
 function useCountdown(): [number, (seconds: number) => void] {
@@ -1157,7 +1162,12 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
             emailCode: emailCode.trim() || undefined,
           })
         : await api.authLogin({ username: name, password });
-      if (r.ok && r.user) onAuthed(r.user, r.token, persist);
+      if (r.ok && r.user) {
+        // 运营埋点：只记注册/登录方式，不记邮箱/用户名
+        track(tab === "register" ? "register" : "login",
+          { category: "auth", label: tab === "register" ? "email" : "password" });
+        onAuthed(r.user, r.token, persist);
+      }
       else setError(r.error || "操作失败，请重试。");
     } catch {
       setError("网络或服务暂时不可用，请稍后重试。");
@@ -1235,6 +1245,8 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
       <div className="login-theme-switch absolute right-4 top-3 z-20 flex items-center gap-1 pt-safe">
         <a href="https://github.com/mowangniu340-eng/guanxing-agent"
           target="_blank" rel="noopener noreferrer"
+          onClick={() => track("external_click",
+            { category: "external", label: "github" })}
           aria-label="观星阁 GitHub 开源仓库"
           title="GitHub 开源仓库"
           className="flex shrink-0 items-center px-1.5 py-1.5 text-[var(--login-dim)] transition-colors hover:text-[var(--login-accent)] active:scale-95">
@@ -1508,7 +1520,7 @@ export function AccountPanel({ user, currentBirth, onClose, onUserChange, onLogo
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center"
       role="dialog" aria-modal="true" aria-label="账号管理"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl">
+      <div className={`flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-[max-width] sm:rounded-2xl ${tab === "admin" ? "max-w-5xl" : "max-w-lg"}`}>
         <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-3">
           <MyAvatar name={user.displayName} size={40} />
           <div className="min-w-0 flex-1">
@@ -1968,6 +1980,194 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
   );
 }
 
+/* ================= 管理员运营观测 =================
+   数据来自 adminAnalytics 聚合（仅管理员，服务端 403 拦截非管理员）。
+   口径：活跃=匿名会话去重；总览以近7日为主、附今日；漏斗与点击
+   排行近30日；趋势近14日。埋点只存受控枚举与计数，保留180天。 */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const CLICK_TYPE_LABELS: Record<string, string> = {
+  tool_open: "工具打开", external_click: "外链点击",
+  theme_switch: "主题切换", keypoint_expand: "要点展开",
+};
+const CLICK_LABELS: Record<string, string> = {
+  fortune: "时间轴/K线", daily: "每日运势卡", atlas: "格局图鉴",
+  chain: "四化因果链", monthly: "应期到月", handover: "大限交接",
+  ji: "化忌溯源", onematter: "一事一断", duanyu: "断语鉴定",
+  morning: "每日晨报", flying: "飞星模拟器", decision: "决策沙盘",
+  zeri: "择日助手", warning: "运势预警", yingqi: "应期推演",
+  dual: "双盘对照", heming: "合盘雷达", reltime: "关系时间线",
+  more: "命盘海报", career: "事业地图", wealth: "财运周期",
+  healthmap: "健康宫位图", family: "家族命盘树", noble: "贵人雷达",
+  ledger: "预测账本", annual: "年度报告", archive: "命理档案馆",
+  mood: "情绪日记", fork: "人生分叉", theater: "流年放映厅",
+  ink: "墨金香槟", cinnabar: "玄黑朱砂", qingming: "青冥月白",
+  rice: "暖玉米白", github: "GitHub 仓库", keypoint: "关键点展开",
+};
+
+function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
+  data: any; error: string; loading: boolean; onRefresh: () => void;
+}) {
+  const o = data?.overview;
+  const cards: { label: string; value: string; sub: string }[] = o ? [
+    { label: "注册总数", value: String(o.registeredUsers),
+      sub: `近7日新注册 ${o.weekRegisters} · 登录 ${o.weekLogins}` },
+    { label: "今日活跃会话", value: String(o.todaySessions),
+      sub: `近7日 ${o.weekSessions} 个会话` },
+    { label: "今日游客会话", value: String(o.todayGuestSessions),
+      sub: `近7日 ${o.weekGuestSessions} 个游客会话` },
+    { label: "排盘数（近7日）", value: String(o.weekCasts),
+      sub: `今日 ${o.todayCasts} · 累计 ${o.totalCasts}` },
+    { label: "提问数（近7日）", value: String(o.weekQuestions),
+      sub: `今日 ${o.todayQuestions} · 累计 ${o.totalQuestions}` },
+    { label: "AI 成文率（近7日）",
+      value: o.aiSuccessRate === null ? "—" : `${o.aiSuccessRate}%`,
+      sub: `AI ${o.weekAnswerAi} · 完成 ${o.weekAnswerComplete} · 失败 ${o.weekAnswerFailed}` },
+    { label: "回答完成率（近7日）",
+      value: o.answerSuccessRate === null ? "—" : `${o.answerSuccessRate}%`,
+      sub: "含模板回退的完成占比" },
+    { label: "平均耗时（近7日）", value: o.avgDurationBucket,
+      sub: o.avgDurationSec === null ? "暂无回答样本"
+        : `按耗时档中点估算约 ${o.avgDurationSec} 秒` },
+  ] : [];
+  const funnel: any[] = data?.funnel ?? [];
+  const funnelMax = Math.max(1, ...funnel.map((f) => f.sessions));
+  const clicks: any[] = data?.clicks ?? [];
+  const clickMax = Math.max(1, ...clicks.map((c) => c.count));
+  const trend: any[] = data?.trend ?? [];
+  const trendMax = Math.max(1, ...trend.map((t) => t.sessions));
+
+  return (
+    <section aria-label="运营观测"
+      className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">运营观测</p>
+        <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--dim)]">
+          仅管理员可见
+        </span>
+        <button type="button" disabled={loading} onClick={onRefresh}
+          className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+          {loading ? "刷新中…" : "刷新数据"}
+        </button>
+      </div>
+      <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
+        口径：活跃按匿名会话去重；总览以近 7 日为主并附今日，漏斗与点击排行近 30 日，
+        趋势近 14 日（Asia/Shanghai 日期）。埋点保留 180 天后自动清理；
+        不存问题/回答全文、出生日期时辰出生地、命盘与账本断语，游客为匿名聚合。
+      </p>
+      {error && (
+        <p role="alert" className="mt-2 rounded-lg border border-[var(--vermillion)] bg-[var(--vermillion)]/10 px-3 py-2 text-sm">
+          {error}
+        </p>
+      )}
+      {!data && !error && (
+        <p className="mt-3 text-sm text-[var(--dim)]">正在读取运营观测…</p>
+      )}
+      {data && (
+        <>
+          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4"
+            aria-label="运营总览">
+            {cards.map((c) => (
+              <div key={c.label}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+                <p className="text-[11px] text-[var(--dim)]">{c.label}</p>
+                <p className="mt-0.5 font-ziwei-serif text-xl font-black text-[var(--gold)]">
+                  {c.value}
+                </p>
+                <p className="text-[11px] leading-4 text-[var(--dim)]">{c.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div>
+              <p className="text-[13px] font-bold">转化漏斗（近30日 · 会话数）</p>
+              <ul className="mt-2 grid gap-1.5">
+                {funnel.map((f) => (
+                  <li key={f.eventType} className="text-[12px]">
+                    <span className="flex items-baseline gap-2">
+                      <span className="w-16 shrink-0 font-bold">{f.label}</span>
+                      <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">
+                        {f.sessions}
+                      </span>
+                      <span className="text-[var(--dim)]">
+                        {f.conversionFromPrev === null ? "入口"
+                          : `上一步转化 ${f.conversionFromPrev}%`}
+                        {f.conversionFromFirst !== null
+                          && ` · 占入口 ${f.conversionFromFirst}%`}
+                      </span>
+                    </span>
+                    <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                      <span className="block h-full rounded-full bg-[var(--gold)]"
+                        style={{ width: `${Math.min(100, (f.sessions / funnelMax) * 100)}%` }} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] leading-4 text-[var(--dim)]">
+                游客进入只计游客会话，后续步骤含登录会话，转化率为会话口径参考。
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[13px] font-bold">功能点击排行（近30日）</p>
+              {clicks.length === 0 ? (
+                <p className="mt-2 text-[12px] text-[var(--dim)]">
+                  暂无点击数据，用户打开工具/切换主题/展开要点后这里会出现排行。
+                </p>
+              ) : (
+                <ul className="mt-2 grid gap-1.5">
+                  {clicks.slice(0, 12).map((c) => (
+                    <li key={`${c.eventType}-${c.label}`} className="text-[12px]">
+                      <span className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="text-[var(--dim)]">
+                            {CLICK_TYPE_LABELS[c.eventType] ?? c.eventType} ·
+                          </span>{" "}
+                          <b>{CLICK_LABELS[c.label] ?? c.label}</b>
+                        </span>
+                        <span className="shrink-0 font-bold text-[var(--gold)]">{c.count}</span>
+                        <span className="w-12 shrink-0 text-right text-[var(--dim)]">{c.share}%</span>
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                        <span className="block h-full rounded-full bg-[var(--gold)]/70"
+                          style={{ width: `${Math.min(100, (c.count / clickMax) * 100)}%` }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <p className="text-[13px] font-bold">
+              近14天趋势
+              <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">
+                柱=活跃会话，柱下数字=提问数
+              </span>
+            </p>
+            <div className="mt-2 flex items-end gap-1" role="img"
+              aria-label={`近14天活跃会话：${trend.map((t) => `${t.day.slice(5)} ${t.sessions}个会话 ${t.questions}次提问`).join("，")}`}>
+              {trend.map((t) => (
+                <div key={t.day} className="flex min-w-0 flex-1 flex-col items-center gap-1"
+                  title={`${t.day}：活跃会话 ${t.sessions} · 提问 ${t.questions} · 排盘 ${t.casts}`}>
+                  <span className="text-[10px] font-bold text-[var(--gold)]">{t.sessions}</span>
+                  <span className="flex h-24 w-full items-end rounded bg-[var(--surface-2)]/60">
+                    <span className="w-full rounded bg-[var(--gold)]"
+                      style={{ height: `${Math.max(3, (t.sessions / trendMax) * 100)}%` }} />
+                  </span>
+                  <span className="text-[10px] text-[var(--dim)]">{t.questions}</span>
+                  <span className="text-[9px] text-[var(--dim)]">{t.day.slice(5)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function AdminTab({ me, flash, fail }: {
   me: AuthUser;
   flash: (m: string) => void;
@@ -2002,6 +2202,21 @@ function AdminTab({ me, flash, fail }: {
      注册/绑定不验码；勾选开启且发信已配置后才强制验码。 */
   const [emailCodeRequired, setEmailCodeRequired] = useState(false);
   const [authConfigOk, setAuthConfigOk] = useState(false);
+  /* 运营观测聚合（仅管理员接口，普通用户服务端 403） */
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
+    try {
+      const r = await api.adminAnalytics({ token: getToken() });
+      if (r.ok) { setAnalytics(r); setAnalyticsError(""); }
+      else setAnalyticsError(r.error || "读取运营观测失败。");
+    } catch {
+      setAnalyticsError("读取运营观测失败，请稍后点「刷新数据」重试。");
+    } finally { setAnalyticsLoading(false); }
+  };
+  useEffect(() => { void loadAnalytics(); }, []);
 
   const reload = async () => {
     try {
@@ -2112,9 +2327,13 @@ function AdminTab({ me, flash, fail }: {
   const shown = (users ?? []).filter((u) =>
     !query.trim() || `${u.username}${u.displayName}${u.email}`.includes(query.trim()));
   const activeCount = (users ?? []).filter((u) => u.status === "active").length;
+  const activityByUser = new Map<string, any>(
+    (analytics?.users ?? []).map((a: any) => [a.userId, a]));
 
   return (
     <div>
+      <AdminAnalyticsSection data={analytics} error={analyticsError}
+        loading={analyticsLoading} onRefresh={() => void loadAnalytics()} />
       <section aria-label="第三方一键登录配置"
         className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">第三方一键登录</p>
@@ -2349,6 +2568,14 @@ function AdminTab({ me, flash, fail }: {
                     {u.dataKinds.length > 0 && (
                       <> · 已存{u.dataKinds.map((k) => DATA_KIND_LABELS[k] ?? k).join("、")}</>
                     )}
+                  </span>
+                  <span className="block text-[12px] leading-5 text-[var(--dim)]">
+                    {(() => {
+                      const a = activityByUser.get(u.id);
+                      return a
+                        ? `最近活跃 ${fmtDateTime(a.lastActiveAt)} · 排盘 ${a.chartCasts} · 提问 ${a.questions} · 记账 ${a.ledgerSaves} · 回访 ${a.ledgerReviews}`
+                        : "近180天暂无埋点活跃记录";
+                    })()}
                   </span>
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.role === "admin"
