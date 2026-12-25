@@ -640,6 +640,65 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
             </div>
           </details>
 
+          {/* 选宫位追踪：选宫自动追踪该宫化忌星（无则第一颗主星） */}
+          <div className="mt-2.5">
+            <p className="text-[11px] font-bold text-[var(--dim)]">或选宫位追踪（自动选该宫化忌星，无化忌选主星）</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="选择要追踪的宫位">
+              {[...new Set(result.starsAvailable.map((x) => x.palace))].map((palace) => {
+                const inPalace = result.starsAvailable.filter((x) => x.palace === palace);
+                const target = inPalace.find((x) => x.mutagen === "忌")
+                  ?? inPalace.find((x) => x.major) ?? inPalace[0];
+                return (
+                  <button key={palace} type="button" aria-pressed={result.palace === palace}
+                    disabled={!target}
+                    onClick={() => target && onStarChange(target.name)}
+                    aria-label={`追踪${palace}因果链${target ? `（${target.name}${target.mutagen ? `化${target.mutagen}` : ""}）` : ""}`}
+                    className={`rounded-full px-2.5 py-1 text-[12px] ${result.palace === palace
+                      ? "bg-[var(--gold)] font-bold text-[var(--on-accent)]"
+                      : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]"}`}>
+                    {palace}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 链路图：源头 → 落宫 → 冲照 → 限年引动，点节点同步单步标注 */}
+          <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3"
+            aria-label="四化因果链路图">
+            <p className="text-[11px] font-bold text-[var(--dim)]">链路图（确定性计算 · 点节点在主盘高亮）</p>
+            <div className="mt-2 flex flex-wrap items-stretch gap-1.5">
+              {[
+                { title: "源头", body: result.incoming.length
+                    ? result.incoming.slice(0, 3).map((x) => x.label).join("、")
+                    : "无飞化入 · 偏静态", step: 0 },
+                { title: "落宫", body: `${result.star} 入 ${result.palace}`, step: Math.min(1, result.steps.length - 1) },
+                { title: "冲照", body: `${result.palace} 冲 ${result.opposite} · 三方会照`,
+                  step: Math.min(2, result.steps.length - 1) },
+                { title: "限年引动", body: result.yingqiYears.length
+                    ? result.yingqiYears.slice(0, 4).map((y) => `${y.year}化${y.mutagen}`).join("、")
+                    : "未来12年未直接引动", step: result.steps.length - 1 },
+              ].map((node, i, arr) => (
+                <span key={node.title} className="flex min-w-0 flex-1 items-stretch gap-1.5">
+                  <button type="button" onClick={() => gotoStep(node.step)}
+                    aria-label={`因果链节点${node.title}：${node.body}，点看主盘标注`}
+                    className={`min-w-28 flex-1 rounded-xl border px-2.5 py-2 text-left transition-colors ${stepIdx === node.step
+                      ? "border-[var(--gold)] bg-[var(--surface-2)]"
+                      : "border-[var(--border)] hover:border-[var(--gold)]"}`}>
+                    <span className="block text-[10px] font-bold tracking-wide text-[var(--gold)]">{node.title}</span>
+                    <span className="mt-0.5 block text-[12px] leading-5">{node.body}</span>
+                  </button>
+                  {i < arr.length - 1 && (
+                    <span aria-hidden="true" className="self-center shrink-0 font-bold text-[var(--gold)]">→</span>
+                  )}
+                </span>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[10px] leading-4 text-[var(--dim)]">
+              链路为排盘确定性计算（生年四化/宫干飞化/运限引动），图谱依据见下方折叠；结论分专业判语与通俗解释两层。
+            </p>
+          </div>
+
           <div className="mt-3">
             <DualSummary reasoning={result.reasoning} />
           </div>
