@@ -2,6 +2,7 @@
 // 评分是透明的规则参考分（非断言）：宫位热力由主星亮度、吉煞星、生年四化
 // 落点加减而成；大限分在此基础上叠加三方四正均分与大限四化落宫；
 // 流年分再叠加流年四化落宫。每项加减都列出理由，用户可核对。
+import { useState } from "react";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 
@@ -239,14 +240,24 @@ function MutagenChips({ landings, prefix }: { landings: MutagenLanding[]; prefix
 
 /* ---------- 1. 大限流年时间轴 ---------- */
 
+export interface TimelineLedgerEntry {
+  id: string; claim: string; status: "pending" | "hit" | "partial" | "miss";
+  windowStart?: string; windowEnd?: string; dueDate: string;
+}
 export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, onSelectYear,
-  overlayOn, onOverlayChange, pending, onAnalyzeYear, onShowDual, palaceScores }: {
+  overlayOn, onOverlayChange, pending, onAnalyzeYear, onShowDual, palaceScores,
+  ledgerEntries = [], onOpenLedger, onSelectMonth }: {
   chart: Chart; timeline: Timeline | null; error: boolean; onRetry: () => void;
   selectedYear: number; onSelectYear: (year: number) => void;
   overlayOn: boolean; onOverlayChange: (v: boolean) => void;
   pending: boolean; onAnalyzeYear: (year: number) => void; onShowDual: () => void;
   palaceScores: Map<string, PalaceScore>;
+  ledgerEntries?: TimelineLedgerEntry[];
+  onOpenLedger?: () => void;
+  onSelectMonth?: (year: number, lunarMonth: number) => void;
 }) {
+  const [monthsOpen, setMonthsOpen] = useState(false);
+  const [pickedMonth, setPickedMonth] = useState(0);
   const yearEntry = timeline?.years.find((y) => y.year === selectedYear);
   const decadeScores = timeline ? scoreDecades(chart, timeline, palaceScores) : [];
   const currentDecade = timeline?.decades.find(
@@ -256,6 +267,26 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
   const decadeScore = decadeScores.find((s) => s.decade === selectedDecade)?.score ?? null;
   const yearScore = yearEntry ? scoreYear(chart, yearEntry, decadeScore) : null;
   const landings = yearEntry ? locateMutagen(chart, yearEntry.mutagen) : [];
+  // 应期日历：所选大限内逐年流年点 + 确定性关键应期标记
+  // （流年四化落入命/官/财/夫妻/疾厄，或化忌落入任一宫，逐项列依据）
+  const decadeYears = timeline && selectedDecade
+    ? timeline.years.filter((y) => y.year >= selectedDecade.startYear && y.year <= selectedDecade.endYear)
+    : [];
+  const keyMarks = decadeYears.flatMap((y) => {
+    const hits = locateMutagen(chart, y.mutagen).filter(
+      (l) => KEY_PALACES.has(l.palace) || l.palace === "夫妻宫" || l.mutagen === "忌");
+    return hits.length ? [{ year: y.year, hits }] : [];
+  });
+  const keyYearSet = new Set(keyMarks.map((k) => k.year));
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const yearLedger = ledgerEntries.filter((e) => {
+    const start = (e.windowStart ?? e.dueDate).slice(0, 4);
+    const end = (e.windowEnd ?? e.dueDate).slice(0, 4);
+    return String(selectedYear) >= start && String(selectedYear) <= end;
+  });
+  const ledgerState = (e: TimelineLedgerEntry) => e.status !== "pending"
+    ? ({ hit: "已回访·应验", partial: "已回访·部分应验", miss: "已回访·未应验" } as const)[e.status]
+    : (e.windowEnd ?? e.dueDate) <= todayStr ? "已到期·待回访" : "待回访";
 
   const pickDecade = (d: FortuneDecade) => {
     if (!timeline) return;
@@ -269,7 +300,7 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
       className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-ziwei-serif text-sm font-bold">
-          人生时间轴 <span className="ml-1 text-[11px] font-normal text-[var(--dim)]">大限分段 · 拖动看流年</span>
+          应期日历 · 人生时间轴 <span className="ml-1 text-[11px] font-normal text-[var(--dim)]">大限分段 · 流年点 · 展开流月 · 账本挂轴</span>
         </h2>
         <Switch on={overlayOn} onChange={onOverlayChange} label="盘面叠加流年四化" />
       </div>
@@ -338,6 +369,84 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
             <span>{timeline.birthYear + 120}</span>
           </p>
 
+          {decadeYears.length > 0 && (
+            <div className="mt-2.5">
+              <p className="text-[11px] font-bold text-[var(--dim)]">
+                {selectedDecade?.palace}大限逐年流年点（金点=关键应期年，点年份投影主盘）
+              </p>
+              <div className="mt-1.5 grid grid-cols-5 gap-1 sm:grid-cols-10" role="group" aria-label="大限内逐年流年">
+                {decadeYears.map((y) => (
+                  <button key={y.year} type="button" onClick={() => onSelectYear(y.year)}
+                    aria-pressed={y.year === selectedYear}
+                    aria-label={`${y.year}年流年${y.stemBranch}${keyYearSet.has(y.year) ? "，关键应期年" : ""}${y.year === timeline.currentYear ? "，今年" : ""}`}
+                    className={`relative rounded-lg border px-1 py-1.5 text-center text-[12px] tabular-nums transition-colors ${y.year === selectedYear
+                      ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
+                      : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
+                    {y.year}
+                    {keyYearSet.has(y.year) && (
+                      <span aria-hidden="true" className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${y.year === selectedYear ? "bg-[var(--on-accent)]" : "bg-[var(--gold)]"}`} />
+                    )}
+                    {y.year === timeline.currentYear && (
+                      <span className="block text-[9px] leading-3">今年</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {keyMarks.length > 0 && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[11px] font-bold text-[var(--gold)]">
+                    本大限关键应期 {keyMarks.length} 年（确定性标记，展开看依据）
+                  </summary>
+                  <ul className="mt-1 space-y-1">
+                    {keyMarks.map((k) => (
+                      <li key={k.year}>
+                        <button type="button" onClick={() => onSelectYear(k.year)}
+                          className="text-left text-[12px] leading-5 text-[var(--dim)] hover:text-[var(--gold)]">
+                          <span className="font-bold text-[var(--text)]">{k.year} 年</span>
+                          {" · "}{k.hits.map((h) => `流年${h.star}化${h.mutagen}入${h.palace}`).join("、")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-[10px] leading-4 text-[var(--dim)]">
+                    标记口径：流年四化落入命宫/官禄/财帛/夫妻/疾厄，或化忌落入任一宫；只标触发点，不作吉凶断言。
+                  </p>
+                </details>
+              )}
+            </div>
+          )}
+
+          <div className="mt-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+            <p className="flex flex-wrap items-center gap-2 text-[12px] font-bold">
+              账本挂轴 · {selectedYear} 年
+              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--dim)]">{yearLedger.length} 条</span>
+              {onOpenLedger && (
+                <button type="button" onClick={onOpenLedger}
+                  className="ml-auto text-[12px] font-bold text-[var(--gold)]">打开预测账本 →</button>
+              )}
+            </p>
+            {yearLedger.length === 0 ? (
+              <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">这一年应期窗口内没有账本断语。解读要点可「记入账本」，到期后在这里回访对照。</p>
+            ) : (
+              <ul className="mt-1.5 space-y-1.5">
+                {yearLedger.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px] leading-5">
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${e.status === "hit"
+                      ? "bg-[var(--ke)] text-white" : e.status === "miss"
+                        ? "bg-[var(--vermillion)] text-white" : e.status === "partial"
+                          ? "bg-[var(--gold)] text-[var(--on-accent)]"
+                          : (e.windowEnd ?? e.dueDate) <= todayStr
+                            ? "bg-[var(--vermillion)] text-white" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+                      {ledgerState(e)}
+                    </span>
+                    <span className="min-w-0 flex-1">{e.claim}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--dim)]">{e.windowStart ?? ""} 至 {e.windowEnd ?? e.dueDate}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {yearEntry && (
             <div className="mt-2.5 rounded-lg border border-[var(--gold)]/40 bg-[var(--surface-2)] px-3 py-2.5">
               <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -370,6 +479,35 @@ export function TimelineCard({ chart, timeline, error, onRetry, selectedYear, on
                   本命 × {selectedYear} 双盘对照
                 </button>
               </div>
+              {onSelectMonth && (
+                <div className="mt-2.5">
+                  <button type="button" aria-expanded={monthsOpen}
+                    onClick={() => setMonthsOpen(!monthsOpen)}
+                    className="rounded-full border border-[var(--gold)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)]">
+                    {monthsOpen ? `收起 ${selectedYear} 流月` : `展开 ${selectedYear} 流月（精确到月）`}
+                  </button>
+                  {monthsOpen && (
+                    <>
+                      <div className="mt-2 grid grid-cols-4 gap-1 sm:grid-cols-6" role="group" aria-label={`${selectedYear}年逐流月`}>
+                        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                          <button key={m} type="button"
+                            aria-pressed={pickedMonth === m}
+                            aria-label={`${selectedYear}年农历${m}月流月，点选投影主盘`}
+                            onClick={() => { setPickedMonth(m); onSelectMonth(selectedYear, m); }}
+                            className={`rounded-lg border px-1 py-1.5 text-[12px] transition-colors ${pickedMonth === m
+                              ? "border-[var(--gold)] bg-[var(--gold)] font-bold text-[var(--on-accent)]"
+                              : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--gold)]"}`}>
+                            农历{m}月
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[10px] leading-4 text-[var(--dim)]">
+                        点流月后左侧主盘同步投影该月流月命宫与四化（时间层切到流月）；再点年份或「回到今年」恢复流年层。流月以农历月计。
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
               {yearScore && (
                 <details className="mt-2">
                   <summary className="cursor-pointer text-[11px] text-[var(--dim)]">参考分依据</summary>

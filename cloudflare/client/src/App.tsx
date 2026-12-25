@@ -41,7 +41,7 @@ type SchoolLens, type TimeLayersResult,
 } from "./phase7";
 import {
 AnnualReportPanel, ArchivePanel, CareerMapPanel, FamilyTreePanel, HealthMapPanel,
-LedgerPanel, LedgerDueReminder, LedgerSaveButton, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
+LedgerPanel, LedgerDueReminder, LedgerSaveButton, NobleRadarPanel, WealthCyclePanel, archiveReasoning, loadLedger,
 } from "./phase8";
 import {
 ForkPanel, MoodDiaryPanel, TheaterPanel,
@@ -86,7 +86,7 @@ type ToolKey = "fortune" | "daily" | "atlas" | "chain" | "monthly" | "handover" 
   | "career" | "wealth" | "healthmap" | "family" | "noble" | "ledger" | "annual" | "archive"
   | "mood" | "fork" | "theater";
 const TOOL_LABELS: Record<ToolKey, string> = {
-  fortune: "时间轴 + 人生K线联动", daily: "每日运势卡", atlas: "格局图鉴",
+  fortune: "应期日历 + 时间轴", daily: "每日运势卡", atlas: "格局图鉴",
   chain: "四化因果链", monthly: "应期到月", handover: "大限交接", ji: "化忌溯源",
   onematter: "一事一断", duanyu: "断语鉴定", morning: "每日晨报", flying: "飞星模拟器",
   decision: "决策沙盘", zeri: "择日助手", warning: "运势预警", yingqi: "应期推演",
@@ -2343,7 +2343,7 @@ export function App() {
       return;
     }
     if (/每日晨报|晨报/.test(q)) { openFeature("morning"); return; }
-    if (/时间轴|人生K线|K线/.test(q)) { openFeature("fortune"); return; }
+    if (/应期日历|时间轴|人生K线|K线/.test(q)) { openFeature("fortune"); return; }
     if (/每日运势卡|运势卡/.test(q)) { openFeature("daily"); return; }
     if (/双盘对照|双盘/.test(q)) { openFeature("dual"); return; }
     if (/命盘海报|海报/.test(q)) { openFeature("more"); return; }
@@ -2792,7 +2792,11 @@ export function App() {
             selectedYear={selectedYear} onSelectYear={selectYearLinked}
             overlayOn={overlayOn} onOverlayChange={setOverlayOn}
             pending={!!pending} onAnalyzeYear={analyzeYear} onShowDual={showDual}
-            palaceScores={palaceScores} />
+            palaceScores={palaceScores}
+            ledgerEntries={loadLedger()}
+            onOpenLedger={() => openFeature("ledger")}
+            onSelectMonth={(year, lunarMonth) =>
+              selectLayer({ ...layerSel, layer: "monthly", year, lunarMonth })} />
           <KLineCard chart={chart} timeline={timeline} selectedYear={selectedYear}
             onSelectDecade={selectDecade} pending={!!pending}
             onAnalyzeDecade={analyzeDecade}
@@ -3618,7 +3622,7 @@ export function App() {
                       .map((t) => ({ label: t.label === "感情" ? "感情婚姻" : t.label === "健康" ? "健康提醒" : t.label === "大限" ? "大限运势" : t.label,
                         hint: `${t.label}，在对话里解读`, run: () => askTopic(t) })) },
                     { group: "运势", tools: [
-                      { label: "时间轴+K线联动", hint: "时间轴与人生K线联动，卡片进对话流与左栏主盘同屏", run: () => openFeature("fortune") },
+                      { label: "应期日历+时间轴", hint: "应期日历：大限流年流月、关键应期标记、账本挂轴，卡片进对话流与左栏主盘同屏", run: () => openFeature("fortune") },
                       { label: "每日运势卡", hint: "每日运势卡，流日推算可保存图片，卡片进对话流", run: () => openFeature("daily") },
                       { label: "每日晨报", hint: "每日晨报，流日四化、今日宜慎与寄语，卡片进对话流", run: () => openFeature("morning") },
                       { label: "运势预警", hint: "运势预警，未来12个月关键月份预警列表，卡片进对话流", run: () => openFeature("warning") },
