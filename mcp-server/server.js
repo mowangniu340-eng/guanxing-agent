@@ -3,16 +3,16 @@
 const { castChart } = require('../engine/cast');
 const Q = require('../graph/query');
 const TOOLS = [
-  { name:'cast_chart', description:'确定性排盘：出生日期/时间/地点/性别 -> 结构化命盘JSON（不用LLM，不落库）',
+  { name:'cast_chart', annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}, description:'确定性排盘：出生日期/时间/地点/性别 -> 结构化命盘JSON（不用LLM，不落库）',
     inputSchema:{type:'object',properties:{date:{type:'string',description:'YYYY-MM-DD'},time:{type:'string',description:'HH:mm'},
       gender:{type:'string',enum:['male','female']},city:{type:'string'},longitude:{type:'number'},atDate:{type:'string'}},required:['date','gender']} },
-  { name:'query_graph', description:'自然语言查知识图谱，返回命中节点及邻居子图',
+  { name:'query_graph', annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}, description:'自然语言查知识图谱，返回命中节点及邻居子图',
     inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question']} },
-  { name:'explain_node', description:'解释图谱节点（星曜/宫位/四化/格局）及其全部连接',
+  { name:'explain_node', annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}, description:'解释图谱节点（星曜/宫位/四化/格局）及其全部连接',
     inputSchema:{type:'object',properties:{name:{type:'string'}},required:['name']} },
-  { name:'path_between', description:'查两个概念在图谱中的连接路径',
+  { name:'path_between', annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}, description:'查两个概念在图谱中的连接路径',
     inputSchema:{type:'object',properties:{a:{type:'string'},b:{type:'string'}},required:['a','b']} },
-  { name:'chart_subgraph', description:'命盘实例子图：命中的节点与相关断语（传 cast_chart 的结果或出生信息）',
+  { name:'chart_subgraph', annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}, description:'命盘实例子图：命中的节点与相关断语（传 cast_chart 的结果或出生信息）',
     inputSchema:{type:'object',properties:{chart:{type:'object'},date:{type:'string'},time:{type:'string'},
       gender:{type:'string'},city:{type:'string'},longitude:{type:'number'}}} },
 ];
