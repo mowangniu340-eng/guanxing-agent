@@ -2147,7 +2147,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
 
   return (
     <section aria-label="运营观测"
-      className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+      className="mb-4 min-w-0 overflow-hidden rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">运营观测</p>
         <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--dim)]">
@@ -2195,7 +2195,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
           <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="运营总览">
             {cards.map((c) => (
               <div key={c.label}
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+                className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
                 <p className="text-[11px] text-[var(--dim)]">{c.label}</p>
                 <p className="mt-0.5 font-ziwei-serif text-xl font-black text-[var(--gold)]">
                   {c.value}
@@ -2214,7 +2214,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div aria-label="实时运营">
+            <div className="min-w-0" aria-label="实时运营">
               <p className="text-[13px] font-bold">
                 实时
                 <span className="ml-2 font-normal text-[var(--dim)]">
@@ -2246,7 +2246,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
               )}
             </div>
 
-            <div aria-label="转化漏斗">
+            <div className="min-w-0" aria-label="转化漏斗">
               <p className="text-[13px] font-bold">
                 转化漏斗
                 <span className="ml-2 font-normal text-[var(--dim)]">
@@ -2256,13 +2256,13 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
               <ul className="mt-2 grid gap-1.5">
                 {funnel.map((f, i) => (
                   <li key={f.eventType} className="text-[12px]"
-                    style={{ marginLeft: `${Math.min(i * 14, 56)}px` }}>
+                    style={{ marginLeft: `${Math.min(i * 10, 40)}px` }}>
                     <span className="flex flex-wrap items-baseline gap-2">
                       <span className="w-16 shrink-0 font-bold">{f.label}</span>
                       <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">
                         {f.sessions}
                       </span>
-                      <span className="text-[var(--dim)]">
+                      <span className="min-w-0 text-[var(--dim)]">
                         {i === 0 ? "入口会话"
                           : `上一步转化 ${f.conversionFromPrev ?? 0}% · 流失 ${f.lostFromPrev}`}
                         {` · 占入口 ${f.conversionFromFirst ?? 0}%`}
@@ -2279,7 +2279,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div aria-label="功能点击排行">
+            <div className="min-w-0" aria-label="功能点击排行">
               <p className="text-[13px] font-bold">功能点击排行（近30日）</p>
               {clicks.length === 0 ? (
                 <p className="mt-2 text-[12px] text-[var(--dim)]">
@@ -2309,16 +2309,16 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
               )}
             </div>
 
-            <div aria-label="时段热力图">
+            <div className="min-w-0" aria-label="时段热力图">
               <p className="text-[13px] font-bold">
                 时段热力图
                 <span className="ml-2 font-normal text-[var(--dim)]">
                   近30日 · 星期 × 小时活跃会话（北京时间）
                 </span>
               </p>
-              <div className="mt-2 overflow-x-auto pb-1">
-                <div className="min-w-[560px]">
-                  <div className="grid grid-cols-[36px_repeat(24,1fr)] gap-px text-[9px] text-[var(--dim)]">
+              <div className="mt-2 min-w-0 pb-1">
+                <div className="w-full min-w-0">
+                  <div className="grid grid-cols-[32px_repeat(24,minmax(0,1fr))] gap-px text-[9px] text-[var(--dim)]">
                     <span />
                     {Array.from({ length: 24 }, (_, h) => (
                       <span key={h} className="text-center">{h % 3 === 0 ? h : ""}</span>
@@ -2331,7 +2331,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
                         {(data.heatmap?.cells?.[weekday] ?? []).map((n: number, hour: number) => (
                           <span key={`${weekday}-${hour}`}
                             title={`${label} ${hour}:00 · ${n} 会话`}
-                            className="h-4 rounded-[2px] border border-[var(--border)]/40"
+                            className="h-4 min-w-0 rounded-[2px] border border-[var(--border)]/40"
                             style={{ background: n === 0
                               ? "var(--surface-2)"
                               : `color-mix(in srgb, var(--gold) ${25 + Math.round((n / Math.max(1, data.heatmap.max)) * 75)}%, transparent)` }} />
@@ -2378,16 +2378,16 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
             </svg>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div aria-label="来源渠道">
+          <div className="mt-4 grid gap-5">
+            <div className="min-w-0" aria-label="来源渠道">
               <p className="text-[13px] font-bold">
                 来源渠道
                 <span className="ml-2 font-normal text-[var(--dim)]">
                   近30日 · 首触归因 · 会话口径
                 </span>
               </p>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-[12px]">
+              <div className="mt-2 min-w-0">
+                <table className="w-full table-fixed text-left text-[11px] sm:text-[12px]">
                   <thead className="text-[var(--dim)]">
                     <tr>
                       <th className="py-1 pr-2">来源</th><th className="py-1 pr-2">会话</th>
@@ -2420,8 +2420,8 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
               <div className="mt-2 grid gap-1">
                 {campaignLinks.map(([name, url]) => (
                   <p key={name} className="flex items-center gap-2 text-[11px]">
-                    <span className="w-12 shrink-0 font-bold">{name}</span>
-                    <code className="min-w-0 flex-1 truncate rounded bg-[var(--surface-2)] px-2 py-1">
+                    <span className="w-14 shrink-0 font-bold">{name}</span>
+                    <code title={url} className="min-w-0 flex-1 truncate rounded bg-[var(--surface-2)] px-2 py-1">
                       {url}
                     </code>
                     <button type="button" aria-label={`复制${name}推广链接`}
@@ -2434,15 +2434,15 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
               </div>
             </div>
 
-            <div aria-label="留存 cohort">
+            <div className="min-w-0" aria-label="留存 cohort">
               <p className="text-[13px] font-bold">
                 留存 cohort
                 <span className="ml-2 font-normal text-[var(--dim)]">
                   按注册周 · 注册后第1/7/30天回访
                 </span>
               </p>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[440px] text-left text-[12px]">
+              <div className="mt-2 min-w-0">
+                <table className="w-full table-fixed text-left text-[11px] sm:text-[12px]">
                   <thead className="text-[var(--dim)]">
                     <tr>
                       <th className="py-1 pr-2">注册周</th><th className="py-1 pr-2">人数</th>
@@ -2873,7 +2873,7 @@ function AdminTab({ me, flash, fail }: {
       ) : (
         <ul className="mt-3 grid gap-2">
           {shown.map((u) => (
-            <li key={u.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+            <li key={u.id} className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <AvatarView name={u.displayName} spec={parseAvatarSpec(u.avatar)} size={32} />
                 <span className="min-w-0 flex-1">
@@ -2882,7 +2882,7 @@ function AdminTab({ me, flash, fail }: {
                     <span className="ml-1.5 text-[12px] font-normal text-[var(--dim)]">@{u.username}</span>
                     {u.id === me.id && <span className="ml-1.5 text-[12px] text-[var(--gold)]">（我）</span>}
                   </span>
-                  <span className="block text-[12px] leading-5 text-[var(--dim)]">
+                  <span className="block break-all text-[12px] leading-5 text-[var(--dim)]">
                     {u.email
                       ? `${u.email}${u.emailVerifiedAt ? "（已验证）" : "（未验证）"} · `
                       : "未绑邮箱 · "}
@@ -2921,7 +2921,7 @@ function AdminTab({ me, flash, fail }: {
                 </button>
               </div>
               {journeyUserId === u.id && (
-                <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+                <div className="mt-2 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
                   aria-label={`${u.displayName}的用户旅程`}>
                   <p className="text-[12px] font-bold">
                     用户旅程
