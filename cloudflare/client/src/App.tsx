@@ -3458,7 +3458,7 @@ export function App() {
                 </ToolCard>
               ) : (
                 <MessageBubble key={m.id} msg={m} pending={!!pending}
-                  userName={user?.displayName ?? "客"}
+                  userName={user?.displayName ?? "客"} chartLabel={birth?.name || undefined}
                   chart={chart} partner={!!partner} partnerChart={partner?.chart}
                   question={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text ?? ""}
                   onFollowUp={askFree} onShowChart={showChart}
@@ -5061,11 +5061,11 @@ function OpeningCard({ chart, onAsk, pending, partner, partnerChart }: {
   );
 }
 
-function MessageBubble({ msg, pending, userName, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
+function MessageBubble({ msg, pending, userName, chartLabel, onFollowUp, onRetry, activeSection, onSectionSelect, onShowChart,
   onSectionHover, syncSection, chart, question, partner, partnerChart,
   onAnnotatePalaces, onSchoolsPreset, onSchoolsView, onConsultPreset, onPickYear, pickedYear,
   onProjectStageStep, onProjectStageFly, onProjectPalaces }: {
-  msg: Msg; pending?: boolean; userName: string;
+  msg: Msg; pending?: boolean; userName: string; chartLabel?: string;
   onFollowUp?: (q: string) => void; onRetry?: () => void;
   activeSection?: number | null;
   onSectionSelect?: (sectionIdx: number, deselect?: boolean) => void;
@@ -5136,7 +5136,7 @@ function MessageBubble({ msg, pending, userName, onFollowUp, onRetry, activeSect
               <OneMatterCard result={msg.oneMatter} onAnnotate={onAnnotatePalaces} />
             </div>
           )}
-          <ReasoningAnswer reasoning={msg.reasoning} pending={pending} onFollowUp={onFollowUp}
+          <ReasoningAnswer reasoning={msg.reasoning} pending={pending} onFollowUp={onFollowUp} chartLabel={chartLabel}
             activeSection={activeSection} onSectionSelect={onSectionSelect}
             onSectionHover={onSectionHover} syncSection={syncSection} msgId={msg.id}
             chart={chart} question={question} partner={partner} partnerChart={partnerChart}
@@ -5263,10 +5263,10 @@ function TimingStrip({ timing, onPickYear, pickedYear: pickedProp }: {
 
 /** 一张解读卡渐进披露：①批注→解释→要点讲解（条数按实际情况）
     ②点要点展开简要分析+盘面标注 ③再点「依据」看图谱原文出处。 */
-function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSectionSelect, onShowChart,
+function ReasoningAnswer({ reasoning, pending, onFollowUp, chartLabel, activeSection, onSectionSelect, onShowChart,
   onSectionHover, syncSection, msgId, chart, question, partner, partnerChart, onPickYear, pickedYear,
   onProjectPalaces, onProjectStageStep, onProjectStageFly }: {
-  reasoning: Reasoning; pending?: boolean; onFollowUp?: (q: string) => void;
+  reasoning: Reasoning; pending?: boolean; onFollowUp?: (q: string) => void; chartLabel?: string;
   activeSection?: number | null;
   onSectionSelect?: (sectionIdx: number, deselect?: boolean) => void;
   pickedYear?: number | null;
@@ -5474,7 +5474,7 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
                         依据 {s.evidence.length} 条 {evidenceIdx === i ? "▲" : "▼"}
                       </button>
                     )}
-                    <LedgerSaveButton chartLabel={birth?.name || undefined} claim={`${s.heading}：${s.verdict}`}
+                    <LedgerSaveButton chartLabel={chartLabel} claim={`${s.heading}：${s.verdict}`}
                       basis={chartFacts.map((f) => f.replace(/^命盘[:：]\s*/, "")).join("；") || s.heading}
                       sourceQuestion={question} sourceSummary={reasoning.summaryPlain ?? reasoning.summary}
                       defaultConfidence={reasoning.brain?.confidence ?? reasoning.plan?.confidence ?? 70} />
