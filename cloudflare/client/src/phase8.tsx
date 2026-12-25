@@ -7,7 +7,7 @@ import { cssToken } from "./theme";
 import { api, type ApiResponse } from "./api";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
-import { readData, writeData, isLoggedInScope } from "./storage";
+import { readData, writeData, isLoggedInScope, getToken } from "./storage";
 import { track } from "./analytics";
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
@@ -608,10 +608,12 @@ export interface LedgerEntry {
   reviewNote?: string; reviewedAt?: string;
   category?: string; referenceOnly?: boolean;
   annualYear?: number; // 年度报告预留
+  chartLabel?: string; // 所属命盘（档案馆分组）
 }
 export interface LedgerDraft {
   claim: string; confidence: number; windowStart: string; windowEnd: string;
   basis?: string; sourceQuestion?: string; sourceSummary?: string; source?: string;
+  chartLabel?: string;
 }
 const REFERENCE_RE = /健康|疾病|生病|手术|怀孕|生育|寿命|投资|股票|基金|理财|赚钱|财运|破财|结婚|婚嫁|离婚|复合|桃花|感情|婚姻/;
 export function ledgerCategory(text: string): { category: string; referenceOnly: boolean } {
@@ -658,6 +660,7 @@ export function addLedgerDraft(draft: LedgerDraft): LedgerEntry[] {
     basis, sourceQuestion,
     sourceSummary: stripBirthText(draft.sourceSummary ?? "").slice(0, 300),
     reviewNote: "", category, referenceOnly,
+    chartLabel: stripBirthText(draft.chartLabel ?? "").slice(0, 40) || undefined,
   };
   const next = [entry, ...loadLedger()];
   saveLedger(next);
@@ -772,9 +775,9 @@ export function LedgerDueReminder() {
   );
 }
 /** 回答卡要点旁「记入账本」：用户确认应期窗口与置信度后保存，不自动落库。 */
-export function LedgerSaveButton({ claim, basis, sourceQuestion, sourceSummary, defaultConfidence }: {
+export function LedgerSaveButton({ claim, basis, sourceQuestion, sourceSummary, defaultConfidence, chartLabel }: {
   claim: string; basis?: string; sourceQuestion?: string; sourceSummary?: string;
-  defaultConfidence?: number;
+  defaultConfidence?: number; chartLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -795,7 +798,7 @@ export function LedgerSaveButton({ claim, basis, sourceQuestion, sourceSummary, 
     if (!windowEnd) { setError("选应期窗口结束日，到期回来核对。"); return; }
     if (windowStart > windowEnd) { setError("应期窗口开始不能晚于结束。"); return; }
     addLedgerDraft({ claim, confidence, windowStart, windowEnd, basis,
-      sourceQuestion, sourceSummary, source: "解读要点" });
+      sourceQuestion, sourceSummary, source: "解读要点", chartLabel });
     setSaved(true);
   };
   return (
@@ -1181,6 +1184,23 @@ export interface ArchiveEntry {
   id: string; date: string; title: string;
   summary: string; summaryPlain: string;
   points: string[]; cautions: string[];
+  chartLabel?: string; // 所属命盘（档案馆分组，旧条目缺省归未分组）
+}
+export interface ChartArchiveItem {
+  id: string; label: string; tag: string;
+  date: string; time: string; gender: "male" | "female"; city?: string;
+  createdAt?: string;
+}
+const CHART_TAGS = ["自己", "家人", "客户", "朋友", "其他"] as const;
+function splitChartLabel(label: string): { tag: string; name: string } {
+  const m = label.match(/^【(.+?)】(.+)$/);
+  return m ? { tag: m[1]!, name: m[2]! } : { tag: "自己", name: label };
+}
+function loadGuestCharts(): ChartArchiveItem[] {
+  try {
+    const raw = JSON.parse(readData("charts") ?? "[]") as ChartArchiveItem[];
+    return Array.isArray(raw) ? raw.filter((c) => c && c.date && c.time) : [];
+  } catch { return []; }
 }
 /** 归档前剥除疑似出生信息原文（日期/时间），档案只留解读结论 */
 const stripBirthLike = (text: string) =>
@@ -1192,7 +1212,7 @@ export function loadArchive(): ArchiveEntry[] {
     return Array.isArray(raw) ? raw.filter((e) => e && e.title) : [];
   } catch { return []; }
 }
-export function archiveReasoning(reasoning: Reasoning): void {
+export function archiveReasoning(reasoning: Reasoning, chartLabel?: string): void {
   if (!reasoning.summary && !reasoning.conclusion) return;
   const entry: ArchiveEntry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -1202,55 +1222,234 @@ export function archiveReasoning(reasoning: Reasoning): void {
     summaryPlain: stripBirthLike(reasoning.summaryPlain || ""),
     points: reasoning.sections.map((s) => stripBirthLike(`${s.heading}：${s.verdict}`)).slice(0, 6),
     cautions: reasoning.cautions.map(stripBirthLike).slice(0, 4),
+    chartLabel: chartLabel ? stripBirthLike(chartLabel).slice(0, 40) : undefined,
   };
   const prev = loadArchive();
   if (prev[0] && prev[0].title === entry.title && prev[0].summary === entry.summary) return;
   writeData("archive", JSON.stringify([entry, ...prev].slice(0, 100)));
 }
 
-export function ArchivePanel() {
+export function ArchivePanel({ currentBirth, loggedIn, onPickChart }: {
+  currentBirth?: { date: string; time: string; gender: "male" | "female"; city?: string; name?: string } | null;
+  loggedIn?: boolean;
+  onPickChart?: (birth: { date: string; time: string; gender: "male" | "female"; city?: string; name?: string }) => Promise<void>;
+} = {}) {
   const [entries, setEntries] = useState<ArchiveEntry[]>(() => loadArchive());
   const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("全部");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState("");
+  const [charts, setCharts] = useState<ChartArchiveItem[]>([]);
+  const [chartsLoading, setChartsLoading] = useState(true);
+  const [saveName, setSaveName] = useState("");
+  const [saveTag, setSaveTag] = useState<string>("自己");
+  const [consent, setConsent] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState("");
   const persist = (next: ArchiveEntry[]) => {
     setEntries(next);
     writeData("archive", JSON.stringify(next));
   };
+  const reloadCharts = async () => {
+    setChartsLoading(true);
+    try {
+      if (loggedIn) {
+        const r = await api.savedChartsList({ token: getToken() });
+        setCharts(r.ok ? r.charts.map((c: any) => ({
+          id: c.id, ...splitChartLabel(c.label || "未命名命盘"),
+          label: c.label || "未命名命盘", date: c.date, time: c.time,
+          gender: c.gender, city: c.city || undefined, createdAt: c.createdAt,
+        })) : []);
+      } else {
+        setCharts(loadGuestCharts());
+      }
+    } catch { setCharts(loggedIn ? [] : loadGuestCharts()); }
+    finally { setChartsLoading(false); }
+  };
+  useEffect(() => { void reloadCharts(); }, [loggedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveCurrent = async () => {
+    if (!currentBirth || !consent) return;
+    const name = saveName.trim() || currentBirth.name || "未命名命盘";
+    const label = `【${saveTag}】${name}`;
+    setBusy("save");
+    try {
+      if (loggedIn) {
+        const r = await api.savedChartsAdd({ token: getToken(), label,
+          date: currentBirth.date, time: currentBirth.time,
+          gender: currentBirth.gender, city: currentBirth.city });
+        if (!r.ok) { setNotice(r.error || "保存失败，请重试。"); return; }
+      } else {
+        const item: ChartArchiveItem = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          label, tag: saveTag, date: currentBirth.date, time: currentBirth.time,
+          gender: currentBirth.gender, city: currentBirth.city,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        writeData("charts", JSON.stringify([item, ...loadGuestCharts()].slice(0, 20)));
+      }
+      setSaveName(""); setConsent(false);
+      setNotice(loggedIn ? "命盘已保存到你的账号。" : "命盘已仅存本机，登录后自动同步到账号。");
+      track("tool_open", { category: "tool", label: "archive_save" });
+      await reloadCharts();
+    } catch { setNotice("保存失败，请稍后重试。"); }
+    finally { setBusy(""); }
+  };
+  const removeChart = async (c: ChartArchiveItem) => {
+    setBusy(c.id);
+    try {
+      if (loggedIn) await api.savedChartsDelete({ token: getToken(), chartId: c.id });
+      else writeData("charts", JSON.stringify(loadGuestCharts().filter((x) => x.id !== c.id)));
+      setConfirmDeleteId("");
+      setNotice(`已删除命盘档案「${c.label}」。`);
+      await reloadCharts();
+    } catch { setNotice("删除失败，请稍后重试。"); }
+    finally { setBusy(""); }
+  };
+  const groups = ["全部", ...new Set(entries.map((e) => e.chartLabel || "未分组"))];
+  const ledgerByChart = loadLedger().reduce<Record<string, number>>((acc, e) => {
+    const k = e.chartLabel || "未分组"; acc[k] = (acc[k] ?? 0) + 1; return acc;
+  }, {});
   const shown = entries.filter((e) =>
-    !query.trim() || `${e.title}${e.summary}${e.summaryPlain}${e.points.join("")}`.includes(query.trim()));
+    (group === "全部" || (e.chartLabel || "未分组") === group)
+    && (!query.trim() || `${e.title}${e.summary}${e.summaryPlain}${e.points.join("")}`.includes(query.trim())));
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-ziwei-serif text-base font-bold">命理档案馆</h3>
-        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">历次解读归档 · 按账号隔离 · 不含出生原文</span>
-        <button type="button" onClick={() => setEntries(loadArchive())}
+        <h3 className="font-ziwei-serif text-base font-bold">命盘档案馆</h3>
+        <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">多盘管理 · 解读归档 · 账本分组</span>
+        <button type="button" onClick={() => { setEntries(loadArchive()); void reloadCharts(); }}
           className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
           刷新档案
         </button>
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">
-        每次解读的核心结论会自动归档（最多100条），只留结论与关键点，出生日期时间原文不入档。登录后档案保存在你的账号下、换设备跟随；游客数据不保存，离开即消失。
+        保存多张命盘（自己/家人/客户）点开直接续聊；历次解读结论按命盘归档，预测账本按命盘分组。
+        出生信息默认不保存，只有你主动保存命盘时才{loggedIn ? "存入账号" : "仅存本机，登录后同步到账号"}。
       </p>
-      <label className="mt-3 block text-[12px] font-bold text-[var(--dim)]" htmlFor="archive-search">搜索档案</label>
-      <input id="archive-search" value={query} maxLength={40}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="如：事业 / 化忌 / 流年" className={`${inputCls} mt-1`} />
+      {notice && <p role="status" className="mt-2 text-[13px] font-bold text-[var(--gold)]">{notice}</p>}
+
+      <h4 className="mt-4 text-sm font-bold text-[var(--gold)]">我的命盘（{charts.length}/20）</h4>
+      {chartsLoading ? (
+        <p className="mt-2 text-sm text-[var(--dim)]">正在读取命盘档案…</p>
+      ) : charts.length === 0 ? (
+        <p className="mt-2 rounded-lg bg-[var(--bg)] px-3 py-3 text-sm leading-6 text-[var(--dim)]">
+          还没有保存的命盘。排盘后在下方命名保存，之后点开直接续聊，不用再输生日。
+        </p>
+      ) : (
+        <ul className="mt-2 grid gap-2">
+          {charts.map((c) => (
+            <li key={c.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-bold text-[var(--gold)]">{c.tag}</span>
+                <span className="font-ziwei-serif text-[15px] font-bold">{splitChartLabel(c.label).name}</span>
+                <span className="text-[12px] tabular-nums text-[var(--dim)]">
+                  {c.date} {c.time} · {c.gender === "male" ? "男" : "女"}{c.city ? ` · ${c.city}` : ""}
+                </span>
+                <span className="ml-auto flex shrink-0 gap-1.5">
+                  <button type="button" disabled={!onPickChart || busy === c.id}
+                    aria-label={`打开命盘档案${c.label}续聊`}
+                    onClick={() => { setBusy(c.id); void onPickChart?.({
+                      date: c.date, time: c.time, gender: c.gender, city: c.city,
+                      name: splitChartLabel(c.label).name,
+                    }).finally(() => setBusy("")); }}
+                    className="rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-[var(--on-accent)] disabled:opacity-50">
+                    {busy === c.id ? "排盘中…" : "打开续聊"}
+                  </button>
+                  {confirmDeleteId === c.id ? (
+                    <>
+                      <button type="button" onClick={() => void removeChart(c)}
+                        className="rounded-full bg-[var(--vermillion)] px-3 py-1.5 text-[12px] font-bold text-white">确认删除</button>
+                      <button type="button" onClick={() => setConfirmDeleteId("")} className={ghostBtn}>取消</button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmDeleteId(c.id)}
+                      aria-label={`删除命盘档案${c.label}`}
+                      className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[12px] text-[var(--dim)] hover:border-[var(--vermillion)] hover:text-[var(--vermillion)]">
+                      删除
+                    </button>
+                  )}
+                </span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {currentBirth && (
+        <div className="mt-3 rounded-xl border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+          <p className="text-sm font-bold">保存当前命盘</p>
+          <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
+            当前盘 {currentBirth.date} {currentBirth.time} · {currentBirth.gender === "male" ? "男" : "女"}
+            {currentBirth.city ? ` · ${currentBirth.city}` : ""}。
+            {loggedIn ? "保存后出生信息存入你的账号，可随时删除。" : "游客保存仅存本机浏览器，登录后自动同步到账号，可随时删除。"}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input aria-label="命盘档案名称" value={saveName} maxLength={30}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder={currentBirth.name || "档案名称，如：妈妈"}
+              className={`${inputCls} min-w-36 flex-1 !py-2`} />
+            <select aria-label="命盘标签" value={saveTag} onChange={(e) => setSaveTag(e.target.value)}
+              className={`${inputCls} w-28 !py-2`}>
+              {CHART_TAGS.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <label className="mt-2 flex items-start gap-2 text-[12px] leading-5 text-[var(--dim)]">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}
+              className="mt-0.5" />
+            我确认保存这张命盘的出生信息{loggedIn ? "到账号" : "到本机"}，用于下次一键排盘续聊。
+          </label>
+          <button type="button" disabled={!consent || busy === "save"} onClick={() => void saveCurrent()}
+            className={`${goldBtn} mt-2 !py-2`}>
+            {busy === "save" ? "保存中…" : "保存命盘档案"}
+          </button>
+        </div>
+      )}
+
+      <h4 className="mt-5 text-sm font-bold text-[var(--gold)]">解读归档（{entries.length} 条）</h4>
+      {Object.keys(ledgerByChart).length > 0 && (
+        <p className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-[var(--dim)]">
+          账本分组：
+          {Object.entries(ledgerByChart).map(([k, n]) => (
+            <span key={k} className="rounded-full bg-[var(--surface-2)] px-2 py-0.5">{k} · {n} 条断语</span>
+          ))}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <select aria-label="按命盘分组筛选解读档案" value={group} onChange={(e) => setGroup(e.target.value)}
+          className={`${inputCls} w-36 !py-2`}>
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <input aria-label="搜索解读档案" value={query} maxLength={40}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索：事业 / 化忌 / 流年" className={`${inputCls} min-w-36 flex-1 !py-2`} />
+      </div>
       {entries.length === 0 ? (
         <p className="mt-3 rounded-lg bg-[var(--bg)] px-3 py-3 text-sm leading-6 text-[var(--dim)]">
-          档案馆还是空的。先做一次命盘分析或任意工具解读，结论会自动归档到这里，之后随时回看对照。
+          解读归档还是空的。做一次命盘分析后，核心结论会自动归档到这里（不含出生原文）。
         </p>
       ) : shown.length === 0 ? (
-        <p className="mt-3 text-sm text-[var(--dim)]">没有匹配「{query}」的档案，换个关键词试试。</p>
+        <p className="mt-3 text-sm text-[var(--dim)]">该分组下没有匹配档案，换个分组或关键词试试。</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {shown.map((e) => (
             <li key={e.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
               <p className="flex flex-wrap items-baseline gap-2">
                 <span className="font-ziwei-serif text-sm font-bold">{e.title}</span>
+                {e.chartLabel && (
+                  <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--gold)]">{e.chartLabel}</span>
+                )}
                 <span className="text-[11px] tabular-nums text-[var(--dim)]">{e.date}</span>
-                <button type="button" onClick={() => persist(entries.filter((x) => x.id !== e.id))}
-                  aria-label={`删除档案：${e.title}`}
-                  className="ml-auto text-[12px] font-bold text-[var(--vermillion)]">删除</button>
+                {confirmDeleteId === e.id ? (
+                  <span className="ml-auto flex gap-1.5">
+                    <button type="button" onClick={() => { persist(entries.filter((x) => x.id !== e.id)); setConfirmDeleteId(""); }}
+                      className="rounded-full bg-[var(--vermillion)] px-2.5 py-1 text-[12px] font-bold text-white">确认删除</button>
+                    <button type="button" onClick={() => setConfirmDeleteId("")} className={ghostBtn}>取消</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDeleteId(e.id)}
+                    aria-label={`删除解读档案：${e.title}`}
+                    className="ml-auto text-[12px] font-bold text-[var(--vermillion)]">删除</button>
+                )}
               </p>
               <p className="mt-1 text-sm font-bold leading-6 text-[var(--gold)]">{e.summary}</p>
               {e.summaryPlain && <p className="mt-0.5 text-[13px] leading-5 opacity-90">说人话：{e.summaryPlain}</p>}
@@ -1273,14 +1472,14 @@ export function ArchivePanel() {
         <div className="mt-3">
           {confirmClear ? (
             <span className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-[var(--vermillion)]">确定清空全部 {entries.length} 条档案？不可恢复。</span>
+              <span className="text-[var(--vermillion)]">确定清空全部 {entries.length} 条解读归档？不可恢复。</span>
               <button type="button" onClick={() => { persist([]); setConfirmClear(false); }}
                 className="rounded-full bg-[var(--vermillion)] px-3 py-1.5 text-sm font-bold text-white">确定清空</button>
               <button type="button" onClick={() => setConfirmClear(false)} className={ghostBtn}>取消</button>
             </span>
           ) : (
             <button type="button" onClick={() => setConfirmClear(true)}
-              className="text-[13px] font-bold text-[var(--vermillion)]">清空全部档案</button>
+              className="text-[13px] font-bold text-[var(--vermillion)]">清空全部解读归档</button>
           )}
         </div>
       )}

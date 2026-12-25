@@ -328,7 +328,7 @@ export async function deleteOwnAccount(db, user, password) {
   return { ok: true, error: "" };
 }
 
-export const USER_DATA_KINDS = ["ledger", "archive", "mood", "mentor", "brain", "brainVotes", "tour", "avatar"];
+export const USER_DATA_KINDS = ["ledger", "charts", "archive", "mood", "mentor", "brain", "brainVotes", "tour", "avatar"];
 
 export async function getUserData(db, userId) {
   const r = await db.prepare(

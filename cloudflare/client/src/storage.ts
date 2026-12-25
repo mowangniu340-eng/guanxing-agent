@@ -9,10 +9,11 @@
 
 import { api } from "./api";
 
-export type DataKind = "ledger" | "archive" | "mood" | "mentor" | "brain" | "brainVotes" | "tour" | "avatar";
+export type DataKind = "ledger" | "charts" | "archive" | "mood" | "mentor" | "brain" | "brainVotes" | "tour" | "avatar";
 
 export const BASE_KEYS: Record<DataKind, string> = {
   ledger: "guanxing-ledger-v1",
+  charts: "guanxing-charts-v1",
   archive: "guanxing-archive-v1",
   mood: "guanxing-mood-v1",
   mentor: "guanxing-mentor-v1",
@@ -60,7 +61,7 @@ const guestMemory = new Map<DataKind, string>();
 
 export function readData(kind: DataKind): string | null {
   if (!isLoggedInScope()) {
-    if (kind === "ledger") {
+    if (kind === "ledger" || kind === "charts") {
       try { return localStorage.getItem(scopedKey(kind)) ?? guestMemory.get(kind) ?? null; }
       catch { return guestMemory.get(kind) ?? null; }
     }
@@ -72,7 +73,7 @@ export function readData(kind: DataKind): string | null {
 export function writeData(kind: DataKind, value: string): void {
   if (!isLoggedInScope()) {
     guestMemory.set(kind, value);
-    if (kind === "ledger") {
+    if (kind === "ledger" || kind === "charts") {
       try { localStorage.setItem(scopedKey(kind), value); } catch { /* 忽略 */ }
     }
     return;
@@ -121,6 +122,22 @@ export async function hydrateUserData(): Promise<boolean> {
         migrated = true;
       }
     } catch { /* 游客账本迁移失败保留本地键，下次登录再试 */ }
+    // 游客命盘档案迁入账号 saved_charts：逐张保存，迁完清游客本地键
+    try {
+      const guestChartsRaw = localStorage.getItem(`${BASE_KEYS.charts}:guest`);
+      if (guestChartsRaw) {
+        const guestCharts = JSON.parse(guestChartsRaw) as Array<Record<string, string>>;
+        for (const c of guestCharts.slice(0, 20)) {
+          if (c && c.date && c.time && c.gender) {
+            await api.savedChartsAdd({ token: t, label: c.label || "未命名命盘",
+              date: c.date, time: c.time, gender: c.gender, city: c.city || undefined })
+              .catch(() => { /* 单张失败不阻断 */ });
+          }
+        }
+        localStorage.removeItem(`${BASE_KEYS.charts}:guest`);
+        migrated = true;
+      }
+    } catch { /* 游客命盘迁移失败保留本地键 */ }
     let claimed = false;
     try { claimed = localStorage.getItem(LEGACY_CLAIMED_KEY) === "1"; } catch { /* 忽略 */ }
     if (!claimed) {
@@ -148,7 +165,7 @@ export async function hydrateUserData(): Promise<boolean> {
 export function clearGuestData(): void {
   guestMemory.clear();
   for (const kind of Object.keys(BASE_KEYS) as DataKind[]) {
-    if (kind === "ledger") continue; // 游客账本本地保存，登录时迁入账号
+    if (kind === "ledger" || kind === "charts") continue; // 游客账本/命盘本地保存，登录时迁入账号
     try { localStorage.removeItem(`${BASE_KEYS[kind]}:guest`); } catch { /* 忽略 */ }
   }
 }
