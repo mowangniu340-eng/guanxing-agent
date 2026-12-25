@@ -30,7 +30,7 @@ import {
   isValidAvatarPayload, requireUser, sendEmailCode, setAuthConfig, setUserData,
   updateProfile,
 } from './auth.js';
-import { adminAnalytics, trackAnalyticsEvents } from './analytics.js';
+import { adminAnalytics, adminUserJourney, trackAnalyticsEvents } from './analytics.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -476,6 +476,13 @@ export async function handleActions(req, env) {
       if (!user || user.role !== 'admin')
         return json({ ok: false, error: '只有管理员能查看运营观测。' }, 403);
       return json(await adminAnalytics(db));
+    }
+    case 'adminUserJourney': {
+      // 单用户旅程仅管理员：普通用户与未登录明确 403。
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能查看用户旅程。', user: null, events: [] }, 403);
+      return json(await adminUserJourney(db, args.targetId));
     }
     case 'adminTestEmail': {
       const user = await requireUser(db, args.token);
