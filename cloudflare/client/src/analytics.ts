@@ -6,7 +6,7 @@
 import { getToken } from "./storage";
 
 export type AnalyticsEventType =
-  | "register" | "login" | "guest_enter" | "chart_cast" | "question_submit"
+  | "session_enter" | "register" | "login" | "guest_enter" | "chart_cast" | "question_submit"
   | "answer_complete" | "answer_failed" | "keypoint_expand" | "ledger_save"
   | "ledger_review" | "tool_open" | "theme_switch" | "external_click";
 
@@ -19,11 +19,17 @@ interface QueuedEvent {
   category: string;
   label: string;
   value_bucket: string;
+  source: string;
+  medium: string;
+  campaign: string;
+  referrer_bucket: string;
   event_count: number;
   attempts: number;
 }
 
 const SESSION_KEY = "guanxing-analytics-session";
+const ATTRIBUTION_KEY = "guanxing-analytics-first-touch";
+const SESSION_ENTER_KEY = "guanxing-analytics-session-entered";
 const FLUSH_INTERVAL_MS = 5000;
 const FLUSH_AT_COUNT = 20;
 const MAX_ATTEMPTS = 3;
@@ -41,6 +47,69 @@ function getSessionId(): string {
     if (!sessionId) sessionId = crypto.randomUUID();
   }
   return sessionId;
+}
+
+
+interface Attribution {
+  source: string; medium: string; campaign: string; referrer_bucket: string;
+}
+const DIRECT_ATTRIBUTION: Attribution = {
+  source: "direct", medium: "", campaign: "", referrer_bucket: "direct",
+};
+function cleanAttributionPart(v: string | null): string {
+  const s = String(v ?? "").trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(s) ? s : "";
+}
+function referrerBucket(): string {
+  try {
+    if (!document.referrer) return "direct";
+    const host = new URL(document.referrer).hostname.toLowerCase();
+    if (host === location.hostname) return "direct";
+    if (host.includes("xiaohongshu") || host.includes("xhslink")) return "xiaohongshu";
+    if (host.includes("v2ex")) return "v2ex";
+    if (host.includes("github")) return "github";
+    if (host.includes("qq.com") || host.includes("qzone")) return "qq";
+    if (host.includes("weixin") || host.includes("wechat")) return "wechat";
+    if (host.includes("douyin") || host.includes("tiktok")) return "douyin";
+    if (host.includes("zhihu")) return "zhihu";
+    if (host.includes("google")) return "google";
+    if (host.includes("baidu")) return "baidu";
+    return "other";
+  } catch { return "direct"; }
+}
+/**
+ * 首触归因：只保存清洗后的 UTM 标识与 referrer 域名档，不保存完整 URL、
+ * referrer 路径或任意自由文本。首次非 direct 来源锁定，后续不覆盖。
+ */
+function firstTouchAttribution(): Attribution {
+  try {
+    const saved = localStorage.getItem(ATTRIBUTION_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<Attribution>;
+      const source = cleanAttributionPart(parsed.source ?? null);
+      if (source && source !== "direct") {
+        return {
+          source,
+          medium: cleanAttributionPart(parsed.medium ?? null),
+          campaign: cleanAttributionPart(parsed.campaign ?? null),
+          referrer_bucket: cleanAttributionPart(parsed.referrer_bucket ?? null) || "direct",
+        };
+      }
+    }
+    const params = new URLSearchParams(location.search);
+    const source = cleanAttributionPart(params.get("utm_source"));
+    const ref = referrerBucket();
+    const attribution: Attribution = {
+      source: source || (ref !== "direct" ? ref : "direct"),
+      medium: cleanAttributionPart(params.get("utm_medium")),
+      campaign: cleanAttributionPart(params.get("utm_campaign")),
+      referrer_bucket: ref,
+    };
+    if (attribution.source !== "direct") {
+      localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(attribution));
+    }
+    return attribution;
+  } catch { return DIRECT_ATTRIBUTION; }
 }
 
 function deviceOf(): QueuedEvent["device"] {
@@ -95,7 +164,7 @@ function payloadOf(events: QueuedEvent[]): string {
 function requeue(events: QueuedEvent[]): void {
   for (const ev of events) {
     if (ev.attempts >= MAX_ATTEMPTS) continue;
-    const key = `${ev.event_type}|${ev.category}|${ev.label}|${ev.value_bucket}`;
+    const key = `${ev.event_type}|${ev.category}|${ev.label}|${ev.value_bucket}|${ev.source}|${ev.medium}|${ev.campaign}`;
     const hit = queue.get(key);
     if (hit) hit.event_count += ev.event_count;
     else queue.set(key, ev);
@@ -154,7 +223,8 @@ export function track(
     const category = opts.category ?? "";
     const label = opts.label ?? "";
     const valueBucket = opts.valueBucket ?? "";
-    const key = `${eventType}|${category}|${label}|${valueBucket}`;
+    const attribution = firstTouchAttribution();
+    const key = `${eventType}|${category}|${label}|${valueBucket}|${attribution.source}|${attribution.medium}|${attribution.campaign}`;
     const hit = queue.get(key);
     if (hit) hit.event_count += 1;
     else {
@@ -165,6 +235,7 @@ export function track(
         platform: "cloudflare",
         device: deviceOf(),
         category, label, value_bucket: valueBucket,
+        ...attribution,
         event_count: 1, attempts: 0,
       });
     }
@@ -172,4 +243,15 @@ export function track(
       .reduce((s, ev) => s + ev.event_count, 0);
     if (total >= FLUSH_AT_COUNT) flushAnalytics();
   } catch { /* 埋点失败静默，不影响主流程 */ }
+}
+
+
+/** 应用启动埋点：每个浏览器标签会话记一次入口，并锁定首触归因。 */
+export function initAnalytics(): void {
+  try {
+    firstTouchAttribution();
+    if (sessionStorage.getItem(SESSION_ENTER_KEY)) return;
+    sessionStorage.setItem(SESSION_ENTER_KEY, "1");
+    track("session_enter", { category: "session", label: "enter" });
+  } catch { /* 埋点失败静默 */ }
 }

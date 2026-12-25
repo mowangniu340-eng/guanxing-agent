@@ -3,7 +3,7 @@
 // 都按账号隔离；管理员账号由站长预置，可停用/恢复/重置密码/删除其他用户，普通注册为普通用户。
 // 游客只能体验一次（排盘 + 一次完整解读，数据不保存），用完引导注册/登录；
 // 计次与拦截在 guest-trial.ts + api.ts，登录用户不受限。
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
 import {
@@ -1980,10 +1980,11 @@ function ChartsTab({ user, currentBirth, onPickSaved, flash, fail }: {
   );
 }
 
-/* ================= 管理员运营观测 =================
+/* ================= 管理员运营观测 v2 =================
    数据来自 adminAnalytics 聚合（仅管理员，服务端 403 拦截非管理员）。
-   口径：活跃=匿名会话去重；总览以近7日为主、附今日；漏斗与点击
-   排行近30日；趋势近14日。埋点只存受控枚举与计数，保留180天。 */
+   口径：活跃=匿名会话去重；漏斗为同一会话顺序到达的子集，转化封顶100%；
+   环比基期在埋点上线日之前显示无基期；趋势上线日前标注无数据。
+   埋点只存受控枚举、清洗归因与计数，保留180天。 */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const CLICK_TYPE_LABELS: Record<string, string> = {
   tool_open: "工具打开", external_click: "外链点击",
@@ -2003,22 +2004,127 @@ const CLICK_LABELS: Record<string, string> = {
   ink: "墨金香槟", cinnabar: "玄黑朱砂", qingming: "青冥月白",
   rice: "暖玉米白", github: "GitHub 仓库", keypoint: "关键点展开",
 };
+const EVENT_LABELS: Record<string, string> = {
+  session_enter: "进入会话", register: "注册", login: "登录",
+  guest_enter: "游客进入", chart_cast: "排盘", question_submit: "提问",
+  answer_complete: "回答完成", answer_failed: "回答失败",
+  keypoint_expand: "要点展开", ledger_save: "记入账本",
+  ledger_review: "回访确认", tool_open: "工具打开",
+  theme_switch: "主题切换", external_click: "外链点击",
+};
+const SOURCE_LABELS: Record<string, string> = {
+  direct: "直接访问", xiaohongshu: "小红书", v2ex: "V2EX", github: "GitHub",
+  qq: "QQ 群", wechat: "微信", douyin: "抖音", zhihu: "知乎",
+  google: "Google", baidu: "百度", other: "其他来源",
+};
+const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
+function Sparkline({ values, label }: { values: number[]; label: string }) {
+  const max = Math.max(1, ...values);
+  const points = values.map((v, i) =>
+    `${(i / Math.max(1, values.length - 1)) * 100},${26 - (v / max) * 22}`).join(" ");
+  return (
+    <svg viewBox="0 0 100 28" className="mt-1.5 h-7 w-full" role="img"
+      aria-label={`${label}近14天走势：${values.join("、")}`}>
+      <polyline points={points} fill="none" stroke="var(--gold)"
+        strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CompareChip({ label, value }: { label: string; value: any }) {
+  if (!value) return null;
+  const up = value.changePct !== null && value.changePct >= 0;
+  return (
+    <span className={`inline-block rounded-full px-1.5 py-px text-[10px] font-bold ${
+      value.changePct === null
+        ? "bg-[var(--surface-2)] text-[var(--dim)]"
+        : up ? "bg-[var(--ke)]/15 text-[var(--ke)]"
+          : "bg-[var(--vermillion)]/15 text-[var(--vermillion)]"}`}>
+      {label} {value.label}
+    </span>
+  );
+}
+
+function csvCell(v: unknown): string {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+function downloadAnalyticsCsv(data: any, users: any[]): void {
+  const lines: string[] = [];
+  const push = (...cells: unknown[]) => lines.push(cells.map(csvCell).join(","));
+  push("观星阁运营观测导出", new Date(data.generatedAt).toISOString());
+  push("口径", "活跃=匿名会话去重；漏斗=同一会话顺序到达；不含出生信息、问题全文、命盘、账本断语");
+  push("");
+  push("总览", "指标", "数值");
+  for (const [k, v] of Object.entries(data.overview ?? {})) push("总览", k, v);
+  push("");
+  push("漏斗", "阶段", "会话", "流失", "上一步转化%", "占入口%");
+  for (const f of data.funnel ?? [])
+    push("漏斗", f.label, f.sessions, f.lostFromPrev,
+      f.conversionFromPrev ?? "", f.conversionFromFirst ?? "");
+  push("");
+  push("功能点击排行", "类型", "功能", "次数", "占比%");
+  for (const c of data.clicks ?? [])
+    push("排行", CLICK_TYPE_LABELS[c.eventType] ?? c.eventType,
+      CLICK_LABELS[c.label] ?? c.label, c.count, c.share);
+  push("");
+  push("渠道", "来源", "媒介", "活动", "会话", "注册会话", "排盘会话",
+    "记账会话", "注册率%", "排盘率%", "记账率%");
+  for (const c of data.channels ?? [])
+    push("渠道", SOURCE_LABELS[c.source] ?? c.source, c.medium, c.campaign,
+      c.sessions, c.registers, c.casts, c.ledgerSaves,
+      c.registerRate ?? "", c.castRate ?? "", c.ledgerRate ?? "");
+  push("");
+  push("用户活跃汇总", "用户名", "昵称", "角色", "状态", "来源", "会话",
+    "排盘", "提问", "记账", "回访", "登录", "最近活跃");
+  const activity = new Map((data.users ?? []).map((a: any) => [a.userId, a]));
+  for (const u of users ?? []) {
+    const a: any = activity.get(u.id) ?? {};
+    push("用户", u.username, u.displayName, u.role, u.status,
+      SOURCE_LABELS[a.source] ?? a.source ?? "direct", a.sessions ?? 0,
+      a.chartCasts ?? 0, a.questions ?? 0, a.ledgerSaves ?? 0,
+      a.ledgerReviews ?? 0, a.logins ?? 0,
+      a.lastActiveAt ? new Date(a.lastActiveAt).toISOString() : "");
+  }
+  const blob = new Blob(["\ufeff" + lines.join("\n")],
+    { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `guanxing-analytics-${data.today ?? "export"}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
   data: any; error: string; loading: boolean; onRefresh: () => void;
+  users: any[];
 }) {
   const o = data?.overview;
-  const cards: { label: string; value: string; sub: string }[] = o ? [
+  const trend: any[] = data?.trend ?? [];
+  const funnel: any[] = data?.funnel ?? [];
+  const clicks: any[] = data?.clicks ?? [];
+  const clickMax = Math.max(1, ...clicks.map((c) => c.count));
+  const trendMax = Math.max(1, ...trend.map((t) => Math.max(t.sessions, t.questions)));
+  const cmpDay = data?.comparisons?.todayVsYesterday ?? {};
+  const cmpWeek = data?.comparisons?.weekVsPrevWeek ?? {};
+  const cards: any[] = o ? [
     { label: "注册总数", value: String(o.registeredUsers),
-      sub: `近7日新注册 ${o.weekRegisters} · 登录 ${o.weekLogins}` },
+      sub: `近7日新注册 ${o.weekRegisters} · 登录 ${o.weekLogins}`,
+      spark: trend.map((t) => t.registers), compare: cmpWeek.registers },
     { label: "今日活跃会话", value: String(o.todaySessions),
-      sub: `近7日 ${o.weekSessions} 个会话` },
+      sub: `近7日 ${o.weekSessions} 个会话`,
+      spark: trend.map((t) => t.sessions), compare: cmpDay.sessions },
     { label: "今日游客会话", value: String(o.todayGuestSessions),
-      sub: `近7日 ${o.weekGuestSessions} 个游客会话` },
+      sub: `近7日 ${o.weekGuestSessions} 个游客会话`,
+      spark: trend.map((t) => t.sessions), compare: cmpDay.guestSessions },
     { label: "排盘数（近7日）", value: String(o.weekCasts),
-      sub: `今日 ${o.todayCasts} · 累计 ${o.totalCasts}` },
+      sub: `今日 ${o.todayCasts} · 累计 ${o.totalCasts}`,
+      spark: trend.map((t) => t.casts), compare: cmpWeek.casts },
     { label: "提问数（近7日）", value: String(o.weekQuestions),
-      sub: `今日 ${o.todayQuestions} · 累计 ${o.totalQuestions}` },
+      sub: `今日 ${o.todayQuestions} · 累计 ${o.totalQuestions}`,
+      spark: trend.map((t) => t.questions), compare: cmpWeek.questions },
     { label: "AI 成文率（近7日）",
       value: o.aiSuccessRate === null ? "—" : `${o.aiSuccessRate}%`,
       sub: `AI ${o.weekAnswerAi} · 完成 ${o.weekAnswerComplete} · 失败 ${o.weekAnswerFailed}` },
@@ -2029,12 +2135,15 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
       sub: o.avgDurationSec === null ? "暂无回答样本"
         : `按耗时档中点估算约 ${o.avgDurationSec} 秒` },
   ] : [];
-  const funnel: any[] = data?.funnel ?? [];
-  const funnelMax = Math.max(1, ...funnel.map((f) => f.sessions));
-  const clicks: any[] = data?.clicks ?? [];
-  const clickMax = Math.max(1, ...clicks.map((c) => c.count));
-  const trend: any[] = data?.trend ?? [];
-  const trendMax = Math.max(1, ...trend.map((t) => t.sessions));
+  const origin = typeof location !== "undefined" ? location.origin : "";
+  const campaignLinks = [
+    ["小红书", `${origin}/?utm_source=xiaohongshu&utm_medium=social&utm_campaign=launch`],
+    ["V2EX", `${origin}/?utm_source=v2ex&utm_medium=community&utm_campaign=launch`],
+    ["QQ 群", `${origin}/?utm_source=qq&utm_medium=group&utm_campaign=launch`],
+    ["GitHub", `${origin}/?utm_source=github&utm_medium=readme&utm_campaign=launch`],
+  ] as const;
+  const linePoints = trend.map((t, i) =>
+    `${8 + (i / Math.max(1, trend.length - 1)) * 684},${118 - (t.questions / trendMax) * 96}`).join(" ");
 
   return (
     <section aria-label="运营观测"
@@ -2042,17 +2151,25 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-ziwei-serif text-[15px] font-bold text-[var(--gold)]">运营观测</p>
         <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--dim)]">
-          仅管理员可见
+          仅管理员可见 · v2
         </span>
-        <button type="button" disabled={loading} onClick={onRefresh}
-          className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
-          {loading ? "刷新中…" : "刷新数据"}
-        </button>
+        <span className="ml-auto flex gap-1.5">
+          <button type="button" disabled={!data}
+            onClick={() => data && downloadAnalyticsCsv(data, users)}
+            className="rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+            导出 CSV
+          </button>
+          <button type="button" disabled={loading} onClick={onRefresh}
+            className="rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+            {loading ? "刷新中…" : "刷新数据"}
+          </button>
+        </span>
       </div>
       <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">
-        口径：活跃按匿名会话去重；总览以近 7 日为主并附今日，漏斗与点击排行近 30 日，
-        趋势近 14 日（Asia/Shanghai 日期）。埋点保留 180 天后自动清理；
-        不存问题/回答全文、出生日期时辰出生地、命盘与账本断语，游客为匿名聚合。
+        口径：活跃按匿名会话去重；漏斗为同一会话顺序到达的子集，转化封顶 100%；
+        环比基期在埋点上线日（{data?.trackingStartDay ?? "2026-12-25"}）之前显示无基期，
+        趋势上线日前标注无数据。埋点保留 180 天；不存问题/回答全文、出生信息、命盘与账本断语，
+        来源只存清洗后的 UTM 与 referrer 域名档。
       </p>
       {error && (
         <p role="alert" className="mt-2 rounded-lg border border-[var(--vermillion)] bg-[var(--vermillion)]/10 px-3 py-2 text-sm">
@@ -2064,8 +2181,18 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
       )}
       {data && (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4"
-            aria-label="运营总览">
+          {(data.alerts ?? []).length > 0 && (
+            <div className="mt-3 grid gap-1.5" aria-label="运营告警">
+              {data.alerts.map((a: any) => (
+                <p key={a.code} role="alert"
+                  className="rounded-lg border border-[var(--vermillion)]/70 bg-[var(--vermillion)]/10 px-3 py-2 text-[12px] leading-5">
+                  <b>{a.title}</b> · {a.detail}
+                </p>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="运营总览">
             {cards.map((c) => (
               <div key={c.label}
                 className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
@@ -2074,41 +2201,85 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
                   {c.value}
                 </p>
                 <p className="text-[11px] leading-4 text-[var(--dim)]">{c.sub}</p>
+                {c.spark && <Sparkline values={c.spark} label={c.label} />}
+                {c.compare && (
+                  <p className="mt-1">
+                    <CompareChip
+                      label={c.label.includes("今日") ? "较昨日" : "较前7日"}
+                      value={c.compare} />
+                  </p>
+                )}
               </div>
             ))}
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div>
-              <p className="text-[13px] font-bold">转化漏斗（近30日 · 会话数）</p>
+            <div aria-label="实时运营">
+              <p className="text-[13px] font-bold">
+                实时
+                <span className="ml-2 font-normal text-[var(--dim)]">
+                  在线会话 {data.realtime?.onlineSessions ?? 0}（近5分钟）·
+                  近1小时 {data.realtime?.lastHourSessions ?? 0} 会话 /
+                  {data.realtime?.lastHourEvents ?? 0} 事件
+                </span>
+              </p>
+              {(data.realtime?.eventStream ?? []).length === 0 ? (
+                <p className="mt-2 text-[12px] text-[var(--dim)]">近1小时暂无事件。</p>
+              ) : (
+                <ul className="mt-2 grid max-h-56 gap-1 overflow-y-auto pr-1">
+                  {data.realtime.eventStream.map((e: any, i: number) => (
+                    <li key={`${e.at}-${i}`}
+                      className="flex items-baseline gap-2 text-[12px] leading-5">
+                      <span className="shrink-0 tabular-nums text-[var(--dim)]">
+                        {new Date(e.at).toLocaleTimeString("zh-CN",
+                          { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}
+                      </span>
+                      <b className="shrink-0">{EVENT_LABELS[e.eventType] ?? e.eventType}</b>
+                      <span className="min-w-0 flex-1 truncate text-[var(--dim)]">
+                        会话 {e.sessionCode} · {e.device} · {SOURCE_LABELS[e.source] ?? e.source}
+                        {e.label ? ` · ${CLICK_LABELS[e.label] ?? e.label}` : ""}
+                        {e.count > 1 ? ` ×${e.count}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div aria-label="转化漏斗">
+              <p className="text-[13px] font-bold">
+                转化漏斗
+                <span className="ml-2 font-normal text-[var(--dim)]">
+                  近30日 · 同一会话顺序到达
+                </span>
+              </p>
               <ul className="mt-2 grid gap-1.5">
-                {funnel.map((f) => (
-                  <li key={f.eventType} className="text-[12px]">
-                    <span className="flex items-baseline gap-2">
+                {funnel.map((f, i) => (
+                  <li key={f.eventType} className="text-[12px]"
+                    style={{ marginLeft: `${Math.min(i * 14, 56)}px` }}>
+                    <span className="flex flex-wrap items-baseline gap-2">
                       <span className="w-16 shrink-0 font-bold">{f.label}</span>
                       <span className="font-ziwei-serif text-[15px] font-black text-[var(--gold)]">
                         {f.sessions}
                       </span>
                       <span className="text-[var(--dim)]">
-                        {f.conversionFromPrev === null ? "入口"
-                          : `上一步转化 ${f.conversionFromPrev}%`}
-                        {f.conversionFromFirst !== null
-                          && ` · 占入口 ${f.conversionFromFirst}%`}
+                        {i === 0 ? "入口会话"
+                          : `上一步转化 ${f.conversionFromPrev ?? 0}% · 流失 ${f.lostFromPrev}`}
+                        {` · 占入口 ${f.conversionFromFirst ?? 0}%`}
                       </span>
                     </span>
                     <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
                       <span className="block h-full rounded-full bg-[var(--gold)]"
-                        style={{ width: `${Math.min(100, (f.sessions / funnelMax) * 100)}%` }} />
+                        style={{ width: `${Math.max(2, Math.min(100, f.conversionFromFirst ?? 0))}%` }} />
                     </span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-1.5 text-[11px] leading-4 text-[var(--dim)]">
-                游客进入只计游客会话，后续步骤含登录会话，转化率为会话口径参考。
-              </p>
             </div>
+          </div>
 
-            <div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div aria-label="功能点击排行">
               <p className="text-[13px] font-bold">功能点击排行（近30日）</p>
               {clicks.length === 0 ? (
                 <p className="mt-2 text-[12px] text-[var(--dim)]">
@@ -2137,29 +2308,171 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh }: {
                 </ul>
               )}
             </div>
+
+            <div aria-label="时段热力图">
+              <p className="text-[13px] font-bold">
+                时段热力图
+                <span className="ml-2 font-normal text-[var(--dim)]">
+                  近30日 · 星期 × 小时活跃会话（北京时间）
+                </span>
+              </p>
+              <div className="mt-2 overflow-x-auto pb-1">
+                <div className="min-w-[560px]">
+                  <div className="grid grid-cols-[36px_repeat(24,1fr)] gap-px text-[9px] text-[var(--dim)]">
+                    <span />
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <span key={h} className="text-center">{h % 3 === 0 ? h : ""}</span>
+                    ))}
+                    {WEEKDAY_LABELS.map((label, weekday) => (
+                      <Fragment key={label}>
+                        <span key={`${label}-label`} className="pr-1 text-right leading-4">
+                          {label}
+                        </span>
+                        {(data.heatmap?.cells?.[weekday] ?? []).map((n: number, hour: number) => (
+                          <span key={`${weekday}-${hour}`}
+                            title={`${label} ${hour}:00 · ${n} 会话`}
+                            className="h-4 rounded-[2px] border border-[var(--border)]/40"
+                            style={{ background: n === 0
+                              ? "var(--surface-2)"
+                              : `color-mix(in srgb, var(--gold) ${25 + Math.round((n / Math.max(1, data.heatmap.max)) * 75)}%, transparent)` }} />
+                        ))}
+                      </Fragment>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-4">
+          <div className="mt-4" aria-label="近14天趋势">
             <p className="text-[13px] font-bold">
               近14天趋势
               <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">
-                柱=活跃会话，柱下数字=提问数
+                细柱=活跃会话，折线=提问数，上线日前为无数据
               </span>
             </p>
-            <div className="mt-2 flex items-end gap-1" role="img"
-              aria-label={`近14天活跃会话：${trend.map((t) => `${t.day.slice(5)} ${t.sessions}个会话 ${t.questions}次提问`).join("，")}`}>
-              {trend.map((t) => (
-                <div key={t.day} className="flex min-w-0 flex-1 flex-col items-center gap-1"
-                  title={`${t.day}：活跃会话 ${t.sessions} · 提问 ${t.questions} · 排盘 ${t.casts}`}>
-                  <span className="text-[10px] font-bold text-[var(--gold)]">{t.sessions}</span>
-                  <span className="flex h-24 w-full items-end rounded bg-[var(--surface-2)]/60">
-                    <span className="w-full rounded bg-[var(--gold)]"
-                      style={{ height: `${Math.max(3, (t.sessions / trendMax) * 100)}%` }} />
-                  </span>
-                  <span className="text-[10px] text-[var(--dim)]">{t.questions}</span>
-                  <span className="text-[9px] text-[var(--dim)]">{t.day.slice(5)}</span>
-                </div>
-              ))}
+            <svg viewBox="0 0 700 150" className="mt-2 w-full" role="img"
+              aria-label={`近14天趋势：${trend.map((t) => `${t.day} ${t.hasData ? `${t.sessions}会话 ${t.questions}提问` : "无数据"}`).join("，")}`}>
+              {trend.map((t, i) => {
+                const x = 8 + (i / Math.max(1, trend.length - 1)) * 684;
+                const h = t.hasData ? Math.max(2, (t.sessions / trendMax) * 96) : 2;
+                return (
+                  <g key={t.day}>
+                    <rect x={x - 5} y={118 - h} width="10" height={h} rx="2"
+                      fill={t.hasData ? "var(--gold)" : "var(--surface-2)"} opacity={t.hasData ? 0.85 : 1}>
+                      <title>{`${t.day}：${t.hasData ? `活跃 ${t.sessions} · 提问 ${t.questions} · 排盘 ${t.casts}` : "埋点上线前，无数据"}`}</title>
+                    </rect>
+                    <text x={x} y="134" textAnchor="middle" fontSize="10" fill="var(--dim)">
+                      {t.day.slice(5)}
+                    </text>
+                    {!t.hasData && (
+                      <text x={x} y="146" textAnchor="middle" fontSize="8" fill="var(--dim)">
+                        无数据
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              <polyline points={linePoints} fill="none" stroke="var(--vermillion)"
+                strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div aria-label="来源渠道">
+              <p className="text-[13px] font-bold">
+                来源渠道
+                <span className="ml-2 font-normal text-[var(--dim)]">
+                  近30日 · 首触归因 · 会话口径
+                </span>
+              </p>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-[12px]">
+                  <thead className="text-[var(--dim)]">
+                    <tr>
+                      <th className="py-1 pr-2">来源</th><th className="py-1 pr-2">会话</th>
+                      <th className="py-1 pr-2">注册</th><th className="py-1 pr-2">排盘</th>
+                      <th className="py-1 pr-2">记账</th><th className="py-1">注册率</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.channels ?? []).map((c: any) => (
+                      <tr key={`${c.source}-${c.medium}-${c.campaign}`}
+                        className="border-t border-[var(--border)]/60">
+                        <td className="py-1.5 pr-2">
+                          <b>{SOURCE_LABELS[c.source] ?? c.source}</b>
+                          {(c.medium || c.campaign) && (
+                            <span className="block text-[11px] text-[var(--dim)]">
+                              {[c.medium, c.campaign].filter(Boolean).join(" / ")}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1.5 pr-2 tabular-nums">{c.sessions}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{c.registers}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{c.casts}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{c.ledgerSaves}</td>
+                        <td className="py-1.5 tabular-nums">{c.registerRate ?? "—"}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-2 grid gap-1">
+                {campaignLinks.map(([name, url]) => (
+                  <p key={name} className="flex items-center gap-2 text-[11px]">
+                    <span className="w-12 shrink-0 font-bold">{name}</span>
+                    <code className="min-w-0 flex-1 truncate rounded bg-[var(--surface-2)] px-2 py-1">
+                      {url}
+                    </code>
+                    <button type="button" aria-label={`复制${name}推广链接`}
+                      onClick={() => void navigator.clipboard?.writeText(url)}
+                      className="shrink-0 rounded-full border border-[var(--border)] px-2 py-0.5 text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+                      复制
+                    </button>
+                  </p>
+                ))}
+              </div>
+            </div>
+
+            <div aria-label="留存 cohort">
+              <p className="text-[13px] font-bold">
+                留存 cohort
+                <span className="ml-2 font-normal text-[var(--dim)]">
+                  按注册周 · 注册后第1/7/30天回访
+                </span>
+              </p>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full min-w-[440px] text-left text-[12px]">
+                  <thead className="text-[var(--dim)]">
+                    <tr>
+                      <th className="py-1 pr-2">注册周</th><th className="py-1 pr-2">人数</th>
+                      <th className="py-1 pr-2">D1</th><th className="py-1 pr-2">D7</th>
+                      <th className="py-1">D30</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.cohorts ?? []).map((c: any) => (
+                      <tr key={c.weekStart} className="border-t border-[var(--border)]/60">
+                        <td className="py-1.5 pr-2 tabular-nums">{c.weekStart}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{c.users}</td>
+                        {(["d1", "d7", "d30"] as const).map((k) => {
+                          const r = c.retention?.[k];
+                          return (
+                            <td key={k} className="py-1.5 pr-2 tabular-nums">
+                              {!r?.mature ? "未到期"
+                                : `${r.rate ?? "—"}%（${r.retained}/${r.eligible}）${r.insufficient ? " · 样本不足" : ""}`}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-4 text-[var(--dim)]">
+                回访指当天有任一埋点事件；埋点上线前注册的用户早期留存无数据，
+                样本少于 5 人只作参考。单用户旅程在下方用户列表点「旅程」查看。
+              </p>
             </div>
           </div>
         </>
@@ -2206,6 +2519,19 @@ function AdminTab({ me, flash, fail }: {
   const [analytics, setAnalytics] = useState<any>(null);
   const [analyticsError, setAnalyticsError] = useState("");
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [journeyUserId, setJourneyUserId] = useState("");
+  const [journey, setJourney] = useState<any>(null);
+  const [journeyLoading, setJourneyLoading] = useState(false);
+  const loadJourney = async (u: AdminUser) => {
+    if (journeyUserId === u.id) { setJourneyUserId(""); setJourney(null); return; }
+    setJourneyUserId(u.id); setJourney(null); setJourneyLoading(true);
+    try {
+      const r = await api.adminUserJourney({ token: getToken(), targetId: u.id });
+      if (r.ok) setJourney(r);
+      else fail(r.error || "读取用户旅程失败。");
+    } catch { fail("读取用户旅程失败，请稍后重试。"); }
+    finally { setJourneyLoading(false); }
+  };
   const loadAnalytics = async () => {
     setAnalyticsLoading(true);
     try {
@@ -2332,7 +2658,7 @@ function AdminTab({ me, flash, fail }: {
 
   return (
     <div>
-      <AdminAnalyticsSection data={analytics} error={analyticsError}
+      <AdminAnalyticsSection data={analytics} error={analyticsError} users={users ?? []}
         loading={analyticsLoading} onRefresh={() => void loadAnalytics()} />
       <section aria-label="第三方一键登录配置"
         className="mb-4 rounded-lg border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
@@ -2587,6 +2913,48 @@ function AdminTab({ me, flash, fail }: {
                   {u.status === "active" ? "正常" : "已停用"}
                 </span>
               </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <button type="button" disabled={journeyLoading && journeyUserId === u.id}
+                  aria-label={`查看${u.displayName}的用户旅程`}
+                  onClick={() => void loadJourney(u)} className={ghostBtn}>
+                  {journeyUserId === u.id ? "收起旅程" : "旅程"}
+                </button>
+              </div>
+              {journeyUserId === u.id && (
+                <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+                  aria-label={`${u.displayName}的用户旅程`}>
+                  <p className="text-[12px] font-bold">
+                    用户旅程
+                    <span className="ml-2 font-normal text-[var(--dim)]">
+                      注册 {fmtDate(u.createdAt)} · 只显示受控事件，不含问题全文、命盘与出生信息
+                    </span>
+                  </p>
+                  {journeyLoading ? (
+                    <p className="mt-1.5 text-[12px] text-[var(--dim)]">正在读取旅程…</p>
+                  ) : !journey?.events?.length ? (
+                    <p className="mt-1.5 text-[12px] text-[var(--dim)]">
+                      近180天暂无埋点事件。
+                    </p>
+                  ) : (
+                    <ol className="mt-2 grid max-h-64 gap-1 overflow-y-auto pr-1">
+                      {journey.events.map((e: any, i: number) => (
+                        <li key={`${e.at}-${i}`} className="flex items-baseline gap-2 text-[12px] leading-5">
+                          <span className="shrink-0 tabular-nums text-[var(--dim)]">
+                            {fmtDateTime(e.at)}
+                          </span>
+                          <b className="shrink-0">{EVENT_LABELS[e.eventType] ?? e.eventType}</b>
+                          <span className="min-w-0 flex-1 truncate text-[var(--dim)]">
+                            {e.category ? `${e.category} · ` : ""}
+                            {e.label ? `${CLICK_LABELS[e.label] ?? e.label} · ` : ""}
+                            {e.device} · {SOURCE_LABELS[e.source] ?? e.source}
+                            {e.count > 1 ? ` ×${e.count}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              )}
               {u.id !== me.id && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {u.status === "active" ? (
