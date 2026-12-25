@@ -1,13 +1,13 @@
 // 八期实战与留存前端：事业命盘地图 / 财运周期表 / 健康宫位图 /
 // 家族命盘树 / 贵人雷达 / 预测账本 / 年度报告 / 命理档案馆。
 // 全部以工具卡嵌入对话流（方案一），盘面同步标注；预测账本与档案馆
-// 按当前账号隔离存储（登录同步到账号下，游客数据不保存、只放内存），不含出生信息原文，家人出生信息不保存。
+// 按当前账号隔离存储（登录同步到账号下，游客账本本地保存并提示、登录迁入账号），不含出生信息原文，家人出生信息不保存。
 import { useEffect, useRef, useState } from "react";
 import { cssToken } from "./theme";
 import { api, type ApiResponse } from "./api";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
-import { readData, writeData } from "./storage";
+import { readData, writeData, isLoggedInScope } from "./storage";
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -593,62 +593,248 @@ export function NobleRadarPanel({ birth, pending, onAnnotate, onPushReasoning }:
   );
 }
 
-/* ================= 6. 预测账本（本地） ================= */
+/* ================= 6. 预测账本（信任闭环） =================
+   条目一经保存内容不可修改；回访确认后状态锁定；删除整条需二次确认。
+   登录用户按账号隔离并同步服务端（D1 账号数据）；游客本地保存并显著提示，
+   登录时迁入账号。不存出生日期时辰：保存前剥离出生信息文本。 */
 export interface LedgerEntry {
   id: string; claim: string; confidence: number; dueDate: string;
   createdAt: string; status: "pending" | "hit" | "partial" | "miss";
   note: string; source: string;
+  // v2 扩展（旧条目缺省，读取时以 dueDate 兜底窗口终点）
+  windowStart?: string; windowEnd?: string; basis?: string;
+  sourceQuestion?: string; sourceSummary?: string;
+  reviewNote?: string; reviewedAt?: string;
+  category?: string; referenceOnly?: boolean;
+  annualYear?: number; // 年度报告预留
+}
+export interface LedgerDraft {
+  claim: string; confidence: number; windowStart: string; windowEnd: string;
+  basis?: string; sourceQuestion?: string; sourceSummary?: string; source?: string;
+}
+const REFERENCE_RE = /健康|疾病|生病|手术|怀孕|生育|寿命|投资|股票|基金|理财|赚钱|财运|破财|结婚|婚嫁|离婚|复合|桃花|感情|婚姻/;
+export function ledgerCategory(text: string): { category: string; referenceOnly: boolean } {
+  if (/健康|疾病|生病|手术|怀孕|生育|寿命/.test(text)) return { category: "健康", referenceOnly: true };
+  if (/投资|股票|基金|理财|赚钱|财运|破财/.test(text)) return { category: "财务", referenceOnly: true };
+  if (/结婚|婚嫁|离婚|复合|桃花|感情|婚姻/.test(text)) return { category: "婚恋", referenceOnly: true };
+  if (/事业|工作|晋升|跳槽|创业|职场/.test(text)) return { category: "事业", referenceOnly: false };
+  return { category: "综合", referenceOnly: false };
+}
+/** 出生信息剥离（复用 agent/ledger.js 黑名单思路的文本版） */
+export function stripBirthText(text: string): string {
+  return String(text ?? "")
+    .replace(/(出生|生日|生于)[^，。；\n]{0,24}/g, "")
+    .replace(/\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?/g, "")
+    .replace(/\d{1,2}[:：]\d{2}/g, "")
+    .replace(/[子丑寅卯辰巳午未申酉戌亥]时/g, "")
+    .replace(/\s{2,}/g, " ").trim();
+}
+function normalizeEntry(e: LedgerEntry): LedgerEntry {
+  return { ...e, windowEnd: e.windowEnd ?? e.dueDate, windowStart: e.windowStart ?? e.createdAt,
+    reviewNote: e.reviewNote ?? e.note ?? "" };
 }
 export function loadLedger(): LedgerEntry[] {
   try {
     const raw = JSON.parse(readData("ledger") ?? "[]") as LedgerEntry[];
-    return Array.isArray(raw) ? raw.filter((e) => e && e.claim) : [];
+    return Array.isArray(raw) ? raw.filter((e) => e && e.claim).map(normalizeEntry) : [];
   } catch { return []; }
 }
 function saveLedger(entries: LedgerEntry[]) {
   writeData("ledger", JSON.stringify(entries.slice(0, 200)));
+  try { window.dispatchEvent(new CustomEvent("guanxing:ledger-changed")); } catch { /* 忽略 */ }
 }
-export function addLedgerEntry(claim: string, confidence: number, dueDate: string, source: string): LedgerEntry[] {
+export function addLedgerDraft(draft: LedgerDraft): LedgerEntry[] {
+  const claim = stripBirthText(draft.claim).slice(0, 200);
+  const basis = stripBirthText(draft.basis ?? "").slice(0, 300);
+  const sourceQuestion = stripBirthText(draft.sourceQuestion ?? "").slice(0, 200);
+  const { category, referenceOnly } = ledgerCategory(`${claim} ${sourceQuestion}`);
   const entry: LedgerEntry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    claim: claim.trim().slice(0, 200), confidence, dueDate,
+    claim, confidence: Math.max(5, Math.min(95, draft.confidence)),
+    dueDate: draft.windowEnd, windowStart: draft.windowStart, windowEnd: draft.windowEnd,
     createdAt: new Date().toISOString().slice(0, 10),
-    status: "pending", note: "", source,
+    status: "pending", note: "", source: draft.source ?? "解读记账",
+    basis, sourceQuestion,
+    sourceSummary: stripBirthText(draft.sourceSummary ?? "").slice(0, 300),
+    reviewNote: "", category, referenceOnly,
   };
   const next = [entry, ...loadLedger()];
   saveLedger(next);
   return next;
 }
+export function addLedgerEntry(claim: string, confidence: number, dueDate: string, source: string): LedgerEntry[] {
+  return addLedgerDraft({ claim, confidence, windowStart: new Date().toISOString().slice(0, 10),
+    windowEnd: dueDate, source });
+}
+export function reviewLedgerEntry(id: string, status: "hit" | "partial" | "miss", reviewNote: string): LedgerEntry[] {
+  const next = loadLedger().map((e) => (e.id === id && e.status === "pending"
+    ? { ...e, status, reviewNote: stripBirthText(reviewNote).slice(0, 200),
+        reviewedAt: new Date().toISOString().slice(0, 10) } : e));
+  saveLedger(next);
+  return next;
+}
+export function deleteLedgerEntry(id: string): LedgerEntry[] {
+  const next = loadLedger().filter((e) => e.id !== id);
+  saveLedger(next);
+  return next;
+}
+export function ledgerStats(entries: LedgerEntry[]) {
+  const counted = entries.filter((e) => !e.referenceOnly);
+  const resolved = counted.filter((e) => e.status !== "pending");
+  const hits = resolved.filter((e) => e.status === "hit").length;
+  const partials = resolved.filter((e) => e.status === "partial").length;
+  const misses = resolved.filter((e) => e.status === "miss").length;
+  const hitRate = resolved.length
+    ? Math.round(((hits + partials * 0.5) / resolved.length) * 100) : null;
+  return { resolved: resolved.length, hits, partials, misses, hitRate,
+    referenceCount: entries.filter((e) => e.referenceOnly).length };
+}
+const STATUS_LABEL: Record<LedgerEntry["status"], string> = {
+  pending: "待回访", hit: "应验", partial: "部分应验", miss: "未应验",
+};
+const STATUS_STYLE: Record<LedgerEntry["status"], string> = {
+  pending: "bg-[var(--surface-2)] text-[var(--dim)]",
+  hit: "bg-[var(--ke)] text-white", partial: "bg-[var(--gold)] text-[var(--on-accent)]",
+  miss: "bg-[var(--vermillion)] text-white",
+};
+function useLedgerEntries(): [LedgerEntry[], (next: LedgerEntry[]) => void] {
+  const [entries, setEntries] = useState<LedgerEntry[]>(() => loadLedger());
+  useEffect(() => {
+    const reload = () => setEntries(loadLedger());
+    window.addEventListener("guanxing:ledger-changed", reload);
+    return () => window.removeEventListener("guanxing:ledger-changed", reload);
+  }, []);
+  return [entries, setEntries];
+}
+function ReviewButtons({ entry, onDone }: { entry: LedgerEntry; onDone?: (next: LedgerEntry[]) => void }) {
+  const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState<"hit" | "partial" | "miss" | null>(null);
+  if (entry.status !== "pending") return null;
+  return (
+    <div className="mt-2">
+      <input aria-label={`回访备注：${entry.claim}`} value={note} maxLength={200}
+        onChange={(e) => setNote(e.target.value)} placeholder="回访备注（可选，一句话）"
+        className={`${inputCls} !py-2 text-sm`} />
+      <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`回访断语：${entry.claim}`}>
+        {(["hit", "partial", "miss"] as const).map((s) => (
+          <button key={s} type="button"
+            onClick={() => (confirming === s
+              ? onDone?.(reviewLedgerEntry(entry.id, s, note))
+              : setConfirming(s))}
+            className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${confirming === s
+              ? STATUS_STYLE[s] : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
+            {confirming === s ? `确认${STATUS_LABEL[s]}（锁定）` : STATUS_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      {confirming && <p className="mt-1 text-[11px] text-[var(--dim)]">再点一次确认，确认后状态锁定、不可改回。</p>}
+    </div>
+  );
+}
+/** 到期回访提醒卡：嵌入对话流顶部，不新增栏位/抽屉。 */
+export function LedgerDueReminder() {
+  const [entries, setEntries] = useLedgerEntries();
+  const today = new Date().toISOString().slice(0, 10);
+  const due = entries.filter((e) => e.status === "pending" && (e.windowEnd ?? e.dueDate) <= today);
+  if (!due.length) return null;
+  return (
+    <div className="rounded-2xl border border-[var(--vermillion)]/60 bg-[var(--surface-2)] px-4 py-3.5"
+      aria-label="预测账本到期回访提醒">
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="font-ziwei-serif text-sm font-bold">预测账本 · 到期回访</span>
+        <span className="rounded-full bg-[var(--vermillion)] px-2 py-0.5 text-[11px] font-bold text-white">{due.length} 条到期</span>
+      </p>
+      <p className="mt-1 text-[12px] leading-5 text-[var(--dim)]">到期断语请核对是否应验，确认后锁定并计入命中率统计。</p>
+      <ul className="mt-2 space-y-2">
+        {due.slice(0, 3).map((e) => (
+          <li key={e.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+            <p className="text-sm font-bold leading-6">{e.claim}</p>
+            <p className="text-[12px] text-[var(--dim)]">应期 {e.windowStart} 至 {e.windowEnd} · 置信度 {e.confidence}%{e.referenceOnly ? " · 仅供参考，不计入命中率" : ""}</p>
+            <ReviewButtons entry={e} onDone={setEntries} />
+          </li>
+        ))}
+      </ul>
+      {due.length > 3 && <p className="mt-2 text-[12px] text-[var(--dim)]">另有 {due.length - 3} 条到期，在工具菜单打开「预测账本」继续回访。</p>}
+    </div>
+  );
+}
+/** 回答卡要点旁「记入账本」：用户确认应期窗口与置信度后保存，不自动落库。 */
+export function LedgerSaveButton({ claim, basis, sourceQuestion, sourceSummary, defaultConfidence }: {
+  claim: string; basis?: string; sourceQuestion?: string; sourceSummary?: string;
+  defaultConfidence?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const [windowStart, setWindowStart] = useState(today);
+  const [windowEnd, setWindowEnd] = useState("");
+  const [confidence, setConfidence] = useState(defaultConfidence ?? 70);
+  const [error, setError] = useState("");
+  const { referenceOnly } = ledgerCategory(`${claim} ${sourceQuestion ?? ""}`);
+  if (saved) return <span className="rounded-full border border-[var(--ke)] px-2.5 py-1 text-[12px] font-bold text-[var(--ke)]">已记入账本 ✓</span>;
+  if (!open) return (
+    <button type="button" onClick={() => setOpen(true)}
+      className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)]">
+      记入账本
+    </button>
+  );
+  const save = () => {
+    if (!windowEnd) { setError("选应期窗口结束日，到期回来核对。"); return; }
+    if (windowStart > windowEnd) { setError("应期窗口开始不能晚于结束。"); return; }
+    addLedgerDraft({ claim, confidence, windowStart, windowEnd, basis,
+      sourceQuestion, sourceSummary, source: "解读要点" });
+    setSaved(true);
+  };
+  return (
+    <div className="mt-2 w-full rounded-xl border border-[var(--gold)]/50 bg-[var(--bg)] px-3.5 py-3">
+      <p className="text-[13px] font-bold">记入预测账本（保存后内容不可修改）</p>
+      <p className="mt-1 text-[13px] leading-5">{stripBirthText(claim)}</p>
+      {basis && <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">依据：{stripBirthText(basis)}</p>}
+      {referenceOnly && <p className="mt-1 text-[12px] font-bold text-[var(--vermillion)]">仅供参考，不作确定性断言；本条不计入命中率统计。</p>}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="block text-[12px] text-[var(--dim)]">应期开始
+          <input aria-label="应期窗口开始" type="date" value={windowStart}
+            onChange={(e) => setWindowStart(e.target.value)} className={`${inputCls} mt-1 !py-2`} />
+        </label>
+        <label className="block text-[12px] text-[var(--dim)]">应期结束（回访日）
+          <input aria-label="应期窗口结束" type="date" value={windowEnd}
+            onChange={(e) => setWindowEnd(e.target.value)} className={`${inputCls} mt-1 !py-2`} />
+        </label>
+      </div>
+      <label className="mt-2 block text-[12px] text-[var(--dim)]">置信度 {confidence}%
+        <input aria-label="断语置信度" type="range" min={5} max={95} step={5} value={confidence}
+          onChange={(e) => setConfidence(Number(e.target.value))} className="year-slider mt-1 w-full" />
+      </label>
+      {error && <p role="alert" className="mt-1 text-[13px] text-[var(--vermillion)]">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button type="button" onClick={save} className={goldBtn}>确认记入账本</button>
+        <button type="button" onClick={() => setOpen(false)} className={ghostBtn}>取消</button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-[var(--dim)]">不保存出生日期时辰；游客仅存本机，登录后同步到账号。</p>
+    </div>
+  );
+}
 
 export function LedgerPanel() {
-  const [entries, setEntries] = useState<LedgerEntry[]>(() => loadLedger());
+  const [entries, setEntries] = useLedgerEntries();
   const [claim, setClaim] = useState("");
   const [confidence, setConfidence] = useState(70);
-  const [dueDate, setDueDate] = useState("");
+  const [windowStart, setWindowStart] = useState(new Date().toISOString().slice(0, 10));
+  const [windowEnd, setWindowEnd] = useState("");
+  const [basis, setBasis] = useState("");
   const [formError, setFormError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
-  const persist = (next: LedgerEntry[]) => { setEntries(next); saveLedger(next); };
+  const stats = ledgerStats(entries);
+  const dueCount = entries.filter((e) => e.status === "pending" && (e.windowEnd ?? e.dueDate) <= today).length;
+  const guest = !isLoggedInScope();
   const add = () => {
     if (!claim.trim()) { setFormError("先写下断语内容，如「2027年事业有晋升机会」。"); return; }
-    if (!dueDate) { setFormError("选一个到期回访日期，到期回来核对是否命中。"); return; }
+    if (!windowEnd) { setFormError("选应期窗口结束日，到期回来核对是否应验。"); return; }
+    if (windowStart > windowEnd) { setFormError("应期窗口开始不能晚于结束。"); return; }
     setFormError("");
-    persist(addLedgerEntry(claim, confidence, dueDate, "手动记录"));
-    setClaim(""); setDueDate("");
-  };
-  const setStatus = (id: string, status: LedgerEntry["status"]) =>
-    persist(entries.map((e) => (e.id === id ? { ...e, status } : e)));
-  const remove = (id: string) => persist(entries.filter((e) => e.id !== id));
-  const resolved = entries.filter((e) => e.status !== "pending");
-  const hitScore = resolved.reduce((a, e) => a + (e.status === "hit" ? 1 : e.status === "partial" ? 0.5 : 0), 0);
-  const hitRate = resolved.length ? Math.round((hitScore / resolved.length) * 100) : null;
-  const dueCount = entries.filter((e) => e.status === "pending" && e.dueDate <= today).length;
-  const statusLabel: Record<LedgerEntry["status"], string> = {
-    pending: "待回访", hit: "命中", partial: "部分命中", miss: "未命中",
-  };
-  const statusStyle: Record<LedgerEntry["status"], string> = {
-    pending: "bg-[var(--surface-2)] text-[var(--dim)]",
-    hit: "bg-[var(--ke)] text-white", partial: "bg-[var(--gold)] text-[var(--on-accent)]",
-    miss: "bg-[var(--vermillion)] text-white",
+    setEntries(addLedgerDraft({ claim, confidence, windowStart, windowEnd, basis, source: "手动记录" }));
+    setClaim(""); setBasis(""); setWindowEnd("");
   };
   return (
     <div>
@@ -657,74 +843,105 @@ export function LedgerPanel() {
         <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">断语 · 置信度 · 到期回访 · 命中率</span>
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">
-        把每次断语记下来，到期回来核对命中与否——命理准不准，账本说了算。只存浏览器本地，不含出生信息。
+        把每次断语记下来，到期回来核对命中与否——命理准不准，账本说了算。条目保存后不可修改，回访确认后锁定；不含出生信息。
       </p>
+      {guest && (
+        <p role="status" className="mt-2 rounded-lg border border-[var(--gold)]/60 bg-[var(--surface-2)] px-3 py-2 text-[13px] font-bold text-[var(--gold)]">
+          游客账本仅存本机，登录后同步到账号；换设备或清浏览器数据会丢失。
+        </p>
+      )}
       <div className="mt-3 grid grid-cols-3 gap-2 text-center" aria-label="账本统计">
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 py-2.5">
           <p className="font-ziwei-serif text-xl font-black text-[var(--gold)]">{entries.length}</p>
           <p className="text-[11px] text-[var(--dim)]">已记断语</p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 py-2.5">
-          <p className="font-ziwei-serif text-xl font-black text-[var(--gold)]">{hitRate === null ? "—" : `${hitRate}%`}</p>
-          <p className="text-[11px] text-[var(--dim)]">命中率（已回访{resolved.length}条）</p>
+          <p className="font-ziwei-serif text-xl font-black text-[var(--gold)]">{stats.hitRate === null ? "—" : `${stats.hitRate}%`}</p>
+          <p className="text-[11px] text-[var(--dim)]">加权命中率（已回访{stats.resolved}条）</p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 py-2.5">
           <p className={`font-ziwei-serif text-xl font-black ${dueCount ? "text-[var(--vermillion)]" : "text-[var(--gold)]"}`}>{dueCount}</p>
           <p className="text-[11px] text-[var(--dim)]">到期未回访</p>
         </div>
       </div>
+      <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+        统计口径：应验 {stats.hits} 条 · 部分应验 {stats.partials} 条（按 0.5 计）· 未应验 {stats.misses} 条；
+        健康/财务/婚恋类仅供参考 {stats.referenceCount} 条，不计入命中率。
+        {stats.resolved < 10 ? "已回访少于 10 条，样本太少、不具统计意义，不作准确率宣传。" : ""}
+      </p>
       <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
         <label className="block text-[12px] font-bold text-[var(--dim)]" htmlFor="ledger-claim">记一条断语</label>
         <input id="ledger-claim" value={claim} maxLength={200}
           onChange={(e) => setClaim(e.target.value)}
           placeholder="如：2027年事业有晋升/跳槽窗口，化禄入官禄"
           className={`${inputCls} mt-1`} />
+        <input aria-label="断语依据" value={basis} maxLength={300}
+          onChange={(e) => setBasis(e.target.value)}
+          placeholder="依据（可选）：宫位 / 星曜 / 四化，如 官禄宫化禄、三方四正同会"
+          className={`${inputCls} mt-2`} />
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <label className="block text-[12px] text-[var(--dim)]">
-            置信度 {confidence}%
-            <input aria-label="断语置信度" type="range" min={5} max={95} step={5}
-              value={confidence} onChange={(e) => setConfidence(Number(e.target.value))}
-              className="year-slider mt-1 w-full" />
+          <label className="block text-[12px] text-[var(--dim)]">应期开始
+            <input aria-label="应期窗口开始" type="date" value={windowStart}
+              onChange={(e) => setWindowStart(e.target.value)} className={`${inputCls} mt-1`} />
           </label>
-          <label className="block text-[12px] text-[var(--dim)]">到期回访日
-            <input aria-label="到期回访日期" type="date" value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)} className={`${inputCls} mt-1`} />
+          <label className="block text-[12px] text-[var(--dim)]">应期结束（回访日）
+            <input aria-label="应期窗口结束" type="date" value={windowEnd}
+              onChange={(e) => setWindowEnd(e.target.value)} className={`${inputCls} mt-1`} />
           </label>
         </div>
+        <label className="mt-2 block text-[12px] text-[var(--dim)]">置信度 {confidence}%
+          <input aria-label="断语置信度" type="range" min={5} max={95} step={5}
+            value={confidence} onChange={(e) => setConfidence(Number(e.target.value))}
+            className="year-slider mt-1 w-full" />
+        </label>
         {formError && <p role="alert" className="mt-1.5 text-[13px] text-[var(--vermillion)]">{formError}</p>}
         <button type="button" onClick={add} className={`${goldBtn} mt-2.5`}>记入账本</button>
       </div>
       {entries.length === 0 ? (
         <p className="mt-3 rounded-lg bg-[var(--bg)] px-3 py-3 text-sm leading-6 text-[var(--dim)]">
-          账本还是空的。把刚才解读里的关键断语记一条，设好回访日期；到期回来点「命中/部分/未命中」，命中率会自动统计。
+          账本还是空的。在解读要点旁点「记入账本」，或把关键断语手动记一条，设好应期窗口；到期回来确认应验/部分应验/未应验，命中率会自动统计。
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
           {entries.map((e) => {
-            const overdue = e.status === "pending" && e.dueDate <= today;
+            const overdue = e.status === "pending" && (e.windowEnd ?? e.dueDate) <= today;
             return (
               <li key={e.id} className={`rounded-xl border px-3.5 py-3 ${overdue ? "border-[var(--vermillion)] bg-[var(--surface-2)]" : "border-[var(--border)] bg-[var(--bg)]"}`}>
                 <p className="flex flex-wrap items-start gap-2">
                   <span className="min-w-0 flex-1 text-sm font-bold leading-6">{e.claim}</span>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${statusStyle[e.status]}`}>
-                    {overdue ? "到期回访" : statusLabel[e.status]}
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_STYLE[e.status]}`}>
+                    {overdue ? "到期回访" : STATUS_LABEL[e.status]}
                   </span>
                 </p>
-                <p className="mt-0.5 text-[12px] text-[var(--dim)]">
-                  置信度 {e.confidence}% · 记于 {e.createdAt} · 回访 {e.dueDate} · 来源 {e.source}
+                <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">
+                  {e.category ?? "综合"} · 置信度 {e.confidence}% · 记于 {e.createdAt} · 应期 {e.windowStart} 至 {e.windowEnd} · 来源 {e.source}
+                  {e.referenceOnly ? " · 仅供参考，不作确定性断言，不计入命中率" : ""}
                 </p>
+                {e.basis && <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">依据：{e.basis}</p>}
+                {e.sourceQuestion && <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">来源问题：{e.sourceQuestion}</p>}
+                {e.sourceSummary && <p className="mt-0.5 text-[12px] leading-5 text-[var(--dim)]">解读摘要：{e.sourceSummary}</p>}
                 <span className="mt-1 block"><ScoreBar value={e.confidence} label="置信度" /></span>
-                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`回访断语：${e.claim}`}>
-                  {(["hit", "partial", "miss", "pending"] as const).map((s) => (
-                    <button key={s} type="button" onClick={() => setStatus(e.id, s)}
-                      aria-pressed={e.status === s}
-                      className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${e.status === s ? statusStyle[s] : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
-                      {statusLabel[s]}
-                    </button>
-                  ))}
-                  <button type="button" onClick={() => remove(e.id)}
-                    aria-label={`删除断语：${e.claim}`}
-                    className="ml-auto rounded-full px-2.5 py-1 text-[12px] font-bold text-[var(--vermillion)]">删除</button>
+                {e.status === "pending" ? (
+                  <ReviewButtons entry={e} onDone={setEntries} />
+                ) : (
+                  <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+                    已回访锁定{e.reviewedAt ? `（${e.reviewedAt}）` : ""}，不可改回待回访。
+                    {e.reviewNote ? `备注：${e.reviewNote}` : ""}
+                  </p>
+                )}
+                <div className="mt-2 flex justify-end">
+                  {confirmDelete === e.id ? (
+                    <span className="flex gap-1.5">
+                      <button type="button" onClick={() => { setEntries(deleteLedgerEntry(e.id)); setConfirmDelete(null); }}
+                        className="rounded-full bg-[var(--vermillion)] px-2.5 py-1 text-[12px] font-bold text-white">确认删除整条</button>
+                      <button type="button" onClick={() => setConfirmDelete(null)}
+                        className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] font-bold text-[var(--dim)]">取消</button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmDelete(e.id)}
+                      aria-label={`删除断语：${e.claim}`}
+                      className="rounded-full px-2.5 py-1 text-[12px] font-bold text-[var(--vermillion)]">删除</button>
+                  )}
                 </div>
               </li>
             );

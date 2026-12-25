@@ -38,7 +38,7 @@ type SchoolLens, type TimeLayersResult,
 } from "./phase7";
 import {
 AnnualReportPanel, ArchivePanel, CareerMapPanel, FamilyTreePanel, HealthMapPanel,
-LedgerPanel, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
+LedgerPanel, LedgerDueReminder, LedgerSaveButton, NobleRadarPanel, WealthCyclePanel, archiveReasoning,
 } from "./phase8";
 import {
 ForkPanel, MoodDiaryPanel, TheaterPanel,
@@ -3399,6 +3399,7 @@ export function App() {
                   }
                 } else if (top > 280) setChartOpen(false);
               }}>
+              <LedgerDueReminder />
               {messages.map((m, mi) => m.tool ? (
                 <ToolCard key={m.id} label={TOOL_LABELS[m.tool]}>
                   {renderTool(m.tool)}
@@ -5421,6 +5422,10 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
                         依据 {s.evidence.length} 条 {evidenceIdx === i ? "▲" : "▼"}
                       </button>
                     )}
+                    <LedgerSaveButton claim={`${s.heading}：${s.verdict}`}
+                      basis={chartFacts.map((f) => f.replace(/^命盘[:：]\s*/, "")).join("；") || s.heading}
+                      sourceQuestion={question} sourceSummary={reasoning.summaryPlain ?? reasoning.summary}
+                      defaultConfidence={reasoning.brain?.confidence ?? reasoning.plan?.confidence ?? 70} />
                   </div>
 
                   {/* 第三层：图谱原文出处 */}
