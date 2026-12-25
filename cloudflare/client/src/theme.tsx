@@ -7,6 +7,7 @@
 // main.tsx 启动时 initTheme() 先行应用，避免刷新闪烁回默认色。
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { track } from "./analytics";
 
 export type ThemeId = "ink" | "cinnabar" | "qingming" | "rice";
 
@@ -347,6 +348,7 @@ export function ThemeSwitcher({ compact = false }: {
       aria-label={`主题切换，当前${current.name}，点击切换到${next.name}`}
       title={`主题：${current.name} · ${current.sky}（点击切换）`}
       onClick={(e) => {
+        track("theme_switch", { category: "theme", label: next.id });
         const r = e.currentTarget.getBoundingClientRect();
         setTheme(next.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
       }}
