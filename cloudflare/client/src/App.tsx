@@ -1568,7 +1568,7 @@ export function App() {
     for (const m of messages) {
       if (m.reasoning && !archivedRef.current.has(m.id)) {
         archivedRef.current.add(m.id);
-        archiveReasoning(m.reasoning);
+        archiveReasoning(m.reasoning, birth?.name || undefined);
       }
     }
   }, [messages]);
@@ -2853,7 +2853,7 @@ export function App() {
       case "ledger": return <LedgerPanel />;
       case "annual": return <AnnualReportPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
-      case "archive": return <ArchivePanel />;
+      case "archive": return <ArchivePanel currentBirth={!partner ? birth : null} loggedIn={!!user} onPickChart={pickSavedChart} />;
       case "mood": return <MoodDiaryPanel birth={birth} onAnnotate={annotatePalaces} />;
       case "fork": return <ForkPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
@@ -3614,7 +3614,7 @@ export function App() {
                       { label: "关系时间线", hint: "关系时间线，未来10年关系逐年曲线，哪年最甜哪年最需要经营", run: () => openFeature("reltime") },
                       { label: "合盘海报", hint: "合盘海报，生成可保存的双人海报卡", run: () => openFeature("more") },
                       { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
-                      { label: "命理档案馆", hint: "命理档案馆，历次解读本地归档回看，不含出生信息原文", run: () => openFeature("archive") },
+                      { label: "命理档案馆", hint: "命盘档案馆，多盘保存续聊、解读归档、账本分组", run: () => openFeature("archive") },
                     ] },
                   ] : [
                     { group: "解读", tools: TOPICS
@@ -3653,7 +3653,7 @@ export function App() {
                     ] },
                     { group: "留存", tools: [
                       { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
-                      { label: "命理档案馆", hint: "命理档案馆，历次解读本地归档回看，不含出生信息原文", run: () => openFeature("archive") },
+                      { label: "命理档案馆", hint: "命盘档案馆，多盘保存续聊、解读归档、账本分组", run: () => openFeature("archive") },
                       { label: "情绪-运势日记", hint: "情绪运势日记，每日记录心情与流日运势对照，月度回顾相关性，本地保存，卡片进对话流", run: () => openFeature("mood") },
                     ] },
                     { group: "研习", tools: [
@@ -5474,7 +5474,7 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, activeSection, onSect
                         依据 {s.evidence.length} 条 {evidenceIdx === i ? "▲" : "▼"}
                       </button>
                     )}
-                    <LedgerSaveButton claim={`${s.heading}：${s.verdict}`}
+                    <LedgerSaveButton chartLabel={birth?.name || undefined} claim={`${s.heading}：${s.verdict}`}
                       basis={chartFacts.map((f) => f.replace(/^命盘[:：]\s*/, "")).join("；") || s.heading}
                       sourceQuestion={question} sourceSummary={reasoning.summaryPlain ?? reasoning.summary}
                       defaultConfidence={reasoning.brain?.confidence ?? reasoning.plan?.confidence ?? 70} />
