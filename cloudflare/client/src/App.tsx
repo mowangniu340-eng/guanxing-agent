@@ -4,6 +4,9 @@ type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as Rea
 } from "react";
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
+import {
+  durationBucket, lengthBucket, questionCategory, track,
+} from "./analytics";
 import { CardSectionLabel, ConclusionCard, SelfCheckView } from "./conclusion-card";
 import {
 DeductionStage, EvidenceDrawerButton,
@@ -1643,6 +1646,8 @@ export function App() {
   }, [activePattern, patternStep, chart]);
 
   const startChart = (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => {
+    // 运营埋点：排盘完成只记单/双盘，不记出生信息
+    track("chart_cast", { category: "chart", label: p ? "dual" : "single" });
     // 功能引导第一步等排盘：盘一排好自动续到「看命盘」步
     if (tourWaitingCast) { setTourWaitingCast(false); setTourStep(1); }
     setBirth(b); setChart(c); setPartner(p ?? null); setHemingSide("a");
@@ -1750,6 +1755,8 @@ export function App() {
         setGuestMode(false);
         clearGuestData();
         setToken(r.token, pending.persist);
+        track(r.created ? "register" : "login",
+          { category: "auth", label: cb.provider });
         setScope(r.user.id);
         const migrated = await hydrateUserData();
         if (!alive) return;
@@ -1865,6 +1872,7 @@ export function App() {
   };
   const handleGuest = () => {
     if (guestTrialUsed()) { setTrialUsed(true); return; }
+    track("guest_enter", { category: "guest", label: "guest" });
     clearGuestData();
     setScope(null);
     setGuestMode(true);
@@ -1940,6 +1948,12 @@ export function App() {
     if (blockGuestReading()) return;
     lastTurnRef.current = { askText, call };
     if (pending || !chart) return;
+    // 运营埋点：提问只记分类与字数档，不记问题全文
+    const turnStartedAt = Date.now();
+    const turnCategory = questionCategory(askText);
+    track("question_submit", { category: turnCategory,
+      label: partner ? "heming" : "single",
+      valueBucket: lengthBucket(askText) });
     // 新一轮问答：旧标注先清除，回答回来后按新段落重新标注盘面
     setAnnotations([]); setActiveSection(null); setActiveMsgId(null);
     setSpotAnn(null); setTimingPick(null);
@@ -1964,6 +1978,9 @@ export function App() {
         await new Promise((r) => setTimeout(r, 800));
         reasoning = await call(brainOn);
       }
+      track("answer_complete", { category: turnCategory,
+        label: reasoning.mode === "ai" ? "ai" : "template",
+        valueBucket: durationBucket(Date.now() - turnStartedAt) });
       const msgId = skeletonShown ? skeletonId : nextId();
       applyAnswerAnnotations(msgId, reasoning);
       setMessages((prev) => skeletonShown
@@ -1971,6 +1988,8 @@ export function App() {
         : [...prev, { id: msgId, role: "agent" as const, reasoning }]);
       if (soundRef.current) playAnswerSound();
     } catch (err) {
+      track("answer_failed", { category: turnCategory, label: "error",
+        valueBucket: durationBucket(Date.now() - turnStartedAt) });
       const detail = err instanceof Error && err.message
         ? `（${err.message.slice(0, 120)}）` : "";
       // 骨架已出但精修段失败：骨架落为模板终局（徽标随之改回模板标注），
@@ -2118,12 +2137,18 @@ export function App() {
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
     setPending("「多流派对照」");
+    const startedAt = Date.now();
+    track("question_submit", { category: questionCategory(userText),
+      label: "schools", valueBucket: lengthBucket(userText) });
     retryRef.current = () => askSchools(question, askText);
     void (async () => {
       try {
         const result = await api.compareSchools({
           ...birth, question: question?.trim() || undefined, history,
         });
+        track("answer_complete", { category: questionCategory(userText),
+          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
         if (chart) {
@@ -2139,6 +2164,9 @@ export function App() {
         }]);
         if (soundRef.current) playAnswerSound();
       } catch {
+        track("answer_failed", { category: questionCategory(userText),
+          label: "error",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
           text: "多流派对照失败了（可能是图谱首次加载较慢）。点下方重试，或换个问法。",
@@ -2156,12 +2184,18 @@ export function App() {
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
     setPending("「一事一断」");
+    const startedAt = Date.now();
+    track("question_submit", { category: questionCategory(userText),
+      label: "onematter", valueBucket: lengthBucket(userText) });
     retryRef.current = () => askOneMatter(matter, horizonYears);
     void (async () => {
       try {
         const result = await api.oneMatter({
           ...birth, matter: matter.trim(), horizonYears, history,
         });
+        track("answer_complete", { category: questionCategory(userText),
+          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
         setMessages((prev) => [...prev, {
@@ -2169,6 +2203,9 @@ export function App() {
         }]);
         if (soundRef.current) playAnswerSound();
       } catch {
+        track("answer_failed", { category: questionCategory(userText),
+          label: "error",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
           text: "一事一断推演失败了（可能是图谱首次加载较慢）。点下方重试，或换个说法。",
@@ -2187,12 +2224,18 @@ export function App() {
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setMessages((prev) => [...prev, { id: nextId(), role: "user", text: userText }]);
     setPending("「命理师会诊」");
+    const startedAt = Date.now();
+    track("question_submit", { category: questionCategory(userText),
+      label: "consult", valueBucket: lengthBucket(userText) });
     retryRef.current = () => askConsult(question, askText);
     void (async () => {
       try {
         const result = await api.consultMasters({
           ...birth, question: question?.trim() || undefined, history,
         });
+        track("answer_complete", { category: questionCategory(userText),
+          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
         setMessages((prev) => [...prev, {
@@ -2200,6 +2243,9 @@ export function App() {
         }]);
         if (soundRef.current) playAnswerSound();
       } catch {
+        track("answer_failed", { category: questionCategory(userText),
+          label: "error",
+          valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
           text: "命理师会诊失败了（可能是图谱首次加载较慢）。点下方重试，或换个议题。",
@@ -2371,6 +2417,7 @@ export function App() {
     deselect = false) => {
     // 再点已展开的要点收起：盘面恢复默认标注
     if (deselect) { restoreDefaultAnnotation(); return; }
+    track("keypoint_expand", { category: "answer", label: "keypoint" });
     const year = sectionYear(reasoning, sectionIdx);
     if (year) applyYearToChart(year);
     const ann = deriveAnnotations(chart, reasoning, annotationLayersFor(reasoning, year));
@@ -2408,6 +2455,7 @@ export function App() {
   // 同一工具已在流末尾时不重复推卡，只滚过去
   const openFeature = (tab: ToolKey) => {
     if (blockGuestReading()) return;
+    track("tool_open", { category: "tool", label: tab });
     setPlusOpen(false);
     // 手机端工具卡进对话流时命盘保持星图条，不展开抢屏；桌面照旧。
     if (window.innerWidth >= 1024) setChartOpen(true);

@@ -8,6 +8,7 @@ import { api, type ApiResponse } from "./api";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 import { readData, writeData, isLoggedInScope } from "./storage";
+import { track } from "./analytics";
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -660,6 +661,14 @@ export function addLedgerDraft(draft: LedgerDraft): LedgerEntry[] {
   };
   const next = [entry, ...loadLedger()];
   saveLedger(next);
+  // 运营埋点：只记分类与来源枚举，不记断语/问题原文
+  track("ledger_save", {
+    category: ({ "事业": "career", "财务": "wealth", "婚恋": "love",
+      "健康": "health" } as Record<string, string>)[category] ?? "general",
+    label: entry.source === "手动记录" ? "manual"
+      : entry.source === "解读要点" ? "keypoint"
+      : /年度报告/.test(entry.source) ? "annual" : "reading",
+  });
   return next;
 }
 export function addLedgerEntry(claim: string, confidence: number, dueDate: string, source: string): LedgerEntry[] {
@@ -667,10 +676,14 @@ export function addLedgerEntry(claim: string, confidence: number, dueDate: strin
     windowEnd: dueDate, source });
 }
 export function reviewLedgerEntry(id: string, status: "hit" | "partial" | "miss", reviewNote: string): LedgerEntry[] {
-  const next = loadLedger().map((e) => (e.id === id && e.status === "pending"
+  const before = loadLedger();
+  const target = before.find((e) => e.id === id && e.status === "pending");
+  const next = before.map((e) => (e.id === id && e.status === "pending"
     ? { ...e, status, reviewNote: stripBirthText(reviewNote).slice(0, 200),
         reviewedAt: new Date().toISOString().slice(0, 10) } : e));
   saveLedger(next);
+  // 运营埋点：只记回访结果枚举，不记断语/备注原文
+  if (target) track("ledger_review", { category: "ledger", label: status });
   return next;
 }
 export function deleteLedgerEntry(id: string): LedgerEntry[] {

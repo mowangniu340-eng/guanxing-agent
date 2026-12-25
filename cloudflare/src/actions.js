@@ -30,6 +30,7 @@ import {
   isValidAvatarPayload, requireUser, sendEmailCode, setAuthConfig, setUserData,
   updateProfile,
 } from './auth.js';
+import { adminAnalytics, trackAnalyticsEvents } from './analytics.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -458,6 +459,23 @@ export async function handleActions(req, env) {
         brevoConfigured: r.config.brevoConfigured,
         emailCodeRequired: r.config.emailCodeRequired,
         emailCodeEnabled: r.config.emailCodeEnabled });
+    }
+    case 'analyticsTrack': {
+      // 运营埋点：登录 token 有则记 user_id，无/失效按游客匿名聚合；
+      // 服务端白名单校验 + UUID 防重，失败不影响主流程（前端静默）。
+      let user = null;
+      try { user = args.token ? await requireUser(db, args.token) : null; }
+      catch { user = null; }
+      const r = await trackAnalyticsEvents(db, user, args);
+      const { status, ...body } = r;
+      return json(body, status);
+    }
+    case 'adminAnalytics': {
+      // 运营观测仅管理员：普通用户与未登录明确 403，不泄露聚合数据。
+      const user = await requireUser(db, args.token);
+      if (!user || user.role !== 'admin')
+        return json({ ok: false, error: '只有管理员能查看运营观测。' }, 403);
+      return json(await adminAnalytics(db));
     }
     case 'adminTestEmail': {
       const user = await requireUser(db, args.token);
