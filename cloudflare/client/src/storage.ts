@@ -2,8 +2,8 @@
 //
 // - 登录用户：localStorage 用 `基础键:u:<用户id>` 作本地缓存，
 //   写入同时同步到服务端账号下（userDataSet），换设备登录自动拉回；
-// - 游客（体验一次）：数据只放内存、不落盘不上传，刷新或离开游客模式
-//   即消失；旧版本遗留的 `基础键:guest` 本地键在进入/离开游客时清掉；
+// - 游客（体验一次）：除预测账本外数据只放内存；账本本地保存并显著提示
+//   「仅存本机，登录后同步到账号」，登录时合并迁入账号；
 // - 历史数据（登录功能上线前的无后缀键）在首次登录时迁入该账号，
 //   迁完删除旧键，避免下一个账号重复认领。游客数据不迁入账号。
 
@@ -59,12 +59,24 @@ const scopedKey = (kind: DataKind) => `${BASE_KEYS[kind]}:${scope}`;
 const guestMemory = new Map<DataKind, string>();
 
 export function readData(kind: DataKind): string | null {
-  if (!isLoggedInScope()) return guestMemory.get(kind) ?? null;
+  if (!isLoggedInScope()) {
+    if (kind === "ledger") {
+      try { return localStorage.getItem(scopedKey(kind)) ?? guestMemory.get(kind) ?? null; }
+      catch { return guestMemory.get(kind) ?? null; }
+    }
+    return guestMemory.get(kind) ?? null;
+  }
   try { return localStorage.getItem(scopedKey(kind)); } catch { return null; }
 }
 
 export function writeData(kind: DataKind, value: string): void {
-  if (!isLoggedInScope()) { guestMemory.set(kind, value); return; }
+  if (!isLoggedInScope()) {
+    guestMemory.set(kind, value);
+    if (kind === "ledger") {
+      try { localStorage.setItem(scopedKey(kind), value); } catch { /* 忽略 */ }
+    }
+    return;
+  }
   try { localStorage.setItem(scopedKey(kind), value); } catch { /* 忽略 */ }
   if (isLoggedInScope() && getToken()) {
     const prev = syncTimers.get(kind);
@@ -93,6 +105,22 @@ export async function hydrateUserData(): Promise<boolean> {
         try { localStorage.setItem(scopedKey(kind), item.payload); } catch { /* 忽略 */ }
       }
     }
+    // 游客账本迁入账号：按 id 合并（账号已有优先），迁完清游客本地键
+    try {
+      const guestRaw = localStorage.getItem(`${BASE_KEYS.ledger}:guest`);
+      if (guestRaw) {
+        const guestEntries = JSON.parse(guestRaw) as Array<{ id?: string }>;
+        const localRaw = localStorage.getItem(scopedKey("ledger"));
+        const localEntries = localRaw ? JSON.parse(localRaw) as Array<{ id?: string }> : [];
+        const ids = new Set(localEntries.map((e) => e.id));
+        const merged = [...localEntries, ...guestEntries.filter((e) => e && e.id && !ids.has(e.id))].slice(0, 200);
+        const payload = JSON.stringify(merged);
+        localStorage.setItem(scopedKey("ledger"), payload);
+        void api.userDataSet({ token: t, kind: "ledger", payload }).catch(() => { /* 下次写入再同步 */ });
+        localStorage.removeItem(`${BASE_KEYS.ledger}:guest`);
+        migrated = true;
+      }
+    } catch { /* 游客账本迁移失败保留本地键，下次登录再试 */ }
     let claimed = false;
     try { claimed = localStorage.getItem(LEGACY_CLAIMED_KEY) === "1"; } catch { /* 忽略 */ }
     if (!claimed) {
@@ -120,6 +148,7 @@ export async function hydrateUserData(): Promise<boolean> {
 export function clearGuestData(): void {
   guestMemory.clear();
   for (const kind of Object.keys(BASE_KEYS) as DataKind[]) {
+    if (kind === "ledger") continue; // 游客账本本地保存，登录时迁入账号
     try { localStorage.removeItem(`${BASE_KEYS[kind]}:guest`); } catch { /* 忽略 */ }
   }
 }
