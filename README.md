@@ -317,3 +317,16 @@ ZIWEI_COMMERCIAL=1 npm run build-graph  # 商用构建：剔除 CC BY-NC-SA 原�
 **观星阁 Guanxing** · 先排一张属于你的命盘，再对着命盘对话
 
 </div>
+
+## 💬 交流群
+
+欢迎加入观星阁 QQ 交流群，交流使用体验、反馈问题，一起讨论紫微斗数。
+
+- 群名：观星guanxing
+- 群号：`1141564036`（在 QQ 搜索群号，或扫码加入）
+
+<div align="center">
+
+<img src="docs/assets/qq-group-qr.png" alt="观星阁 QQ 交流群二维码" width="240" />
+
+</div>
