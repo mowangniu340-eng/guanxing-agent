@@ -51,6 +51,7 @@ const ACTIONS = [
   "userDataSet","savedChartsList","savedChartsAdd","savedChartsDelete",
   "adminListUsers","adminSetUserStatus","adminSetUserRole",
   "adminResetUserPassword","adminDeleteUser","adminGetAuthConfig","adminSetAuthConfig","adminTestEmail",
+  "analyticsTrack","adminAnalytics",
 ] as const;
 
 const rawApi: Record<string, (args: any) => Promise<any>> = {};
