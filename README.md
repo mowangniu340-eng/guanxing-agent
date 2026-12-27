@@ -13,7 +13,7 @@
 [![Node](https://img.shields.io/badge/Node-%E2%89%A5_22.5-green.svg)](#-快速开始)
 [![GitHub stars](https://img.shields.io/github/stars/mowangniu340-eng/guanxing-agent?style=social)](https://github.com/mowangniu340-eng/guanxing-agent/stargazers)
 
-### [🚀 在线体验](https://guanxing.damengmeng.us.ci/?utm_source=github&utm_medium=readme&utm_campaign=launch) · [⚡ 30 秒上手](#quickstart) · [⭐ Star 支持](https://github.com/mowangniu340-eng/guanxing-agent)
+### [🚀 在线体验](https://guanxing.damengmeng.us.ci/?utm_source=github&utm_medium=readme&utm_campaign=launch) · [⚡ 30 秒上手](#quickstart) · [🤖 Agensi Skill](https://www.agensi.io/skills/guanxing-zi-wei-dou-shu-chart-reading-with-evidence) · [⭐ Star 支持](https://github.com/mowangniu340-eng/guanxing-agent)
 
 [备用地址](https://guanxing.mowangniu340.workers.dev) · [紫微星图 MCP](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp) · [方法论](docs/METHODOLOGY.md) · [路线图](#-路线图) · [FAQ](#-faq)
 
@@ -35,6 +35,8 @@
 1. 打开 [在线体验](https://guanxing.damengmeng.us.ci/?utm_source=github&utm_medium=readme&utm_campaign=launch)，游客可先体验一次完整排盘与解读；
 2. 输入出生日期、时间、性别与城市，生成命盘；
 3. 直接对着命盘提问（如「今年事业如何」），展开回答即可核对图谱依据。注册账号后可保存命盘档案、预测账本与日记；注册邮箱须为 QQ / 163 / Gmail 等主流邮箱，不支持临时邮箱。
+
+**Agent 版（Agensi，免费）**：在 [Agensi](https://www.agensi.io/skills/guanxing-zi-wei-dou-shu-chart-reading-with-evidence) 安装「Guanxing — Zi Wei Dou Shu Chart Reading with Evidence」，连接支持 MCP 的 Agent 后即可按确定性排盘与图谱依据解读命盘。
 
 **本地版（Node.js ≥ 22.5）**
 
