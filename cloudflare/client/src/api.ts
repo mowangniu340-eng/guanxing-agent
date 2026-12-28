@@ -33,7 +33,9 @@ async function call(action: string, args: unknown): Promise<any> {
   const data = await r.json().catch(() => null);
   const business = /^(auth|admin|savedCharts|userData)/.test(action);
   if (!r.ok || !data || (data.ok === false && !business)) {
-    throw new Error(data?.error || `请求失败 ${r.status}`);
+    const err = new Error(data?.error || `请求失败 ${r.status}`) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
   }
   return data;
 }
