@@ -5,6 +5,7 @@ type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as Rea
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
 import {
+  answerErrorLabel, answerErrorText, classifyAnswerError,
   durationBucket, lengthBucket, questionCategory, track,
 } from "./analytics";
 import { CardSectionLabel, ConclusionCard, SelfCheckView } from "./conclusion-card";
@@ -1979,7 +1980,7 @@ export function App() {
         reasoning = await call(brainOn);
       }
       track("answer_complete", { category: turnCategory,
-        label: reasoning.mode === "ai" ? "ai" : "template",
+        label: reasoning.mode === "ai" ? (reasoning.modelSource ?? "ai") : "template",
         valueBucket: durationBucket(Date.now() - turnStartedAt) });
       const msgId = skeletonShown ? skeletonId : nextId();
       applyAnswerAnnotations(msgId, reasoning);
@@ -1988,7 +1989,16 @@ export function App() {
         : [...prev, { id: msgId, role: "agent" as const, reasoning }]);
       if (soundRef.current) playAnswerSound();
     } catch (err) {
-      track("answer_failed", { category: turnCategory, label: "error",
+      const kind = classifyAnswerError(err);
+      if (kind === "guest_limit") {
+        // 游客撞墙不是回答失败：单独记 guest_blocked，亮注册引导、不给重试
+        track("guest_blocked", { category: "guest", label: "limit" });
+        setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
+        setMessages((prev) => prev.filter((m) => m.id !== skeletonId));
+        return;
+      }
+      track("answer_failed", { category: turnCategory,
+        label: answerErrorLabel(kind),
         valueBucket: durationBucket(Date.now() - turnStartedAt) });
       const detail = err instanceof Error && err.message
         ? `（${err.message.slice(0, 120)}）` : "";
@@ -1999,7 +2009,7 @@ export function App() {
             aiNote: `AI 精修请求失败${detail}，本条暂为图谱骨架。` } }
         : m), {
         id: nextId(), role: "agent", error: true,
-        text: `这一轮没答上来${detail}。点下方重试，或换个问法。`,
+        text: answerErrorText(kind, detail),
       }]);
     } finally { window.removeEventListener("guanxing:ask-skeleton", onSkeleton); setPending(""); }
   };
@@ -2147,7 +2157,7 @@ export function App() {
           ...birth, question: question?.trim() || undefined, history,
         });
         track("answer_complete", { category: questionCategory(userText),
-          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          label: result.reasoning.mode === "ai" ? (result.reasoning.modelSource ?? "ai") : "template",
           valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
@@ -2163,13 +2173,19 @@ export function App() {
           id: msgId, role: "agent", reasoning: result.reasoning, schools: result,
         }]);
         if (soundRef.current) playAnswerSound();
-      } catch {
+      } catch (err) {
+        const kind = classifyAnswerError(err);
+        if (kind === "guest_limit") {
+          track("guest_blocked", { category: "guest", label: "limit" });
+          setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
+          return;
+        }
         track("answer_failed", { category: questionCategory(userText),
-          label: "error",
+          label: answerErrorLabel(kind),
           valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
-          text: "多流派对照失败了（可能是图谱首次加载较慢）。点下方重试，或换个问法。",
+          text: kind === "unknown" ? "多流派对照失败了。点下方重试，或换个问法。" : answerErrorText(kind),
         }]);
       } finally { setPending(""); }
     })();
@@ -2194,7 +2210,7 @@ export function App() {
           ...birth, matter: matter.trim(), horizonYears, history,
         });
         track("answer_complete", { category: questionCategory(userText),
-          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          label: result.reasoning.mode === "ai" ? (result.reasoning.modelSource ?? "ai") : "template",
           valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
@@ -2202,13 +2218,19 @@ export function App() {
           id: msgId, role: "agent", reasoning: result.reasoning, oneMatter: result,
         }]);
         if (soundRef.current) playAnswerSound();
-      } catch {
+      } catch (err) {
+        const kind = classifyAnswerError(err);
+        if (kind === "guest_limit") {
+          track("guest_blocked", { category: "guest", label: "limit" });
+          setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
+          return;
+        }
         track("answer_failed", { category: questionCategory(userText),
-          label: "error",
+          label: answerErrorLabel(kind),
           valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
-          text: "一事一断推演失败了（可能是图谱首次加载较慢）。点下方重试，或换个说法。",
+          text: kind === "unknown" ? "一事一断推演失败了。点下方重试，或换个说法。" : answerErrorText(kind),
         }]);
       } finally { setPending(""); }
     })();
@@ -2234,7 +2256,7 @@ export function App() {
           ...birth, question: question?.trim() || undefined, history,
         });
         track("answer_complete", { category: questionCategory(userText),
-          label: result.reasoning.mode === "ai" ? "ai" : "template",
+          label: result.reasoning.mode === "ai" ? (result.reasoning.modelSource ?? "ai") : "template",
           valueBucket: durationBucket(Date.now() - startedAt) });
         const msgId = nextId();
         applyAnswerAnnotations(msgId, result.reasoning);
@@ -2242,13 +2264,19 @@ export function App() {
           id: msgId, role: "agent", reasoning: result.reasoning, consult: result,
         }]);
         if (soundRef.current) playAnswerSound();
-      } catch {
+      } catch (err) {
+        const kind = classifyAnswerError(err);
+        if (kind === "guest_limit") {
+          track("guest_blocked", { category: "guest", label: "limit" });
+          setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
+          return;
+        }
         track("answer_failed", { category: questionCategory(userText),
-          label: "error",
+          label: answerErrorLabel(kind),
           valueBucket: durationBucket(Date.now() - startedAt) });
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
-          text: "命理师会诊失败了（可能是图谱首次加载较慢）。点下方重试，或换个议题。",
+          text: kind === "unknown" ? "命理师会诊失败了。点下方重试，或换个议题。" : answerErrorText(kind),
         }]);
       } finally { setPending(""); }
     })();
@@ -2391,11 +2419,19 @@ export function App() {
         }]);
         if (soundRef.current) playAnswerSound();
       } catch (err) {
+        const kind = classifyAnswerError(err);
+        if (kind === "guest_limit") {
+          track("guest_blocked", { category: "guest", label: "limit" });
+          setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
+          return;
+        }
         const detail = err instanceof Error && err.message
           ? `（${err.message.slice(0, 120)}）` : "";
         setMessages((prev) => [...prev, {
           id: nextId(), role: "agent", error: true,
-          text: `双版对比没生成出来${detail}。点下方重试。`,
+          text: kind === "unknown"
+            ? `双版对比没生成出来${detail}。点下方重试。`
+            : answerErrorText(kind),
         }]);
       } finally { setPending(""); }
     })();
