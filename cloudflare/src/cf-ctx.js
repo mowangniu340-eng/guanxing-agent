@@ -338,7 +338,8 @@ export function makeCtx(env, opts = {}) {
             compressPrompt(prompt, 8000) + schemaHint,
             { signal, deadlineAt, capMs: 120000 });
           const parsed = parseJsonLoose(raw);
-          if (parsed && looksValid(parsed, opts.schema)) return normalize(parsed, opts.schema);
+          if (parsed && looksValid(parsed, opts.schema))
+            return { out: normalize(parsed, opts.schema), source: "jarvis" };
           throw new Error("jarvis JSON 结构不完整");
         };
         const workersAttempt = async () => {
@@ -361,7 +362,8 @@ export function makeCtx(env, opts = {}) {
               const raw = typeof r === "string" ? r
                 : (r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? "");
               const parsed = parseJsonLoose(raw);
-              if (parsed && looksValid(parsed, opts.schema)) return normalize(parsed, opts.schema);
+              if (parsed && looksValid(parsed, opts.schema))
+                return { out: normalize(parsed, opts.schema), source: "workers-ai-llama" };
               lastErr = new Error(parsed ? "模型 JSON 结构不完整" : "模型未输出可解析 JSON");
             } catch (e) { lastErr = e; if (signal.aborted) throw e; }
           }
@@ -369,9 +371,12 @@ export function makeCtx(env, opts = {}) {
         };
         // 双模型竞速：先出有效 JSON 者胜，取消另一路；避免单模型慢尾拖到模板
         try {
-          const result = await Promise.any([jarvisAttempt(), workersAttempt()]);
+          const { out, source } = await Promise.any([jarvisAttempt(), workersAttempt()]);
           raceCtrl.abort();
-          return result;
+          // 模型来源标识（jarvis / workers-ai-llama），供 reasoning 与埋点分桶；
+          // 只记来源类别，不暴露密钥与内部端点
+          this.lastSource = source;
+          return out;
         } catch (e) {
           const errs = e?.errors || [e];
           console.error("ai race failed", errs.map((x) => String(x?.message || x).slice(0, 160)).join(" | "));
