@@ -2011,6 +2011,7 @@ const EVENT_LABELS: Record<string, string> = {
   keypoint_expand: "要点展开", ledger_save: "记入账本",
   ledger_review: "回访确认", tool_open: "工具打开",
   theme_switch: "主题切换", external_click: "外链点击",
+  guest_blocked: "游客撞墙", archive_save: "保存命盘档案",
 };
 const SOURCE_LABELS: Record<string, string> = {
   direct: "直接访问", xiaohongshu: "小红书", v2ex: "V2EX", github: "GitHub",
@@ -2127,7 +2128,19 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
       spark: trend.map((t) => t.questions), compare: cmpWeek.questions },
     { label: "AI 成文率（近7日）",
       value: o.aiSuccessRate === null ? "—" : `${o.aiSuccessRate}%`,
-      sub: `AI ${o.weekAnswerAi} · 完成 ${o.weekAnswerComplete} · 失败 ${o.weekAnswerFailed}` },
+      sub: `AI ${o.weekAnswerAi} · 完成 ${o.weekAnswerComplete} · 失败 ${o.weekAnswerFailed}`
+        + (o.weekFailureBreakdown && Object.keys(o.weekFailureBreakdown).length
+          ? `（${Object.entries(o.weekFailureBreakdown)
+              .map(([k, v]) => `${({ rate_limited: "限流", unavailable: "服务不可用",
+                unauthorized: "未授权", timeout: "超时", network: "网络",
+                unknown: "未知", error: "旧口径" } as Record<string, string>)[k] ?? k} ${v}`)
+              .join(" · ")}）` : "")
+        + (o.weekGuestBlocked ? ` · 游客撞墙 ${o.weekGuestBlocked}` : "")
+        + (o.weekModelBreakdown && Object.keys(o.weekModelBreakdown).length
+          ? ` · 模型 ${Object.entries(o.weekModelBreakdown)
+              .map(([k, v]) => `${({ jarvis: "jarvis", "workers-ai-llama": "Llama兜底",
+                template: "模板", ai: "AI(旧口径)", "unknown-ai": "AI未知来源" } as Record<string, string>)[k] ?? k} ${v}`)
+              .join(" · ")}` : "") },
     { label: "回答完成率（近7日）",
       value: o.answerSuccessRate === null ? "—" : `${o.answerSuccessRate}%`,
       sub: "含模板回退的完成占比" },
