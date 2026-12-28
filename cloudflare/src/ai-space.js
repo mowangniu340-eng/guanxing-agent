@@ -516,6 +516,7 @@ async function enhanceWithAi(ctx, opts) {
       ],
       conclusion,
       mode: "ai",
+      modelSource: ctx.inference?.lastSource ?? "unknown-ai",
       plan,
       brain,
       aiNote: null,
