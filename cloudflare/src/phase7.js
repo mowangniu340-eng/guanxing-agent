@@ -349,6 +349,7 @@ ${b.facts.map((f) => `- ${f}`).join("\n")}
     ancient: { total: 0, items: [] },
     classNotes: { total: 0, items: [] },
     mode,
+    modelSource: mode === "ai" ? (ctx.inference?.lastSource ?? "unknown-ai") : "template",
     plan: master.plan,
     brain: null,
     aiNote,

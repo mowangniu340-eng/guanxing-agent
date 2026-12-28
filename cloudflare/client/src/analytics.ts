@@ -8,7 +8,8 @@ import { getToken } from "./storage";
 export type AnalyticsEventType =
   | "session_enter" | "register" | "login" | "guest_enter" | "chart_cast" | "question_submit"
   | "answer_complete" | "answer_failed" | "keypoint_expand" | "ledger_save"
-  | "ledger_review" | "tool_open" | "theme_switch" | "external_click";
+  | "ledger_review" | "tool_open" | "theme_switch" | "external_click"
+  | "guest_blocked" | "archive_save";
 
 interface QueuedEvent {
   id: string;
@@ -254,4 +255,47 @@ export function initAnalytics(): void {
     sessionStorage.setItem(SESSION_ENTER_KEY, "1");
     track("session_enter", { category: "session", label: "enter" });
   } catch { /* 埋点失败静默 */ }
+}
+
+/** 回答失败错误分类（只记类别枚举，不记错误原文/问题全文）。
+    label 记 error_<kind>，运营观测按 label 分桶看根因。 */
+export type AnswerErrorKind =
+  | "guest_limit" | "rate_limited" | "unavailable" | "unauthorized"
+  | "timeout" | "network" | "unknown";
+
+export function classifyAnswerError(err: unknown): AnswerErrorKind {
+  const e = err as { message?: unknown; status?: unknown; name?: unknown } | null;
+  const msg = typeof e?.message === "string" ? e.message : String(err ?? "");
+  const status = typeof e?.status === "number" ? e.status : 0;
+  if (/游客的一次完整解读已完成/.test(msg)) return "guest_limit";
+  if (status === 429 || /\b429\b|rate.?limit|限流|请求过于频繁|稍后再试/.test(msg))
+    return "rate_limited";
+  if (status === 401 || status === 403
+    || /\b40[13]\b|未登录|登录已过期|unauthorized/i.test(msg))
+    return "unauthorized";
+  if (status === 503 || status === 502 || status === 504
+    || /\b50[234]\b|service_paused|服务不可用|服务暂时|维护/.test(msg))
+    return "unavailable";
+  if (e?.name === "AbortError" || /timeout|timed out|超时/i.test(msg))
+    return "timeout";
+  if (/failed to fetch|network|连接中断|网络/i.test(msg)) return "network";
+  return "unknown";
+}
+
+export const answerErrorLabel = (kind: AnswerErrorKind): string =>
+  `error_${kind}`;
+
+/** 失败时给用户看的人话（限流/不可用明确说稍后再试，不透传原始报错）。 */
+export function answerErrorText(kind: AnswerErrorKind, detail = ""): string {
+  if (kind === "rate_limited")
+    return "现在问的人有点多，服务限流了。稍等一会儿再点下方重试，或换个问法。";
+  if (kind === "unavailable")
+    return "成文服务暂时不可用，稍后再试。点下方重试，或换个问法。";
+  if (kind === "unauthorized")
+    return "登录状态已失效，请重新登录后再问。";
+  if (kind === "timeout")
+    return "这一轮等太久没答上来。点下方重试，或把问题问得更具体些。";
+  if (kind === "network")
+    return "网络连接中断了。检查网络后点下方重试。";
+  return `这一轮没答上来${detail}。点下方重试，或换个问法。`;
 }

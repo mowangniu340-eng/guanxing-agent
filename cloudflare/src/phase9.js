@@ -1116,6 +1116,7 @@ ${citations.map((c, i) => `\u4F9D\u636E${i + 1}\u300C${c.label}\u300D\uFF1A${c.t
     contextLabel,
     found: citations.length > 0 || !!lesson || !!context.caseTitle,
     mode,
+    modelSource: mode === "ai" ? (ctx.inference?.lastSource ?? "unknown-ai") : "template",
     paragraphs: answer.paragraphs,
     followUps: answer.followUps,
     citations,

@@ -9,7 +9,7 @@ export const ANALYTICS_EVENT_TYPES = new Set([
   "session_enter", "register", "login", "guest_enter", "chart_cast",
   "question_submit", "answer_complete", "answer_failed", "keypoint_expand",
   "ledger_save", "ledger_review", "tool_open", "theme_switch",
-  "external_click",
+  "external_click", "guest_blocked", "archive_save",
 ]);
 
 export const ANALYTICS_TRACKING_START_DAY = "2026-12-25";
@@ -259,8 +259,17 @@ const distinctSessions = (rows) =>
 function periodMetrics(rows) {
   const of = (t) => rows.filter((r) => r.event_type === t);
   const complete = sumCount(of("answer_complete"));
-  const ai = sumCount(of("answer_complete").filter((r) => r.label === "ai" ||
+  const ai = sumCount(of("answer_complete").filter((r) =>
+    ["ai", "jarvis", "workers-ai-llama", "unknown-ai"].includes(r.label) ||
     r.category === "ai"));
+  const modelBreakdown = (() => {
+    const m = {};
+    for (const r of of("answer_complete")) {
+      const k = r.label || "unknown";
+      m[k] = (m[k] || 0) + num(r.event_count);
+    }
+    return m;
+  })();
   const failed = sumCount(of("answer_failed"));
   const answerTotal = complete + failed;
   let durationWeighted = 0, durationCount = 0;
@@ -281,6 +290,16 @@ function periodMetrics(rows) {
     ledgerSaves: sumCount(of("ledger_save")),
     ledgerReviews: sumCount(of("ledger_review")),
     answerComplete: complete, answerAi: ai, answerFailed: failed,
+    guestBlocked: sumCount(of("guest_blocked")),
+    modelBreakdown,
+    failureBreakdown: (() => {
+      const m = {};
+      for (const r of of("answer_failed")) {
+        const k = String(r.label || "error").replace(/^error_?/, "") || "unknown";
+        m[k] = (m[k] || 0) + num(r.event_count);
+      }
+      return m;
+    })(),
     aiSuccessRate: pct1(ai, answerTotal),
     answerSuccessRate: pct1(complete, answerTotal),
     avgDurationSec,
@@ -591,6 +610,9 @@ export async function adminAnalytics(db) {
       weekRegisters: weekM.registers, weekLogins: weekM.logins,
       weekAnswerComplete: weekM.answerComplete, weekAnswerAi: weekM.answerAi,
       weekAnswerFailed: weekM.answerFailed,
+      weekGuestBlocked: weekM.guestBlocked,
+      weekFailureBreakdown: weekM.failureBreakdown,
+      weekModelBreakdown: weekM.modelBreakdown,
       aiSuccessRate: weekM.aiSuccessRate,
       answerSuccessRate: weekM.answerSuccessRate,
       avgDurationSec: weekM.avgDurationSec,
