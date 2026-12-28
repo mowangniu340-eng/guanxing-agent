@@ -71,7 +71,7 @@ async function aiAnswer(env, promptArgs, template) {
     } catch (e) { lastErr = lastErr ? new Error(String(lastErr.message||lastErr)+' | '+String(e.message||e)) : e; }
   }
   if (!parsed) { if (lastErr) throw lastErr; return null; }
-  return { mode: 'ai', model, conclusion: String(parsed.conclusion),
+  return { mode: 'ai', model, modelSource: model === (env.JARVIS_MODEL || 'gpt-6.1-sol') && parsed && env.JARVIS_API_KEY && model !== (env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast') ? 'jarvis' : 'workers-ai-llama', conclusion: String(parsed.conclusion),
     plain: String(parsed.plain || template.plain),
     // AI 缺 tag/palaces/arrows 时用模板同位要点回填，保证前端盘面标注完整
     keyPoints: normalizeKeyPoints(parsed.keyPoints, template.keyPoints) };
