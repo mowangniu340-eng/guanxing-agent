@@ -1241,8 +1241,17 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
       style={{ background: "var(--login-bg)" }}>
       <SafeAreaTopScrim backgroundColor="var(--login-scrim)" />
       <LoginBackdrop />
-      {/* 右上角悬浮：GitHub 开源仓库入口（主题按钮左侧）+ 主题切换（点击轮换下一套，全站同步并记住） */}
+      {/* 右上角悬浮：姊妹站问月楼入口 + GitHub 开源仓库入口（主题按钮左侧）+ 主题切换（点击轮换下一套，全站同步并记住） */}
       <div className="login-theme-switch absolute right-4 top-3 z-20 flex items-center gap-1 pt-safe">
+        <a href="https://wenyue.damengmeng.us.ci/?utm_source=guanxing&utm_medium=site&utm_campaign=cross"
+          target="_blank" rel="noopener noreferrer"
+          onClick={() => track("external_click",
+            { category: "external", label: "wenyuelou" })}
+          aria-label="姊妹站问月楼 · 塔罗占卜"
+          title="问月楼 · 塔罗占卜（姊妹站）"
+          className="flex shrink-0 items-center gap-1 px-1.5 py-1.5 text-[13px] tracking-[0.18em] text-[var(--login-dim)] transition-colors hover:text-[var(--login-accent)] active:scale-95">
+          <span aria-hidden="true">☾</span>问月楼
+        </a>
         <a href="https://github.com/mowangniu340-eng/guanxing-agent"
           target="_blank" rel="noopener noreferrer"
           onClick={() => track("external_click",

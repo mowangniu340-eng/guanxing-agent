@@ -16,7 +16,7 @@
 
 ### [🚀 在线体验](https://guanxing.damengmeng.us.ci/?utm_source=github&utm_medium=readme&utm_campaign=launch) · [⚡ 30 秒上手](#quickstart) · [🤖 Agensi Skill](https://www.agensi.io/skills/guanxing-zi-wei-dou-shu-chart-reading-with-evidence) · [⭐ Star 支持](https://github.com/mowangniu340-eng/guanxing-agent)
 
-[备用地址](https://guanxing.mowangniu340.workers.dev) · [紫微星图 MCP](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp) · [方法论](docs/METHODOLOGY.md) · [路线图](#-路线图) · [FAQ](#-faq)
+[备用地址](https://guanxing.mowangniu340.workers.dev) · [☾ 姊妹站问月楼 · 塔罗占卜](https://wenyue.damengmeng.us.ci/?utm_source=guanxing&utm_medium=readme&utm_campaign=cross) · [紫微星图 MCP](https://github.com/mowangniu340-eng/ziwei-xingtu-mcp) · [方法论](docs/METHODOLOGY.md) · [路线图](#-路线图) · [FAQ](#-faq)
 
 如果这个项目对你有帮助，欢迎点一个 ⭐ Star——这是对开源维护最直接的支持。
 
@@ -25,6 +25,8 @@
 > 观星阁是一个开源的紫微斗数 AI 命理 Agent：输入出生日期、时间、性别与城市即可排盘，然后**对着这张命盘对话问答**。每个结论都先查「紫微星图」知识图谱、再由大模型综合三方四正、四化、格局与大限流年成文，并标注依据出处；图谱无依据时明说依据不足，不编造。
 >
 > 定位为**专业命理工具**，传统文化学习与娱乐参考，不构成医疗、投资、婚嫁等重大决策依据。
+>
+> ☾ 姊妹站：[问月楼｜The Midnight Oracle](https://wenyue.damengmeng.us.ci/?utm_source=guanxing&utm_medium=readme&utm_campaign=cross)——沉浸式塔罗占卜（每日运势 / 爱情 / 财富 / 事业 / 梦境 / 2027 年度命运星盘），源码 [midnight-oracle-tarot](https://github.com/mowangniu340-eng/midnight-oracle-tarot)。
 
 
 <a id="quickstart"></a>
