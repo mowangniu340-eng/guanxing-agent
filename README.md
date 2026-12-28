@@ -12,6 +12,7 @@
 [![Cloudflare](https://img.shields.io/badge/Cloudflare-Worker_·_D1_·_Workers_AI-orange.svg)](#-多端部署)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A5_22.5-green.svg)](#-快速开始)
 [![GitHub stars](https://img.shields.io/github/stars/mowangniu340-eng/guanxing-agent?style=social)](https://github.com/mowangniu340-eng/guanxing-agent/stargazers)
+[![M8ven Score](https://m8ven.ai/badge/mcp/mowangniu340-eng-guanxing-agent-mhjcdg?v=89ad20897c5f163bb548d5d6a405f641)](https://m8ven.ai/mcp/mowangniu340-eng-guanxing-agent-mhjcdg?s=readme)
 
 ### [🚀 在线体验](https://guanxing.damengmeng.us.ci/?utm_source=github&utm_medium=readme&utm_campaign=launch) · [⚡ 30 秒上手](#quickstart) · [🤖 Agensi Skill](https://www.agensi.io/skills/guanxing-zi-wei-dou-shu-chart-reading-with-evidence) · [⭐ Star 支持](https://github.com/mowangniu340-eng/guanxing-agent)
 
