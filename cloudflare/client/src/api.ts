@@ -6,6 +6,7 @@ export type ApiRequest<_T, _K extends string> = any;
 import {
   beginGuestReading, endGuestReading, isReadingAction,
 } from "./guest-trial";
+import { isRetryableError } from "./error-text";
 
 async function call(action: string, args: unknown): Promise<any> {
   const streaming = action === "askAgent";
@@ -78,6 +79,23 @@ function stripChartName(args: unknown): unknown {
   return out;
 }
 
+// 工具卡 action（四化因果链/应期/格局图鉴等面板直调）：主对话 runTurn
+// 已有自动重试一次，工具卡此前没有——成文偶发 503/超时就整卡报错。
+// 这里统一自动重试一次；主对话类（analyzeTopic/askAgent/compareSchools
+// 等）不在此列，避免与 runTurn 的重试叠成四轮。游客拦截在
+// beginGuestReading 抛出、不进重试（与 Space 版一致）。
+const TOOL_PANEL_ACTIONS = new Set([
+  "analyzeYingqi", "flyingStars", "decisionSandbox", "chooseDay",
+  "fortuneWarnings", "jiTrace", "verifyDuanyu", "relationshipTimeline",
+  "morningReport", "patternAtlas", "sihuaChain", "yingqiMonthly",
+  "decadeHandover", "careerMap", "wealthCycle", "healthMap",
+  "familyTree", "nobleRadar", "annualReport", "forkSimulator",
+  "yearlyTheater", "dailyFortune", "moodDiaryDay",
+  // 时间层（解读与叠加都算）、定盘校正、师承系列同样自动重试一次
+  "timeLayers", "calibrateChart",
+  "mentorLibrary", "mentorLesson", "mentorAsk",
+]);
+
 // 游客体验一次的统一拦截点（与 Space 版一致，见 guest-trial.ts）。
 export const api: any = new Proxy(rawApi, {
   get(target, prop, receiver) {
@@ -85,11 +103,20 @@ export const api: any = new Proxy(rawApi, {
     if (typeof fn !== "function" || typeof prop !== "string") return fn;
     return async (rawArgs: unknown) => {
       const args = stripChartName(rawArgs);
-      if (!isReadingAction(prop, args))
-        return (fn as (a: unknown) => Promise<unknown>)(args);
+      const call = () => (fn as (a: unknown) => Promise<unknown>)(args);
+      // 自动重试只对瞬时故障（timeout/network/unavailable/unknown）；
+      // 游客拦截/限流/未授权不重试，避免再撞墙或加重限流
+      const callWithRetry = async (): Promise<unknown> => {
+        try { return await call(); } catch (err) {
+          if (!TOOL_PANEL_ACTIONS.has(prop) || !isRetryableError(err)) throw err;
+          await new Promise((r) => setTimeout(r, 800));
+          return call();
+        }
+      };
+      if (!isReadingAction(prop, args)) return callWithRetry();
       const ticket = beginGuestReading();
       try {
-        const result = await (fn as (a: unknown) => Promise<unknown>)(args);
+        const result = await callWithRetry();
         endGuestReading(ticket, true);
         return result;
       } catch (err) {

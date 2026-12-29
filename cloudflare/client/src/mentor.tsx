@@ -7,6 +7,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor?: string }) { return <div aria-hidden style={{ position: "fixed", inset: "0 0 auto 0", height: "env(safe-area-inset-top)", background: backgroundColor, zIndex: 50, pointerEvents: "none" }} />; }
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import type { BirthInput } from "./phase8";
 import {
 LESSONS, LESSON_TIERS, MentorPanel, emptyMentorProgress, loadMentorProgress, saveMentorProgress,
@@ -125,7 +126,7 @@ export function MentorSpace({ initialBirth, initialChart, instanceLabel, exitLab
     setLibraryError("");
     api.mentorLibrary({})
       .then((r) => { libraryCache = r; if (alive) setLibrary(r); })
-      .catch(() => { if (alive) setLibraryError("案例库加载失败（可能是图谱首次加载较慢），请重试。"); });
+      .catch((err) => { if (alive) setLibraryError(toolErrorText(err, "案例库加载")); });
     return () => { alive = false; };
   }, [libraryKey]);
 
@@ -1105,8 +1106,7 @@ function AskDrawer({ birth, lessonId, lessonLabel, selectedCase, contextLabel,
       });
       setThread((prev) => [...prev, { role: "teacher", result }]);
     } catch (err) {
-      setAskError(err instanceof Error && err.message
-        ? err.message : "老师答疑失败（可能是图谱首次加载较慢），请重试。");
+      setAskError(toolErrorText(err, "老师答疑"));
     } finally { setAsking(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); void ask(draft); };

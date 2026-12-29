@@ -95,7 +95,7 @@ const TOOL_LABELS: Record<ToolKey, string> = {
   more: "命盘海报",
   career: "事业命盘地图", wealth: "财运周期表", healthmap: "健康宫位图",
   family: "家族命盘树", noble: "贵人雷达", ledger: "预测账本",
-  annual: "年度报告", archive: "命理档案馆",
+  annual: "2027 年度运势报告", archive: "命理档案馆",
   mood: "情绪-运势日记", fork: "人生分叉模拟器", theater: "流年放映厅",
 };
 interface Msg {
@@ -1533,6 +1533,8 @@ export function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [guest, setGuest] = useState(false);
+  // 2027 年度运势报告传播钩子：入口点选后排盘完成直接打开报告卡
+  const [annualIntent, setAnnualIntent] = useState(false);
   const [trialUsed, setTrialUsed] = useState<boolean>(() => guestTrialUsed());
   const [guideFlash, setGuideFlash] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -1669,11 +1671,18 @@ export function App() {
     setSpotAnn(null); setTimingPick(null);
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setEntering(animOn);
-    // 合盘开场即在对话流里附合盘雷达卡（双人内容只谈双人，不混单人工具）
+    // 合盘开场即在对话流里附合盘雷达卡（双人内容只谈双人，不混单人工具）；
+    // 年度报告入口进来则排盘后直接附 2027 年度运势报告卡（游客简版计入一次解读）
+    const wantAnnual = annualIntent && !p && !(guest && guestTrialUsed());
+    if (wantAnnual) track("tool_open", { label: "annual" });
+    setAnnualIntent(false);
     setMessages(p
       ? [{ id: nextId(), role: "agent", opening: c },
          { id: nextId(), role: "agent", tool: "heming" as ToolKey }]
-      : [{ id: nextId(), role: "agent", opening: c }]);
+      : wantAnnual
+        ? [{ id: nextId(), role: "agent", opening: c },
+           { id: nextId(), role: "agent", tool: "annual" as ToolKey }]
+        : [{ id: nextId(), role: "agent", opening: c }]);
   };
   const reset = () => {
     setBirth(null); setChart(null); setMessages([]); setPending("");
@@ -2019,7 +2028,8 @@ export function App() {
   if (!user && !guest)
     return <LoginScreen starfield={<Starfield animOn={animOn} />}
       onAuthed={(u, token, persist) => void handleAuthed(u, token, persist)}
-      onGuest={handleGuest} guestTrialUsed={trialUsed} notice={oauthNotice} />;
+      onGuest={handleGuest} guestTrialUsed={trialUsed} notice={oauthNotice}
+      onAnnual={() => { setAnnualIntent(true); handleGuest(); }} />;
   // 师承模式独立教学空间：未排盘也可直接进（实例盘用示例盘，空间内可换自己的盘）；
   // 已排盘时实例盘用当前命盘（合盘用甲方盘），返回后对话原样保留
   if (mentorOpen)
@@ -2041,6 +2051,7 @@ export function App() {
       <>
         {accountPanel}
         <BirthEntry onCast={startChart} onEnterMentor={enterMentor}
+          annualIntent={annualIntent} onAnnualIntent={setAnnualIntent}
           animOn={animOn} onAnimChange={setAnimOn}
           soundOn={soundOn} onSoundChange={setSoundOn}
           user={user} notice={authNotice}
@@ -2310,7 +2321,7 @@ export function App() {
     if (/家族命盘树|家族树|家人.*命盘/.test(q)) { openFeature("family"); return; }
     if (/贵人雷达|贵人.*方位|贵人.*时机|我的贵人/.test(q)) { openFeature("noble"); return; }
     if (/预测账本|断语账本|命中率/.test(q)) { openFeature("ledger"); return; }
-    if (/年度报告|流年全景|今年.*报告/.test(q)) { openFeature("annual"); return; }
+    if (/2027.*(年度|运势|报告)|年度运势报告|年度报告|流年全景|今年.*报告/.test(q)) { openFeature("annual"); return; }
     if (/命理档案馆|档案馆|历次解读|解读档案/.test(q)) { openFeature("archive"); return; }
     // 输入里提到多流派/三派对照，直接在对话里出三派对照答案
     if (/多流派|流派对照|三派对照|天纪.*飞星|飞星.*三合/.test(q)) {
@@ -2874,7 +2885,9 @@ export function App() {
       case "noble": return <NobleRadarPanel birth={birth} pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "ledger": return <LedgerPanel />;
-      case "annual": return <AnnualReportPanel birth={birth} pending={!!pending}
+      case "annual": return <AnnualReportPanel birth={birth} chart={chart}
+        guest={guest} onLogin={guest ? exitGuestToLogin : undefined}
+        pending={!!pending}
         onAnnotate={annotatePalaces} onPushReasoning={pushReasoning} />;
       case "archive": return <ArchivePanel currentBirth={!partner ? birth : null} loggedIn={!!user} onPickChart={pickSavedChart} />;
       case "mood": return <MoodDiaryPanel birth={birth} onAnnotate={annotatePalaces} />;
@@ -3672,7 +3685,7 @@ export function App() {
                       { label: "健康宫位图", hint: "健康宫位图，疾厄宫星曜传统部位提醒，只作体质倾向不确诊，卡片进对话流", run: () => openFeature("healthmap") },
                       { label: "家族命盘树", hint: "家族命盘树，录入家人出生信息生成家族关系图，出生信息不保存", run: () => openFeature("family") },
                       { label: "贵人雷达", hint: "贵人雷达，天魁天钺左辅右弼落宫、贵人类型方位与出现时机，卡片进对话流", run: () => openFeature("noble") },
-                      { label: "年度报告", hint: "年度报告，流年全景四领域、逐月曲线与可保存报告卡，卡片进对话流", run: () => openFeature("annual") },
+                      { label: "2027 年度运势报告", hint: "2027 年度运势报告，全年总览、四象限、关键应期月与竖版长图海报，卡片进对话流", run: () => openFeature("annual") },
                     ] },
                     { group: "留存", tools: [
                       { label: "预测账本", hint: "预测账本，记录断语、置信度、到期回访与命中率，本地保存", run: () => openFeature("ledger") },
@@ -3702,7 +3715,7 @@ export function App() {
                     </div>
                   ))}
                   <p className="text-[11px] text-[var(--dim)]">
-                    也可以直接打字触发，如「一事一断：今年换工作」「情绪日记」「人生分叉」「流年放映厅」「年度报告」。
+                    也可以直接打字触发，如「一事一断：今年换工作」「情绪日记」「人生分叉」「流年放映厅」「2027年度运势报告」。
                   </p>
                 </div>
               )}
@@ -4172,9 +4185,12 @@ function BirthTimePicker({ onChange }: { onChange: (time: string, issue: string)
 
 const EXAMPLE_B: Required<Omit<Birth, "name">> = { date: "1990-05-20", time: "09:30", gender: "female", city: "北京" };
 
-function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSoundChange,
+function BirthEntry({ onCast, onEnterMentor, annualIntent, onAnnualIntent,
+  animOn, onAnimChange, soundOn, onSoundChange,
   user, notice, onOpenAccount, onBackToLogin, onReplayTour, savedCharts }: {
   onCast: (b: Birth, c: Chart, p?: { birth: Birth; chart: Chart }) => void;
+  /** 2027 年度运势报告入口意图：选中后排盘完成直接生成报告 */
+  annualIntent: boolean; onAnnualIntent: (v: boolean) => void;
   /** 师承模式独立入口：点即进教学空间（案例库/课程/实例对照/进度），无需先排盘 */
   onEnterMentor: () => void;
   animOn: boolean; onAnimChange: (v: boolean) => void;
@@ -4307,6 +4323,26 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
               ? "两人各排一张盘，看夫妻宫互照、四化互入与契合度，再对着双盘和 Agent 对话分析。"
               : themeDef(theme).copy.entryIntro}
           </p>
+          {mode === "single" && (
+            <button type="button" aria-pressed={annualIntent}
+              aria-label="2027 年度运势报告：排一次盘，看全年事业财运感情应期，填完生日排盘后直接生成报告"
+              onClick={() => onAnnualIntent(!annualIntent)}
+              className={`mt-7 block w-full rounded-2xl border px-4 py-3.5 text-left transition-colors ${annualIntent
+                ? "border-[var(--gold)] bg-[var(--gold)]/12"
+                : "border-[var(--gold)]/45 bg-[linear-gradient(165deg,var(--surface),var(--deep))] hover:border-[var(--gold)]"}`}>
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="font-ziwei-serif text-[17px] font-black tracking-wide text-[var(--gold-bright)]">
+                  2027 年度运势报告
+                </span>
+                <span className="shrink-0 rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
+                  {annualIntent ? "已选中 · 排盘后生成" : "点选开启"}
+                </span>
+              </span>
+              <span className="mt-1 block text-[12px] leading-5 text-[var(--dim)]">
+                排一次盘，看全年事业、财运、感情、健康四象限与关键应期月，还能生成竖版长图海报分享（已隐藏出生信息）。
+              </span>
+            </button>
+          )}
           <div className="mt-8 flex items-center justify-center gap-7 border-b border-[var(--border)]" role="group" aria-label={MENTOR_ENTRY_ENABLED ? "选择模式：单人排盘、双人合盘或师承模式" : "选择模式：单人排盘或双人合盘"}>
             {([["single", "单人排盘"], ["dual", "双人合盘"]] as const).map(([m, label]) => (
               <button key={m} type="button" aria-pressed={mode === m}
@@ -4462,6 +4498,7 @@ function BirthEntry({ onCast, onEnterMentor, animOn, onAnimChange, soundOn, onSo
             {casting ? "排盘中…安星布宫"
               : mode === "dual" ? (first ? "生成双盘，开始合盘" : "下一步：输入乙方生日")
               : timeMode === "calibrate" ? "开始定盘校正（逐轮提问）"
+              : annualIntent ? "排盘并生成 2027 年度运势报告"
               : "开始排盘"}
           </button>
           {mode === "single" ? (

@@ -94,8 +94,8 @@ function domainScore(mutagen, targets, mingPalace, chart) {
   return { score: clamp(score), lines };
 }
 async function buildReasoning(ctx, title, facts, steps, conclusion, citeLabels, enhance, question) {
-  const raw = [];
-  for (const label of citeLabels) raw.push(await citeNode(ctx, label));
+  // 多条依据并行查图（与 Space phase8.ts 一致）；单条失败只少一条依据
+  const raw = await Promise.all(citeLabels.map((label) => citeNode(ctx, label)));
   const citations = dedupeCitations(raw, 14);
   const reasoning = {
     found: citations.length > 0,
@@ -545,6 +545,25 @@ async function nobleRadar(ctx, args, enhance) {
   );
   return { nobles, timingYears, palaces: noblePalaces, reasoning };
 }
+/** 年度报告展示分（与 Space phase8.ts 一致）：内部原始分（clamp 5–95）
+    线性归一化映射到 60–98，相对强弱不变；原始分保留计算口径
+    （排序/综合/逐月触发都不变），报告页与海报只显示映射分 + 等级判语。 */
+const annualDisplayScore = (raw) =>
+  Math.round(60 + (Math.max(5, Math.min(95, raw)) - 5) / 90 * 38);
+function annualGrade(display) {
+  if (display >= 90) return { grade: "甲等", verdict: "进取年" };
+  if (display >= 82) return { grade: "乙等", verdict: "稳进年" };
+  if (display >= 74) return { grade: "丙等", verdict: "蓄力年" };
+  if (display >= 66) return { grade: "丁等", verdict: "守成年" };
+  return { grade: "戊等", verdict: "沉潜年" };
+}
+
+/* ================= 6. 年度报告 =================
+   指定年份流年全景：流年/大限四化、四领域参考分、逐月曲线与
+   关键月份、宜慎清单。报告卡在客户端 Canvas 绘制可保存。
+   游客简版字段 guestPreview 与 Space 客户端简版口径一致：
+   总览 + 一象限（原始分最高领域）+ 应期轴（触发强度前四月），
+   完整版标记需注册；服务端仍返回完整字段，简版只是附加视图。 */
 async function annualReport(ctx, args, enhance) {
   const chart = castChart(args);
   const timeline = fortuneTimeline(args);
@@ -553,94 +572,121 @@ async function annualReport(ctx, args, enhance) {
   const decade = timeline.decades.find((d) => year >= d.startYear && year <= d.endYear) ?? null;
   const yearEntry = timeline.years.find((y) => y.year === year) ?? null;
   const domains = [
-    { name: "\u4E8B\u4E1A", targets: ["\u5B98\u7984\u5BAB", "\u547D\u5BAB"] },
-    { name: "\u8D22\u8FD0", targets: ["\u8D22\u5E1B\u5BAB", "\u7530\u5B85\u5BAB"] },
-    { name: "\u611F\u60C5", targets: ["\u592B\u59BB\u5BAB", "\u798F\u5FB7\u5BAB"] },
-    { name: "\u5065\u5EB7", targets: ["\u75BE\u5384\u5BAB", "\u547D\u5BAB"] }
+    { name: "事业", targets: ["官禄宫", "命宫"] },
+    { name: "财运", targets: ["财帛宫", "田宅宫"] },
+    { name: "感情", targets: ["夫妻宫", "福德宫"] },
+    { name: "健康", targets: ["疾厄宫", "命宫"] },
   ].map((d) => {
-    const yearly = period.yearly ? domainScore(period.yearly.mutagen, d.targets, period.yearly.palace, chart) : { score: 50, lines: [] };
-    const decadal = period.decadal ? domainScore(period.decadal.mutagen, d.targets, period.decadal.palace, chart) : { score: 50, lines: [] };
+    const yearly = period.yearly
+      ? domainScore(period.yearly.mutagen, d.targets, period.yearly.palace, chart)
+      : { score: 50, lines: [] };
+    const decadal = period.decadal
+      ? domainScore(period.decadal.mutagen, d.targets, period.decadal.palace, chart)
+      : { score: 50, lines: [] };
+    const score = clamp(yearly.score * 0.65 + decadal.score * 0.35);
+    const displayScore = annualDisplayScore(score);
+    const { grade, verdict } = annualGrade(displayScore);
     return {
-      name: d.name,
-      targets: d.targets,
-      score: clamp(yearly.score * 0.65 + decadal.score * 0.35),
-      yearlyScore: yearly.score,
-      decadalScore: decadal.score,
-      lines: [...yearly.lines, ...decadal.lines.map((l) => `\u5927\u9650\uFF1A${l}`)]
+      name: d.name, targets: d.targets, score, displayScore, grade,
+      verdict: verdict.replace(/年$/, ""),
+      yearlyScore: yearly.score, decadalScore: decadal.score,
+      lines: [...yearly.lines, ...decadal.lines.map((l) => `大限：${l}`)],
     };
   });
   const months = Array.from({ length: 12 }, (_, i) => {
     const p = periodFortune(args, `${year}-${String(i + 1).padStart(2, "0")}-15`);
-    const s = p.monthly ? domainScore(p.monthly.mutagen, ["\u547D\u5BAB", "\u5B98\u7984\u5BAB", "\u8D22\u5E1B\u5BAB", "\u592B\u59BB\u5BAB"], p.monthly.palace, chart) : { score: 50, lines: [] };
+    const s = p.monthly
+      ? domainScore(p.monthly.mutagen, ["命宫", "官禄宫", "财帛宫", "夫妻宫"], p.monthly.palace, chart)
+      : { score: 50, lines: [] };
     return {
-      month: i + 1,
-      label: `${year}\u5E74${i + 1}\u6708`,
-      stemBranch: p.monthly?.stemBranch ?? "",
-      monthlyMing: p.monthly?.palace ?? "",
-      mutagen: p.monthly?.mutagen ?? [],
-      score: s.score,
-      lines: s.lines
+      month: i + 1, label: `${year}年${i + 1}月`,
+      stemBranch: p.monthly?.stemBranch ?? "", monthlyMing: p.monthly?.palace ?? "",
+      mutagen: p.monthly?.mutagen ?? [], score: s.score, lines: s.lines,
     };
   });
   const bestMonths = [...months].sort((a, b) => b.score - a.score).slice(0, 3);
   const carefulMonths = [...months].sort((a, b) => a.score - b.score).slice(0, 3);
-  const yi = (period.yearly?.mutagen ?? []).filter((m) => m.mutagen !== "\u5FCC").map((m) => `${themeOf(m.palace)}\uFF08${m.star}\u5316${m.mutagen}\u5165${m.palace}\uFF09`);
-  const shen = (period.yearly?.mutagen ?? []).filter((m) => m.mutagen === "\u5FCC").map((m) => `${themeOf(m.palace)}\uFF08${m.star}\u5316\u5FCC\u5165${m.palace}\uFF0C\u51B2${oppositePalace(chart, m.palace)}\uFF09`);
+  const yi = (period.yearly?.mutagen ?? [])
+    .filter((m) => m.mutagen !== "忌")
+    .map((m) => `${themeOf(m.palace)}（${m.star}化${m.mutagen}入${m.palace}）`);
+  const shen = (period.yearly?.mutagen ?? [])
+    .filter((m) => m.mutagen === "忌")
+    .map((m) => `${themeOf(m.palace)}（${m.star}化忌入${m.palace}，冲${oppositePalace(chart, m.palace)}）`);
   const overall = clamp(domains.reduce((a, d) => a + d.score, 0) / domains.length);
+  const overallDisplay = annualDisplayScore(overall);
+  const { grade: overallGrade, verdict: overallVerdict } = annualGrade(overallDisplay);
   const facts = [
-    `${year}\u5E74\u6D41\u5E74${period.yearly?.stemBranch ?? ""}\uFF0C\u6D41\u5E74\u547D\u5BAB\u843D${period.yearly?.palace ?? ""}\uFF1B\u5927\u9650${decade ? `${decade.range[0]}\u2013${decade.range[1]}\u5C81\u884C${decade.palace}` : "\u4FE1\u606F\u4E0D\u53EF\u7528"}\u3002`,
-    `\u6D41\u5E74\u56DB\u5316\uFF1A${(period.yearly?.mutagen ?? []).map((m) => `${m.star}\u5316${m.mutagen}\u5165${m.palace}`).join("\u3001")}\u3002`,
-    `\u56DB\u9886\u57DF\u53C2\u8003\u5206\uFF1A${domains.map((d) => `${d.name}${d.score}`).join("\u3001")}\uFF0C\u7EFC\u5408${overall}\u3002`,
-    `\u5173\u952E\u6708\u4EFD\uFF1A\u987A\u52BF ${bestMonths.map((m) => `${m.month}\u6708(${m.score})`).join("\u3001")}\uFF1B\u7559\u610F ${carefulMonths.map((m) => `${m.month}\u6708(${m.score})`).join("\u3001")}\uFF08\u516C\u5386\u6708\u4EFD\u4E3A\u7EA6\u6570\uFF0C\u6D41\u6708\u4EE5\u519C\u5386\u8BA1\uFF09\u3002`
+    `${year}年流年${period.yearly?.stemBranch ?? ""}，流年命宫落${period.yearly?.palace ?? ""}；大限${decade ? `${decade.range[0]}–${decade.range[1]}岁行${decade.palace}` : "信息不可用"}。`,
+    `流年四化：${(period.yearly?.mutagen ?? []).map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、")}。`,
+    `四领域参考分（展示分映射60–98，相对强弱不变）：${domains.map((d) => `${d.name}${d.displayScore}（${d.grade}·${d.verdict}）`).join("、")}，综合${overallDisplay}（${overallGrade}·${overallVerdict}）。`,
+    `关键应期月（只标流月四化触发位置与强度，不作吉凶断言）：触发较强 ${bestMonths.map((m) => `${m.month}月`).join("、")}；触发偏弱/需留余地 ${carefulMonths.map((m) => `${m.month}月`).join("、")}（公历月份为约数，流月以农历计）。`,
+    `大限四化：${(period.decadal?.mutagen ?? []).map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、") || "信息不可用"}；大限命宫落${period.decadal?.palace ?? ""}，与流年命宫${period.yearly?.palace ?? ""}叠宫合看。`,
   ];
-  const reasoning = await buildReasoning(
-    ctx,
-    `${year}\u5E74\u5EA6\u62A5\u544A`,
-    facts,
+  const reasoning = await buildReasoning(ctx, `${year}年度运势报告`, facts,
+    ["流年/大限四化与命宫落点由 iztro horoscope 确定性给出（年中取样，流年以农历年计）",
+     "领域分=流年领域分×0.65+大限领域分×0.35；领域分规则同事业地图（四化入目标宫加减）",
+     "逐月分=流月四化入命/官/财/夫妻四宫加减，每月15日取样，公历月份为约数",
+     "展示分=内部原始分（5–95）线性映射到60–98，等级按映射分段（甲等进取年/乙等稳进年/丙等蓄力年/丁等守成年/戊等沉潜年），相对强弱与内部计算口径不变"],
     [
-      "\u6D41\u5E74/\u5927\u9650\u56DB\u5316\u4E0E\u547D\u5BAB\u843D\u70B9\u7531 iztro horoscope \u786E\u5B9A\u6027\u7ED9\u51FA\uFF08\u5E74\u4E2D\u53D6\u6837\uFF0C\u6D41\u5E74\u4EE5\u519C\u5386\u5E74\u8BA1\uFF09",
-      "\u9886\u57DF\u5206=\u6D41\u5E74\u9886\u57DF\u5206\xD70.65+\u5927\u9650\u9886\u57DF\u5206\xD70.35\uFF1B\u9886\u57DF\u5206\u89C4\u5219\u540C\u4E8B\u4E1A\u5730\u56FE\uFF08\u56DB\u5316\u5165\u76EE\u6807\u5BAB\u52A0\u51CF\uFF09",
-      "\u9010\u6708\u5206=\u6D41\u6708\u56DB\u5316\u5165\u547D/\u5B98/\u8D22/\u592B\u59BB\u56DB\u5BAB\u52A0\u51CF\uFF0C\u6BCF\u670815\u65E5\u53D6\u6837\uFF0C\u516C\u5386\u6708\u4EFD\u4E3A\u7EA6\u6570"
-    ],
-    [
-      `${year}\u5E74\uFF08\u6D41\u5E74${period.yearly?.stemBranch ?? ""}\uFF09\u7EFC\u5408\u53C2\u8003\u5206${overall}\uFF1A${domains.map((d) => `${d.name}${d.score}`).join("\u3001")}\u3002`,
-      yi.length ? `\u4ECA\u5E74\u5B9C\u501F\u52BF\uFF1A${yi.join("\uFF1B")}\u3002` : "",
-      shen.length ? `\u4ECA\u5E74\u9700\u7559\u610F\uFF1A${shen.join("\uFF1B")}\uFF0C\u8BE5\u9886\u57DF\u7559\u4F59\u5730\u3001\u5FCC\u51B2\u52A8\u3002` : "",
-      `\u987A\u52BF\u6708\u4EFD ${bestMonths.map((m) => `${m.month}\u6708`).join("\u3001")} \u5B9C\u63A8\u8FDB\u5927\u4E8B\uFF1B${carefulMonths.map((m) => `${m.month}\u6708`).join("\u3001")} \u76F8\u5BF9\u4FDD\u5B88\u3002`,
-      "\u5E74\u5EA6\u62A5\u544A\u4E3A\u4F20\u7EDF\u89C6\u89D2\u503E\u5411\u53C2\u8003\uFF0C\u4E0D\u4F5C\u786E\u5B9A\u6027\u65AD\u8A00\uFF1B\u5065\u5EB7\u6295\u8D44\u5A5A\u5AC1\u8BF7\u7ED3\u5408\u73B0\u5B9E\u4E13\u4E1A\u610F\u89C1\u3002"
+      `${year}年（流年${period.yearly?.stemBranch ?? ""}）综合参考分${overallDisplay}（${overallGrade}·${overallVerdict}）：${domains.map((d) => `${d.name}${d.displayScore}（${d.grade}·${d.verdict}）`).join("、")}。`,
+      yi.length ? `今年宜借势：${yi.join("；")}。` : "",
+      shen.length ? `今年需留意：${shen.join("；")}，该领域留余地、忌冲动。` : "",
+      `关键应期月 ${bestMonths.map((m) => `${m.month}月`).join("、")} 流月四化触发较强、${carefulMonths.map((m) => `${m.month}月`).join("、")} 触发偏弱——只标触发位置，不作吉凶断言，安排大事时可对照现实进度。`,
+      "年度报告为传统视角倾向参考，不作确定性断言；健康投资婚嫁请结合现实专业意见。",
     ].filter(Boolean).join("\n\n"),
-    [
-      "\u6D41\u5E74",
-      ...(period.yearly?.mutagen ?? []).map((m) => `\u5316${m.mutagen}\u5165${m.palace}`),
-      period.yearly?.palace ?? "\u547D\u5BAB"
-    ],
+    ["流年", ...(period.yearly?.mutagen ?? []).map((m) => `化${m.mutagen}入${m.palace}`),
+     period.yearly?.palace ?? "命宫"],
     enhance,
-    `\u5E2E\u6211\u505A${year}\u5E74\u5E74\u5EA6\u62A5\u544A\uFF1A\u6D41\u5E74\u5168\u666F\u3001\u4E8B\u4E1A\u8D22\u8FD0\u611F\u60C5\u5065\u5EB7\u56DB\u9886\u57DF\u3001\u5173\u952E\u6708\u4EFD\u3001\u5B9C\u4E0E\u614E\u3002\u53EA\u8C08\u503E\u5411\uFF0C\u5065\u5EB7\u6295\u8D44\u5A5A\u5AC1\u4E0D\u4F5C\u786E\u5B9A\u6027\u65AD\u8A00`
-  );
+    `帮我做${year}年年度运势报告：全年综合总览判语加说人话、四个领域象限、关键应期月（只标触发不作吉凶断言）、大限流年叠宫、宜与慎。只谈倾向，不作确定性断言`);
+  // 游客简版（与 Space 客户端简版同口径）：总览 + 一象限 + 应期轴。
+  // 一象限 = 原始分最高领域（Space topDomain 按 score 排序）；其余象限锁定。
+  // 应期轴 = 触发强度（|逐月分-50| + 落宫信号数×6）前四月，按月份序。
+  const topDomain = [...domains].sort((a, b) => b.score - a.score)[0];
+  const triggerMonths = [...months]
+    .map((m) => ({ ...m, strength: Math.abs(m.score - 50) + m.lines.length * 6 }))
+    .sort((a, b) => b.strength - a.strength)
+    .slice(0, 4)
+    .sort((a, b) => a.month - b.month)
+    .map((m) => ({
+      month: m.month, label: m.label, stemBranch: m.stemBranch,
+      monthlyMing: m.monthlyMing, score: m.score, strength: m.strength,
+    }));
+  const guestPreview = {
+    overview: {
+      year, overall, overallDisplay, overallGrade, overallVerdict,
+      yearlyStemBranch: period.yearly?.stemBranch ?? "",
+      yearlyMing: period.yearly?.palace ?? "",
+    },
+    domain: topDomain,
+    lockedDomains: domains.filter((d) => d.name !== topDomain.name).map((d) => d.name),
+    triggerMonths,
+    bestMonths: bestMonths.map((m) => m.month),
+    carefulMonths: carefulMonths.map((m) => m.month),
+    fullVersionRequiresRegistration: true,
+  };
   return {
-    year,
-    age: yearEntry?.age ?? 0,
+    year, age: yearEntry?.age ?? 0,
     yearlyStemBranch: period.yearly?.stemBranch ?? "",
     yearlyMing: period.yearly?.palace ?? "",
     yearlyMutagen: period.yearly?.mutagen ?? [],
     decadalPalace: decade?.palace ?? "",
     decadalRange: decade?.range ?? [0, 0],
     decadalStemBranch: period.decadal?.stemBranch ?? "",
-    overall,
-    domains,
-    months,
+    decadalMing: period.decadal?.palace ?? "",
+    decadalMutagen: period.decadal?.mutagen ?? [],
+    overall, overallDisplay, overallGrade, overallVerdict, domains, months,
     bestMonths: bestMonths.map((m) => m.month),
     carefulMonths: carefulMonths.map((m) => m.month),
-    yi,
-    shen,
-    palaces: [.../* @__PURE__ */ new Set([
-      period.yearly?.palace ?? "\u547D\u5BAB",
-      ...(period.yearly?.mutagen ?? []).map((m) => m.palace)
-    ])],
-    reasoning
+    yi, shen,
+    palaces: [...new Set([period.yearly?.palace ?? "命宫",
+      ...(period.yearly?.mutagen ?? []).map((m) => m.palace)])],
+    guestPreview,
+    reasoning,
   };
 }
 export {
+  annualDisplayScore,
+  annualGrade,
   annualReport,
   careerMap,
   familyTree,
