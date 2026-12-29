@@ -53,16 +53,22 @@ export function combinedSignal(signal, deadlineAt, capMs) {
 // 未绑定 GRAPH 时回退 D1（本地 dev）。D1 只留账号/用户数据。
 const graphCache = new Map();
 let graphQueue = [], graphTimer = null;
-export function graphQuery(env, text, params, signal) {
+export function graphQuery(env, text, params, signal, deadlineAt) {
   const key = text + '\u0000' + JSON.stringify(params);
   if (graphCache.has(key)) return Promise.resolve(graphCache.get(key));
   return new Promise((resolve, reject) => {
-    graphQueue.push({ env, text, params, key, resolve, reject });
+    graphQueue.push({ env, text, params, key, resolve, reject, signal, deadlineAt });
     if (!graphTimer) graphTimer = setTimeout(async () => {
       const batch = graphQueue; graphQueue = []; graphTimer = null;
       try {
+        // 图谱查询带超时 signal（单批上限 15s，且不超过调用方 deadline），
+        // 避免图谱服务慢尾无上限挂住整卡；超时由调用方隔离回退。
+        const batchDeadline = Math.min(...batch.map((q) => q.deadlineAt || Infinity));
+        const fetchSignal = combinedSignal(batch[0].signal,
+          Number.isFinite(batchDeadline) ? batchDeadline : undefined, 15000);
         const res = await batch[0].env.GRAPH.fetch('https://graph.internal/batch', {
           method: 'POST', headers: { 'content-type': 'application/json' },
+          signal: fetchSignal,
           body: JSON.stringify({ queries: batch.map((q) => ({ text: q.text, params: q.params })) }),
         });
         const data = await res.json().catch(() => ({}));
@@ -81,7 +87,7 @@ export function dbOf(ctx) {
   return {
     async all(q) {
       throwIfExpired(ctx.signal, ctx.deadlineAt);
-      if (ctx.GRAPH) return graphQuery(ctx, q.text, q.params, ctx.signal);
+      if (ctx.GRAPH) return graphQuery(ctx, q.text, q.params, ctx.signal, ctx.deadlineAt);
       const stmt = DB.prepare(mapSql(q.text));
       const bound = q.params.length ? stmt.bind(...q.params) : stmt;
       const r = await bound.all();
