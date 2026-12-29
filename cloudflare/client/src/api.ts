@@ -22,7 +22,7 @@ async function call(action: string, args: unknown): Promise<any> {
       let i; while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue;
         const ev = JSON.parse(line);
-        if (ev.type === "skeleton") window.dispatchEvent(new CustomEvent("guanxing:ask-skeleton", { detail: ev.reasoning }));
+        // skeleton 事件仅作流式保活，不展示图谱骨架；成文完成直接出完整解读
         if (ev.type === "final") final = ev;
       }
     }
