@@ -578,14 +578,33 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
   const load = async (force = false) => {
     if (!force && chainCache.has(cacheKey)) { setResult(chainCache.get(cacheKey)!); return; }
     setLoading(true); setError("");
-    try {
-      const r = await api.sihuaChain({ ...birth, star: star || undefined, today: fmtInputDate(new Date()) });
-      chainCache.set(cacheKey, r);
-      setResult(r);
-      setStepIdx(0);
-    } catch {
-      setError("因果链追踪失败（可能是图谱首次加载较慢），请重试。");
-    } finally { setLoading(false); }
+    // 自动重试一次；两次都失败按真实原因分类报错，不再一律误报图谱加载
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await api.sihuaChain({ ...birth, star: star || undefined, today: fmtInputDate(new Date()) });
+        chainCache.set(cacheKey, r);
+        setResult(r);
+        setStepIdx(0);
+        lastErr = null;
+        break;
+      } catch (e) {
+        lastErr = e;
+        if (attempt === 0) await new Promise((res) => setTimeout(res, 800));
+      }
+    }
+    if (lastErr) {
+      const status = (lastErr as { status?: number })?.status;
+      const msg = String((lastErr as Error)?.message || "");
+      setError(status === 429
+        ? "因果链追踪失败：现在问的人有点多，服务限流了，稍等一会儿再重试。"
+        : status === 401 || status === 403
+          ? "因果链追踪失败：登录状态已失效，请重新登录后再试。"
+          : /超时|timeout|abort/i.test(msg)
+            ? "因果链追踪失败：本轮推演超时，请重试。"
+            : "因果链追踪失败：服务暂时不可用，请重试。");
+    }
+    setLoading(false);
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
