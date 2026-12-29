@@ -6,7 +6,7 @@ import { castChart, dailyFortune, fortuneTimeline } from './cast-space.js';
 import {
   askReasoning, hemingReasoning, palaceReasoning, timingFacts, topicReasoning,
 } from './graph-reasoning.js';
-import { enhanceWithAi } from './ai-space.js';
+import { enhanceWithAi, safeEnhance, templateReasoning } from './ai-space.js';
 import { detectTimingQuestion, scanTimingDual } from './timing.js';
 import { analyzeYingqi, calibrateChart, compareSchools } from './phase4.js';
 import { chooseDay, decisionSandbox, flyingStars, fortuneWarnings } from './phase5.js';
@@ -48,11 +48,53 @@ export async function handleActions(req, env) {
   const { action, args = {} } = await req.json();
   const ctx = makeCtx(env);
   const db = env.DB;
-  const enhance = (chart, chartB) => (reasoning, question) =>
-    enhanceWithAi(ctx, { chart, chartB, question, reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus });
+  // 预算口径与 Space actions.ts 一致：action 入口起算总闸（Space 52s，CF 工具卡 50s），
+  // deadline 贯穿 ctx（图谱查询/citeNode 子预算）与 enhanceWithAi（成文/补查）；
+  // safeEnhance 保证成文超时/失败时确定性结果照常出、模板回退而非整卡报错。
+  const budget = (ms = 50000) => {
+    const deadlineAt = Date.now() + ms;
+    return { deadlineAt, bctx: makeCtx(env, { deadlineAt }) };
+  };
+  const enhanceWith = ({ deadlineAt, bctx }, chart, chartB, extra = {}) =>
+    (reasoning, question) => safeEnhance(
+      () => enhanceWithAi(bctx, { chart, chartB, question, reasoning,
+        history: args.history, brain: args.brain, focus: args.schoolFocus,
+        deadlineAt, ...extra }),
+      reasoning);
   const tool = async (fn, chartB) => {
+    const b = budget(50000);
     const chart = toChart(args);
-    return json(await fn(ctx, args, enhance(chart, chartB)));
+    let captured = null;
+    const baseEnhance = enhanceWith(b, chart, chartB);
+    const enhance = (reasoning, question) => {
+      captured = reasoning;
+      return baseEnhance(reasoning, question);
+    };
+    let timer;
+    try {
+      // 55s 硬顶兜底：deadline 贯穿下正常应在 50s 内以模板/AI 结果返回；
+      // 万一某段 await 不认 deadline 挂住，超时也用已捕获的确定性 reasoning
+      // 模板回退（200），不拖到平台掐断成 503。
+      const result = await Promise.race([
+        fn(b.bctx, args, enhance),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const e = new Error('工具预算超时');
+            e.name = 'TimeoutError';
+            reject(e);
+          }, 55000);
+        }),
+      ]);
+      return json(result);
+    } catch (e) {
+      if (captured && (e?.name === 'TimeoutError' || e?.name === 'AbortError')) {
+        console.error('tool timeout fallback', action,
+          String(e?.message || e).slice(0, 200));
+        return json({ reasoning: templateReasoning(captured, undefined,
+          'AI 成文超时，已回退模板拼装') });
+      }
+      throw e;
+    } finally { clearTimeout(timer); }
   };
 
   switch (action) {
@@ -63,17 +105,18 @@ export async function handleActions(req, env) {
     case 'dailyFortune':
       return json(dailyFortune(birthOf(args), args.atDate));
     case 'explainPalace': {
+      const b = budget();
       const chart = toChart(args);
-      const reasoning = await palaceReasoning(ctx, chart, args.palace);
-      return json({ reasoning: await enhanceWithAi(ctx, {
-        chart, question: `讲讲我的${args.palace}，结合三方四正与四化综合分析`,
-        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
+      const reasoning = await palaceReasoning(b.bctx, chart, args.palace);
+      return json({ reasoning: await enhanceWith(b, chart)(
+        reasoning, `讲讲我的${args.palace}，结合三方四正与四化综合分析`) });
     }
     case 'analyzeTopic': {
+      const b = budget();
       const chart = args.year
         ? castChart({ ...birthOf(args), atDate: `${args.year}-06-15` })
         : toChart(args);
-      const reasoning = await topicReasoning(ctx, chart, args.topic);
+      const reasoning = await topicReasoning(b.bctx, chart, args.topic);
       const y = args.year;
       if (y) reasoning.focusYear = y;
       const questions = {
@@ -87,13 +130,13 @@ export async function handleActions(req, env) {
           : '我当前的大限运势如何：大限宫位与大限四化叠加本命综合分析',
         pattern: '解读一下我命盘的格局：命中格局与命宫三方四正、四化如何配合',
       };
-      return json({ reasoning: await enhanceWithAi(ctx, {
-        chart, question: questions[args.topic] || questions.overview,
-        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
+      return json({ reasoning: await enhanceWith(b, chart)(
+        reasoning, questions[args.topic] || questions.overview) });
     }
     case 'analyzeHeming': {
+      const b = budget();
       const chartA = toChart(args.a), chartB = toChart(args.b);
-      const reasoning = await hemingReasoning(ctx, chartA, chartB, args.focus);
+      const reasoning = await hemingReasoning(b.bctx, chartA, chartB, args.focus);
       const timingTopic = args.question ? detectTimingQuestion(args.question) : null;
       if (timingTopic) {
         const scan = scanTimingDual(chartA, chartB, timingTopic, new Date().getFullYear(), 10);
@@ -114,9 +157,8 @@ export async function handleActions(req, env) {
         wealth: '看看我们两人的财运与生活配合：财帛宫、田宅宫与四化互入（不作投资断言）',
         yearly: '看看我们今年的相处运势：双方当前大限流年背景下合盘综合看，只谈倾向',
       };
-      return json({ chartA, chartB, reasoning: await enhanceWithAi(ctx, {
-        chart: chartA, chartB, question: args.question || questions[args.focus] || questions.overview,
-        reasoning, history: args.history, brain: args.brain, focus: args.schoolFocus }) });
+      return json({ chartA, chartB, reasoning: await enhanceWith(b, chartA, chartB)(
+        reasoning, args.question || questions[args.focus] || questions.overview) });
     }
     case 'askAgent': {
       // 提问永不 503：38s 硬预算，图谱/模型真取消，超时或异常一律 200 模板兜底。
@@ -237,9 +279,9 @@ export async function handleActions(req, env) {
       }
     }
     // 四期
-    case 'calibrateChart': return json(await calibrateChart(ctx, args));
+    case 'calibrateChart': return json(await calibrateChart(budget().bctx, args));
     case 'analyzeYingqi': return tool(analyzeYingqi);
-    case 'compareSchools': return json(await compareSchools(ctx, args));
+    case 'compareSchools': return json(await compareSchools(budget().bctx, args));
     // 五期
     case 'flyingStars': args.palace ??= '命宫'; return tool(flyingStars);
     case 'decisionSandbox': args.windowYears ??= 3; return tool(decisionSandbox);
@@ -250,29 +292,32 @@ export async function handleActions(req, env) {
     case 'oneMatter': args.horizonYears ??= 3; return tool(oneMatter);
     case 'verifyDuanyu': return tool(verifyDuanyu);
     case 'relationshipTimeline': {
+      const b = budget();
       const chartA = toChart(args.a), chartB = toChart(args.b);
-      return json(await relationshipTimeline(ctx, args, enhance(chartA, chartB)));
+      return json(await relationshipTimeline(b.bctx, args, enhanceWith(b, chartA, chartB)));
     }
     case 'morningReport': return tool(morningReport);
     // 七期
-    case 'consultMasters': return json(await consultMasters(ctx, args));
+    case 'consultMasters': return json(await consultMasters(budget().bctx, args));
     case 'patternAtlas': return tool(patternAtlas);
     case 'sihuaChain': {
       // 因果链较短成文预算（45s 含图谱引用）：超时回退模板，不拖到平台掐断整卡报错
       const chainDeadlineAt = Date.now() + 45000;
       const chainCtx = makeCtx(env, { deadlineAt: chainDeadlineAt });
       const chart = toChart(args);
-      const chainEnhance = (reasoning, question) => enhanceWithAi(chainCtx, {
-        chart, question, reasoning, history: args.history, brain: args.brain,
-        focus: args.schoolFocus, deadlineAt: chainDeadlineAt });
+      const chainEnhance = (reasoning, question) => safeEnhance(
+        () => enhanceWithAi(chainCtx, {
+          chart, question, reasoning, history: args.history, brain: args.brain,
+          focus: args.schoolFocus, deadlineAt: chainDeadlineAt }),
+        reasoning);
       return json(await sihuaChain(chainCtx, args, chainEnhance));
     }
     case 'yingqiMonthly': return tool(yingqiMonthly);
     case 'timeLayers': {
+      const b = budget();
       const chart = toChart(args);
-      return json(await timeLayers(ctx, args, args,
-        (reasoning, question) => enhanceWithAi(ctx, {
-          chart, question, reasoning, history: args.history }),
+      return json(await timeLayers(b.bctx, args, args,
+        enhanceWith(b, chart, undefined, { brain: undefined, focus: undefined }),
         args.interpret ?? true));
     }
     case 'decadeHandover': return tool(decadeHandover);
@@ -289,24 +334,24 @@ export async function handleActions(req, env) {
     case 'mentorLesson':
       return json(await mentorLesson(ctx, birthOf(args), args.lessonId || 'l1'));
     case 'mentorAsk':
-      return json(await mentorAsk(ctx, birthOf(args), args.question, {
+      return json(await mentorAsk(budget().bctx, birthOf(args), args.question, {
         lessonId: args.lessonId, caseTitle: args.caseTitle,
         caseDesc: args.caseDesc, caseFocus: args.caseFocus,
       }, args.history ?? []));
     case 'moodDiaryDay':
       return json(await moodDiaryDay(ctx, birthOf(args), args.diaryDate));
     case 'forkSimulator': {
+      const b = budget();
       const chart = toChart(args);
-      return json(await forkSimulator(ctx, birthOf(args), { domainA: 'career', domainB: 'overall', horizonYears: 10, ...args },
-        (reasoning, question) => enhanceWithAi(ctx, {
-          chart, question, reasoning, history: args.history })));
+      return json(await forkSimulator(b.bctx, birthOf(args), { domainA: 'career', domainB: 'overall', horizonYears: 10, ...args },
+        enhanceWith(b, chart, undefined, { brain: undefined, focus: undefined })));
     }
     case 'yearlyTheater': {
+      const b = budget();
       const chart = toChart(args);
-      return json(await yearlyTheater(ctx, birthOf(args),
+      return json(await yearlyTheater(b.bctx, birthOf(args),
         args.startYear ?? new Date().getFullYear(), args.spanYears ?? 10,
-        (reasoning, question) => enhanceWithAi(ctx, {
-          chart, question, reasoning, history: args.history })));
+        enhanceWith(b, chart, undefined, { brain: undefined, focus: undefined })));
     }
     // 账号：登录界面 + 用户单独管理
     case 'authRegister': {

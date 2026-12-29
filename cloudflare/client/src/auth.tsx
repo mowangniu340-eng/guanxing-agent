@@ -1076,10 +1076,12 @@ export function OAuthButtons({ linkToken, boundProviders, dark, persist, onNotic
   );
 }
 
-export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
+export function LoginScreen({ onAuthed, onGuest, onAnnual, guestTrialUsed, notice }: {
   starfield: ReactNode;
   onAuthed: (user: AuthUser, token: string, persist: boolean) => void;
   onGuest: () => void;
+  /** 2027 年度运势报告入口：游客进入并在排盘后直接生成简版报告。 */
+  onAnnual?: () => void;
   /** 本机游客体验（排盘 + 一次完整解读）是否已用完，用完只引导注册/登录。 */
   guestTrialUsed: boolean;
   /** 第三方授权回调失败等外部提示，进页即显示在表单上方。 */
@@ -1409,6 +1411,29 @@ export function LoginScreen({ onAuthed, onGuest, guestTrialUsed, notice }: {
             </div>
             <OAuthButtons linkToken="" dark persist={persist}
               onNotice={(msg) => setError(msg)} />
+            {onAnnual && (
+              <button type="button" disabled={busy}
+                aria-label="2027 年度运势报告：排一次盘，看全年事业财运感情应期，游客可先看简版"
+                onClick={() => {
+                  if (guestTrialUsed) {
+                    setTab("register");
+                    setError("游客体验已用完，注册后可生成完整版 2027 年度运势报告。");
+                  } else onAnnual();
+                }}
+                className="mt-6 block w-full rounded-2xl border border-[var(--login-accent)]/45 bg-[var(--login-accent)]/[0.07] px-4 py-3.5 text-left transition-colors hover:border-[var(--login-accent)] disabled:opacity-60">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-ziwei-serif text-[17px] font-black tracking-wide text-[var(--login-bright)]">
+                    2027 年度运势报告
+                  </span>
+                  <span className="shrink-0 rounded-full bg-[var(--login-accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--login-btn-text)]">
+                    游客简版
+                  </span>
+                </span>
+                <span className="mt-1 block text-[12px] leading-5 text-[var(--login-dim)]">
+                  排一次盘，看全年事业、财运、感情应期；完整版与长图海报注册后解锁。
+                </span>
+              </button>
+            )}
             {guestTrialUsed ? (
               <p role="status"
                 className="mt-5 rounded-lg border border-[var(--login-accent)]/30 bg-[var(--login-accent)]/[0.06] px-3.5 py-2.5 text-center text-[13px] leading-6 text-[var(--login-ink-2)]">

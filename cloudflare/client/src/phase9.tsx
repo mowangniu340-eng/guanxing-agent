@@ -5,6 +5,7 @@
 // 学习进度与日记按当前账号隔离存储，不含出生信息原文。
 import { useEffect, useMemo, useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { readData, writeData } from "./storage";
 import { LectureHall, type HallChart, type SavedQuote } from "./lecture-hall";
 import {
@@ -146,7 +147,7 @@ export function MentorPanel({ birth, onAnnotate, chart = null, instanceName = "�
   const { result, loading, error, retry } = usePanel(
     mentorCache, `${birthKey(birth)}|${lessonId}`,
     () => api.mentorLesson({ ...birth, lessonId }),
-    "师承课堂生成失败（可能是图谱首次加载较慢），请重试。");
+    "师承课堂");
   const saveProgress = (patch: Partial<MentorProgress>) => {
     // 与存储里最新进度合并，避免覆盖教学空间刚记的案例浏览记录
     const next = { ...loadMentorProgress(), ...patch };
@@ -539,8 +540,8 @@ export function MoodDiaryPanel({ birth, onAnnotate }: {
       ]);
       setNote("");
       onAnnotate(`流日命宫落${day.palace}`, [day.palace, "福德宫"], true);
-    } catch {
-      setFormError("流日运势推算失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setFormError(toolErrorText(err, "流日运势推算"));
     } finally { setSaving(false); }
   };
   const monthEntries = useMemo(
@@ -716,8 +717,8 @@ export function ForkPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       });
       setResult(r);
       onAnnotate("分叉推演涉及宫位", r.palaces, true);
-    } catch {
-      setFormError("分叉推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setFormError(toolErrorText(err, "分叉推演"));
     } finally { setLoading(false); }
   };
   const pathCard = (p: ForkResult["pathA"], tag: string) => (
@@ -870,7 +871,7 @@ export function TheaterPanel({ birth, pending, onAnnotate, onPushReasoning }: {
   const { result, loading, error, retry } = usePanel(
     theaterCache, `${birthKey(birth)}|${startYear}`,
     () => api.yearlyTheater({ ...birth, startYear, spanYears: 10 }),
-    "流年放映厅推演失败（可能是图谱首次加载较慢），请重试。");
+    "流年放映厅");
   return (
     <PanelShell title="流年放映厅" badge="专业版 · 未来10年逐年推演 · 关键年标注"
       intro="逐年流年卡片序列：干支、大限、流年命宫、四化落宫与综合参考分；进取年、蓄力年、大限交接、化忌入命自动标注。点卡片在盘面标注该年宫位。"

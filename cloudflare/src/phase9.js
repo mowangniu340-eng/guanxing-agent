@@ -53,8 +53,8 @@ const MAJOR_STARS = [
   "\u7834\u519B"
 ];
 async function buildReasoning(ctx, title, facts, steps, conclusion, citeLabels, enhance, question, extraCitations = []) {
-  const raw = [];
-  for (const label of citeLabels) raw.push(await citeNode(ctx, label));
+  // 多条依据并行查图（与 Space phase9.ts 一致）；单条失败只少一条依据
+  const raw = await Promise.all(citeLabels.map((label) => citeNode(ctx, label)));
   const citations = dedupeCitations([...raw, ...extraCitations], 14);
   const reasoning = {
     found: citations.length > 0,
@@ -1103,7 +1103,7 @@ ${citations.map((c, i) => `\u4F9D\u636E${i + 1}\u300C${c.label}\u300D\uFF1A${c.t
 - \u672F\u8BED\u7B2C\u4E00\u6B21\u51FA\u73B0\u7D27\u8DDF\u4E00\u53E5\u4EBA\u8BDD\u89E3\u91CA\uFF1B\u8A00\u7B80\u610F\u8D45\uFF0C\u4E00\u822C 2-3 \u6BB5\u8BB2\u5B8C\uFF0C\u4E0D\u5806\u780C\u3002
 - \u5065\u5EB7\u3001\u6295\u8D44\u3001\u5A5A\u5AC1\u53EA\u8C08\u7ED3\u6784\u4E0E\u503E\u5411\uFF0C\u4E0D\u4F5C\u786E\u5B9A\u6027\u65AD\u8A00\u3002
 - \u7B80\u4F53\u4E2D\u6587\u3002`,
-          timeout_secs: 120
+          timeout_secs: 120, deadlineAt: ctx.deadlineAt
         }
       );
       answer = out;
@@ -1439,8 +1439,7 @@ async function moodDiaryDay(ctx, input, date) {
   }
   score = clamp(score);
   const hint = score >= 66 ? "\u6D41\u65E5\u504F\u987A\uFF1A\u5FC3\u60C5\u5BB9\u6613\u88AB\u70B9\u4EAE\uFF0C\u9002\u5408\u4E3B\u52A8\u63A8\u8FDB\u4E0E\u793E\u4EA4\u3002" : score >= 54 ? "\u6D41\u65E5\u5E73\u7A33\u504F\u987A\uFF1A\u6309\u8BA1\u5212\u8D70\uFF0C\u5C0F\u786E\u5E78\u591A\u5728\u65E5\u5E38\u91CC\u3002" : score >= 44 ? "\u6D41\u65E5\u4E2D\u5E73\uFF1A\u60C5\u7EEA\u591A\u7531\u4E8B\u60C5\u672C\u8EAB\u51B3\u5B9A\uFF0C\u8BB0\u5F55\u4E0B\u6765\u6B63\u597D\u6821\u9A8C\u3002" : score >= 34 ? "\u6D41\u65E5\u504F\u7D27\uFF1A\u5BB9\u6613\u70E6\u8E81\u6216\u75B2\u60EB\uFF0C\u5B9C\u51CF\u8D1F\u3001\u65E9\u4F11\u606F\uFF0C\u5C11\u505A\u60C5\u7EEA\u5316\u51B3\u5B9A\u3002" : "\u6D41\u65E5\u660E\u663E\u627F\u538B\uFF1A\u628A\u671F\u5F85\u653E\u4F4E\uFF0C\u7167\u987E\u8EAB\u4F53\u4E0E\u7761\u7720\uFF0C\u660E\u5929\u518D\u6218\u3002";
-  const raw = [];
-  for (const label of ["\u798F\u5FB7\u5BAB", "\u547D\u5BAB"]) raw.push(await citeNode(ctx, label));
+  const raw = await Promise.all(["\u798F\u5FB7\u5BAB", "\u547D\u5BAB"].map((label) => citeNode(ctx, label)));
   return {
     date: p.date,
     stemBranch: daily?.stemBranch ?? "",

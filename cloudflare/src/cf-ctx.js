@@ -365,6 +365,7 @@ export async function sensenovaComplete(env, system, prompt, opts = {}) {
 }
 
 export function makeCtx(env, opts = {}) {
+  const ctxDeadlineAt = opts.deadlineAt;
   return {
     DB: env.DB,
     GRAPH: env.GRAPH,
@@ -373,7 +374,7 @@ export function makeCtx(env, opts = {}) {
     deadlineAt: opts.deadlineAt,
     inference: {
       async complete(prompt, opts = {}) {
-        const deadlineAt = opts.deadlineAt || Date.now() + 150000;
+        const deadlineAt = opts.deadlineAt || ctxDeadlineAt || Date.now() + 150000;
         throwIfExpired(opts.signal, deadlineAt);
         const schemaHint = opts.schema
           ? `\n\n只输出一个 JSON 对象，不要解释、不要代码块，结构严格如下（注释是字段要求，不要写进 JSON）：\n${describeSchema(opts.schema)}`

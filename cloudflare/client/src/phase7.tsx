@@ -3,8 +3,9 @@
 // 四化因果链追踪（单步推进+盘面联动）/ 应期精确到月 / 大限交接推演。
 // 视觉与三层回答口径与前六期一致（深色墨底+金色、专业判语+说人话、
 // 依据可展开、盘面因果标注联动）。分数为透明规则参考分，只谈倾向。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { ConclusionCard, KeyPointRows, SelfCheckView } from "./conclusion-card";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
@@ -369,8 +370,8 @@ export function PatternAtlasPanel({ birth, pending, onAnnotate, onPushReasoning 
       setResult(r);
       setOpenName(r.patterns[0]?.name ?? null);
       setLitStep(0);
-    } catch {
-      setError("格局图鉴生成失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "格局图鉴"));
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -574,37 +575,24 @@ export function SihuaChainPanel({ birth, star, onStarChange, pending, onAnnotate
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [stepIdx, setStepIdx] = useState(0);
+  const loadSeq = useRef(0);
 
   const load = async (force = false) => {
     if (!force && chainCache.has(cacheKey)) { setResult(chainCache.get(cacheKey)!); return; }
+    const seq = ++loadSeq.current;
     setLoading(true); setError("");
-    // 自动重试一次；两次都失败按真实原因分类报错，不再一律误报图谱加载
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await api.sihuaChain({ ...birth, star: star || undefined, today: fmtInputDate(new Date()) });
-        chainCache.set(cacheKey, r);
-        setResult(r);
-        setStepIdx(0);
-        lastErr = null;
-        break;
-      } catch (e) {
-        lastErr = e;
-        if (attempt === 0) await new Promise((res) => setTimeout(res, 800));
-      }
-    }
-    if (lastErr) {
-      const status = (lastErr as { status?: number })?.status;
-      const msg = String((lastErr as Error)?.message || "");
-      setError(status === 429
-        ? "因果链追踪失败：现在问的人有点多，服务限流了，稍等一会儿再重试。"
-        : status === 401 || status === 403
-          ? "因果链追踪失败：登录状态已失效，请重新登录后再试。"
-          : /超时|timeout|abort/i.test(msg)
-            ? "因果链追踪失败：本轮推演超时，请重试。"
-            : "因果链追踪失败：服务暂时不可用，请重试。");
-    }
-    setLoading(false);
+    try {
+      // api 层对工具卡已自动重试一次；等待期只显示推演文案，
+      // 成文完成直接出完整因果链，不先出中间模板。
+      const r = await api.sihuaChain({ ...birth, star: star || undefined, today: fmtInputDate(new Date()) });
+      chainCache.set(cacheKey, r);
+      if (loadSeq.current !== seq) return; // 已切换星曜，旧结果不覆盖
+      setResult(r);
+      setStepIdx(0);
+    } catch (err) {
+      if (loadSeq.current !== seq) return;
+      setError(toolErrorText(err, "因果链追踪"));
+    } finally { if (loadSeq.current === seq) setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -887,8 +875,8 @@ export function YingqiMonthlyPanel({ birth, pending, onAnnotate, onPushReasoning
     setLoading(true); setError("");
     try {
       setResult(await api.yingqiMonthly({ ...birth, events, today: fmtInputDate(new Date()) }));
-    } catch {
-      setError("应期到月推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "应期到月推演"));
     } finally { setLoading(false); }
   };
 
@@ -1054,8 +1042,8 @@ export function DecadeHandoverPanel({ birth, pending, onAnnotate, onPushReasonin
       const r = await api.decadeHandover({ ...birth, startYear: year, today: fmtInputDate(new Date()) });
       handoverCache.set(key, r);
       setResult(r);
-    } catch {
-      setError("大限交接推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "大限交接推演"));
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps

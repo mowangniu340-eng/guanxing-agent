@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cssToken, cssTokenRgba } from "./theme";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 
@@ -182,8 +183,8 @@ export function JiTracePanel({ birth, pending, onAnnotate, onPushReasoning }: {
       const r = await api.jiTrace({ ...birth, today: fmtInputDate(new Date()) });
       jiCache.set(cacheKey, r);
       setResult(r);
-    } catch {
-      setError("化忌溯源失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "化忌溯源"));
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -452,8 +453,8 @@ export function DuanyuPanel({ birth, pending, onAnnotate, onPushReasoning }: {
     setLoading(true); setError("");
     try {
       setResult(await api.verifyDuanyu({ ...birth, claim: c }));
-    } catch {
-      setError("断语鉴定失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "断语鉴定"));
     } finally { setLoading(false); }
   };
 
@@ -569,8 +570,8 @@ export function RelationshipTimelinePanel({ birthA, birthB, pending, onAnnotate,
       relCache.set(cacheKey, r);
       setResult(r);
       setOpenYear(r.sweetestYear);
-    } catch {
-      setError("关系时间线推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "关系时间线推演"));
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -823,8 +824,8 @@ export function MorningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       const r = await api.morningReport({ ...birth, today: fmtInputDate(new Date()) });
       morningCache.set(cacheKey, r);
       setResult(r);
-    } catch {
-      setError("晨报生成失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "晨报生成"));
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -5,10 +5,12 @@
 import { useEffect, useRef, useState } from "react";
 import { cssToken } from "./theme";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 import { readData, writeData, isLoggedInScope, getToken } from "./storage";
 import { track } from "./analytics";
+import type { Chart } from "./fortune";
 
 export interface BirthInput { date: string; time: string; gender: "male" | "female"; city?: string }
 type Reasoning = ApiResponse<typeof api, "askAgent">["reasoning"];
@@ -85,9 +87,11 @@ export function CitationsFold({ citations }: { citations: Reasoning["citations"]
 }
 
 export function PanelShell({ title, badge, intro, loading, error, onRetry, children,
-  retryLabel = "重新推演", loadingLabel = "推演中…", loadingText = "正在查图谱依据并推演…" }: {
+  retryLabel = "重新推演", loadingLabel = "推演中…", loadingText = "正在查图谱依据并推演…",
+  hideRetry = false }: {
   title: string; badge: string; intro: string;
   loading: boolean; error: string; onRetry: () => void; children: React.ReactNode;
+  hideRetry?: boolean;
   retryLabel?: string; loadingLabel?: string; loadingText?: string;
 }) {
   return (
@@ -95,10 +99,12 @@ export function PanelShell({ title, badge, intro, loading, error, onRetry, child
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-ziwei-serif text-base font-bold">{title}</h3>
         <span className="rounded-full bg-[var(--gold)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">{badge}</span>
-        <button type="button" disabled={loading} onClick={onRetry}
-          className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
-          {loading ? loadingLabel : retryLabel}
-        </button>
+        {!hideRetry && (
+          <button type="button" disabled={loading} onClick={onRetry}
+            className="ml-auto rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--dim)] hover:border-[var(--gold)] hover:text-[var(--gold)] disabled:opacity-50">
+            {loading ? loadingLabel : retryLabel}
+          </button>
+        )}
       </div>
       <p className="mt-1 text-[13px] leading-5 text-[var(--dim)]">{intro}</p>
       {loading && <p className="mt-3 text-sm text-[var(--dim)]" aria-live="polite">{loadingText}</p>}
@@ -124,7 +130,7 @@ export function usePanel<T>(cache: Map<string, T>, key: string, load: () => Prom
       const r = await load();
       cache.set(key, r);
       setResult(r);
-    } catch { setError(errText); }
+    } catch (err) { setError(toolErrorText(err, errText)); }
     finally { setLoading(false); }
   };
   useEffect(() => { void run(); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,7 +225,7 @@ export function CareerMapPanel({ birth, pending, onAnnotate, onPushReasoning }: 
   onPushReasoning: (askText: string, reasoning: Reasoning) => void;
 }) {
   const { result, loading, error, retry } = usePanel(careerCache, birthKey(birth),
-    () => api.careerMap({ ...birth }), "事业命盘地图生成失败（可能是图谱首次加载较慢），请重试。");
+    () => api.careerMap({ ...birth }), "事业命盘地图");
   return (
     <PanelShell title="事业命盘地图" badge="官禄三方四正 · 行业方向 · 高峰期"
       intro="官禄宫三方四正逐宫看强弱，主星词典给适合行业方向，大限事业分找高峰期。只谈倾向，不替你做职业决定。"
@@ -267,7 +273,7 @@ export function WealthCyclePanel({ birth, pending, onAnnotate, onPushReasoning }
   onPushReasoning: (askText: string, reasoning: Reasoning) => void;
 }) {
   const { result, loading, error, retry } = usePanel(wealthCache, birthKey(birth),
-    () => api.wealthCycle({ ...birth }), "财运周期表生成失败（可能是图谱首次加载较慢），请重试。");
+    () => api.wealthCycle({ ...birth }), "财运周期表");
   const windowStyle: Record<string, string> = {
     "进财窗口": "bg-[var(--ke)] text-white", "破财留意": "bg-[var(--vermillion)] text-white",
     "禄忌交战": "bg-[var(--gold)] text-[var(--on-accent)]", "平稳": "bg-[var(--surface-2)] text-[var(--dim)]",
@@ -316,7 +322,7 @@ export function HealthMapPanel({ birth, pending, onAnnotate, onPushReasoning }: 
   onPushReasoning: (askText: string, reasoning: Reasoning) => void;
 }) {
   const { result, loading, error, retry } = usePanel(healthCache, birthKey(birth),
-    () => api.healthMap({ ...birth }), "健康宫位图生成失败（可能是图谱首次加载较慢），请重试。");
+    () => api.healthMap({ ...birth }), "健康宫位图");
   return (
     <PanelShell title="健康宫位图" badge="疾厄宫 · 传统部位提醒 · 不确诊"
       intro="疾厄宫星曜按传统对应给体质倾向提醒，三方四正联动看，未来10年化忌触发年份单独标出。不是医学诊断，不适请就医。"
@@ -411,8 +417,8 @@ export function FamilyTreePanel({ birth, pending, onAnnotate, onPushReasoning }:
       });
       setResult(r);
       onAnnotate("家族命盘树", r.palaces, true);
-    } catch {
-      setError("家族命盘树生成失败（请核对家人出生日期，或图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(`${toolErrorText(err, "家族命盘树")}（也请核对家人出生日期）`);
     } finally { setLoading(false); }
   };
   return (
@@ -543,7 +549,7 @@ export function NobleRadarPanel({ birth, pending, onAnnotate, onPushReasoning }:
   onPushReasoning: (askText: string, reasoning: Reasoning) => void;
 }) {
   const { result, loading, error, retry } = usePanel(nobleCache, birthKey(birth),
-    () => api.nobleRadar({ ...birth }), "贵人雷达生成失败（可能是图谱首次加载较慢），请重试。");
+    () => api.nobleRadar({ ...birth }), "贵人雷达");
   return (
     <PanelShell title="贵人雷达" badge="魁钺辅弼 · 类型/方位/时机"
       intro="天魁天钺左辅右弼落宫定位贵人类型、出现场景与传统方位，再扫未来10年贵人触发年份。方位只作传统参考，不必刻意改向。"
@@ -968,7 +974,12 @@ export function LedgerPanel() {
   );
 }
 
-/* ================= 7. 年度报告 ================= */
+/* ================= 7. 年度运势报告（2027 传播钩子） =================
+   复用 annualReport 服务端（流年/大限四化、四象限参考分、逐月流月）：
+   全年总览判语+说人话、四象限、关键应期月（只标触发不作吉凶断言）、
+   大限流年叠宫；竖版长图海报 Canvas 本地绘制（盘面缩略+四象限+应期轴
+   +站点短链 UTM），隐藏出生信息（不画日期/时间/城市/姓名）。
+   游客简版：总览+一象限+应期轴+简版海报，完整版引导注册。 */
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   let line = "";
@@ -979,8 +990,68 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   if (line) lines.push(line);
   return lines;
 }
-function drawAnnual(canvas: HTMLCanvasElement, r: AnnualResult) {
-  const W = 1080, H = 1440;
+
+export const ANNUAL_YEAR = 2027;
+const ANNUAL_SHARE_URL =
+  "guanxing.damengmeng.us.ci/?utm_source=poster&utm_medium=share&utm_campaign=annual2027";
+const DOMAIN_PLAIN: Record<string, string> = {
+  "事业": "换工作、升职、职责变化看这里",
+  "财运": "收入、存款、置业节奏看这里",
+  "感情": "关系推进与相处模式看这里",
+  "健康": "体质倾向与作息提醒，只提醒不诊断",
+};
+
+/** CF 接口适配：服务端未返回展示分/等级判语/大限四化时按同一公式
+    补齐（原始分 5–95 → 展示分 60–98，等级分段与 Space 服务端一致）；
+    服务端补齐字段后以服务端值为准。 */
+const annualDisplayScore = (raw: number): number =>
+  Math.round(60 + (Math.max(5, Math.min(95, raw)) - 5) / 90 * 38);
+function annualGrade(display: number): { grade: string; verdict: string } {
+  if (display >= 90) return { grade: "甲等", verdict: "进取年" };
+  if (display >= 82) return { grade: "乙等", verdict: "稳进年" };
+  if (display >= 74) return { grade: "丙等", verdict: "蓄力年" };
+  if (display >= 66) return { grade: "丁等", verdict: "守成年" };
+  return { grade: "戊等", verdict: "沉潜年" };
+}
+function normalizeAnnual(r: AnnualResult): AnnualResult {
+  const domains = (r.domains ?? []).map((d: AnnualResult["domains"][number]) => {
+    if (typeof d.displayScore === "number" && d.grade) return d;
+    const displayScore = annualDisplayScore(d.score ?? 50);
+    const { grade, verdict } = annualGrade(displayScore);
+    return { ...d, displayScore, grade, verdict: verdict.replace(/年$/, "") };
+  });
+  const overallDisplay = typeof r.overallDisplay === "number"
+    ? r.overallDisplay : annualDisplayScore(r.overall ?? 50);
+  const g = annualGrade(overallDisplay);
+  return {
+    ...r, domains, overallDisplay,
+    overallGrade: r.overallGrade || g.grade,
+    overallVerdict: r.overallVerdict || g.verdict,
+    decadalMutagen: r.decadalMutagen ?? [],
+  };
+}
+
+/** 关键应期月：按流月四化触发强度（偏离中位+落宫信号数）取前四，只标触发。 */
+function triggerMonths(r: AnnualResult) {
+  return [...r.months]
+    .map((m) => ({ ...m, strength: Math.abs(m.score - 50) + m.lines.length * 6 }))
+    .sort((a, b) => b.strength - a.strength)
+    .slice(0, 4)
+    .sort((a, b) => a.month - b.month);
+}
+
+const GRID_BRANCHES_ANNUAL = ["巳", "午", "未", "申", "辰", "酉", "卯", "戌", "寅", "丑", "子", "亥"];
+const GRID_POS: Record<string, [number, number]> = {
+  "巳": [0, 0], "午": [1, 0], "未": [2, 0], "申": [3, 0],
+  "辰": [0, 1], "酉": [3, 1], "卯": [0, 2], "戌": [3, 2],
+  "寅": [0, 3], "丑": [1, 3], "子": [2, 3], "亥": [3, 3],
+};
+
+function drawAnnualPoster(
+  canvas: HTMLCanvasElement, r: AnnualResult, chart: Chart,
+  size: "9:16" | "3:4", guest: boolean,
+) {
+  const W = 1080, H = size === "9:16" ? 1920 : 1440;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -988,190 +1059,417 @@ function drawAnnual(canvas: HTMLCanvasElement, r: AnnualResult) {
     INK = cssToken("--text", "#f3ecdc"), DIM = cssToken("--dim", "#b8b2a4"),
     TRACK = cssToken("--border", "#2c2a24"), PANEL = cssToken("--surface-2", "#2d2417"),
     KE = cssToken("--ke", "#4d8a72"), JI = cssToken("--vermillion", "#d4655a");
+  const SERIF = "'Noto Serif SC', 'Songti SC', serif";
+  const triggers = triggerMonths(r);
+  const triggerSet = new Set(triggers.map((m) => m.month));
+  const topDomain = [...r.domains].sort((a, b) => b.score - a.score)[0];
+
   ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
   ctx.strokeRect(36, 36, W - 72, H - 72);
   ctx.textAlign = "center";
   ctx.fillStyle = GOLD;
-  ctx.font = "700 34px 'Noto Serif SC', 'Songti SC', serif";
-  ctx.fillText("观 星 阁 · 年 度 报 告", W / 2, 120);
+  ctx.font = `700 32px ${SERIF}`;
+  ctx.fillText("观 星 阁 · GUANXING", W / 2, 112);
   ctx.fillStyle = INK;
-  ctx.font = "900 92px 'Noto Serif SC', 'Songti SC', serif";
-  ctx.fillText(`${r.year} ${r.yearlyStemBranch}`, W / 2, 235);
-  ctx.font = "400 32px sans-serif"; ctx.fillStyle = DIM;
-  ctx.fillText(`流年命宫落${r.yearlyMing} · 大限${r.decadalRange[0]}–${r.decadalRange[1]}岁行${r.decadalPalace}`, W / 2, 295);
-  // 综合分圆环
-  const cx = W / 2, cy = 470, rad = 105;
-  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-  ctx.strokeStyle = TRACK; ctx.lineWidth = 20; ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + (r.overall / 100) * Math.PI * 2);
-  ctx.strokeStyle = GOLD; ctx.stroke();
-  ctx.fillStyle = INK;
-  ctx.font = "900 84px 'Noto Serif SC', serif";
-  ctx.fillText(String(r.overall), cx, cy + 30);
-  ctx.font = "400 26px sans-serif"; ctx.fillStyle = DIM;
-  ctx.fillText("综合参考分", cx, cy + 155);
-  // 四领域
-  let y = 690;
-  ctx.textAlign = "left";
-  for (const d of r.domains) {
-    ctx.fillStyle = INK; ctx.font = "700 34px sans-serif";
-    ctx.fillText(d.name, 110, y);
-    ctx.fillStyle = PANEL;
-    ctx.beginPath(); ctx.roundRect(210, y - 26, 620, 26, 13); ctx.fill();
-    ctx.fillStyle = d.score >= 62 ? KE : d.score < 42 ? JI : GOLD;
-    ctx.beginPath(); ctx.roundRect(210, y - 26, Math.max(26, 620 * d.score / 100), 26, 13); ctx.fill();
-    ctx.fillStyle = GOLD; ctx.font = "700 34px sans-serif";
-    ctx.fillText(String(d.score), 860, y);
-    y += 62;
-  }
-  // 逐月曲线
-  y += 26;
-  ctx.fillStyle = DIM; ctx.font = "400 26px sans-serif";
-  ctx.fillText("逐月运势曲线（流月参考分）", 110, y);
-  y += 24;
-  const chartH = 150, chartW = W - 220;
-  const pts = r.months.map((m, i) => ({
-    x: 110 + (chartW / 11) * i, y: y + chartH - (m.score / 100) * chartH, m,
-  }));
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 4; ctx.beginPath();
-  pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-  ctx.stroke();
-  ctx.textAlign = "center";
-  for (const p of pts) {
-    ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
-    ctx.fillStyle = r.bestMonths.includes(p.m.month) ? KE
-      : r.carefulMonths.includes(p.m.month) ? JI : GOLD;
-    ctx.fill();
-    ctx.fillStyle = DIM; ctx.font = "400 22px sans-serif";
-    ctx.fillText(`${p.m.month}月`, p.x, y + chartH + 36);
-  }
-  y += chartH + 92;
+  ctx.font = `900 ${size === "9:16" ? 84 : 72}px ${SERIF}`;
+  ctx.fillText(`${r.year} 年度运势报告`, W / 2, size === "9:16" ? 212 : 196);
+  ctx.font = "400 30px sans-serif"; ctx.fillStyle = DIM;
+  ctx.fillText(
+    `流年${r.yearlyStemBranch} · 流年命宫落${r.yearlyMing} · 大限${r.decadalRange[0]}–${r.decadalRange[1]}岁行${r.decadalPalace}`,
+    W / 2, size === "9:16" ? 266 : 244);
+
+  // 全年总览：综合分 + 判语 + 说人话
+  let y = size === "9:16" ? 330 : 292;
+  ctx.fillStyle = GOLD; ctx.font = `900 64px ${SERIF}`;
+  ctx.fillText(String(r.overallDisplay), W / 2 - 300, y + 58);
+  ctx.font = "400 24px sans-serif"; ctx.fillStyle = DIM;
+  ctx.fillText("综合参考分", W / 2 - 300, y + 96);
+  ctx.fillStyle = GOLD; ctx.font = `700 26px ${SERIF}`;
+  ctx.fillText(`${r.overallGrade} · ${r.overallVerdict}`, W / 2 - 300, y + 132);
   ctx.textAlign = "left";
   const summary = r.reasoning.summary || r.reasoning.conclusion.split("\n")[0] || "";
-  ctx.fillStyle = GOLD; ctx.font = "700 32px 'Noto Serif SC', serif";
-  for (const line of wrapText(ctx, summary, W - 220).slice(0, 3)) {
-    ctx.fillText(line, 110, y); y += 46;
+  ctx.fillStyle = GOLD; ctx.font = `700 32px ${SERIF}`;
+  let sy = y + 8;
+  for (const line of wrapText(ctx, summary, 560).slice(0, 3)) {
+    ctx.fillText(line, W / 2 - 160, sy); sy += 44;
   }
   if (r.reasoning.summaryPlain) {
-    ctx.fillStyle = INK; ctx.font = "400 28px sans-serif";
-    for (const line of wrapText(ctx, `说人话：${r.reasoning.summaryPlain}`, W - 220).slice(0, 3)) {
-      ctx.fillText(line, 110, y); y += 42;
+    ctx.fillStyle = INK; ctx.font = "400 27px sans-serif";
+    for (const line of wrapText(ctx, `说人话：${r.reasoning.summaryPlain}`, 560).slice(0, 3)) {
+      ctx.fillText(line, W / 2 - 160, sy + 6); sy += 40;
     }
   }
-  ctx.fillStyle = DIM; ctx.font = "400 23px sans-serif"; ctx.textAlign = "center";
-  ctx.fillText("传统文化参考 · 只谈倾向 · 健康投资婚嫁不作确定性断言", W / 2, H - 76);
+  y = Math.max(y + 140, sy + 24);
+
+  // 盘面缩略：十二宫格（只画宫名与主星，不含出生信息）
+  const grid = size === "9:16" ? 600 : 452;
+  const cell = grid / 4;
+  const gx = (W - grid) / 2;
+  const byBranch = new Map(chart.palaces.map((p) => [p.branch, p]));
+  ctx.textAlign = "center";
+  for (const branch of GRID_BRANCHES_ANNUAL) {
+    const pos = GRID_POS[branch];
+    const p = byBranch.get(branch);
+    if (!pos || !p) continue;
+    const x = gx + pos[0] * cell, yy = y + pos[1] * cell;
+    const isYearly = p.name === r.yearlyMing;
+    const isDecadal = p.name === r.decadalPalace;
+    ctx.fillStyle = isYearly ? PANEL : BG;
+    ctx.fillRect(x + 3, yy + 3, cell - 6, cell - 6);
+    ctx.strokeStyle = isYearly ? GOLD : TRACK;
+    ctx.lineWidth = isYearly ? 3 : 1.5;
+    ctx.strokeRect(x + 3, yy + 3, cell - 6, cell - 6);
+    ctx.fillStyle = isYearly ? GOLD : INK;
+    ctx.font = `700 ${size === "9:16" ? 27 : 24}px ${SERIF}`;
+    ctx.fillText(p.name, x + cell / 2, yy + cell * 0.34);
+    ctx.fillStyle = DIM;
+    ctx.font = `400 ${size === "9:16" ? 23 : 20}px sans-serif`;
+    const stars = p.majorStars.map((s) => s.name).join("·") || "借对宫";
+    ctx.fillText(stars.slice(0, 7), x + cell / 2, yy + cell * 0.58);
+    if (isYearly || isDecadal) {
+      ctx.fillStyle = GOLD; ctx.font = "700 21px sans-serif";
+      ctx.fillText(isYearly && isDecadal ? "流年命宫 · 大限" : isYearly ? "流年命宫" : "大限宫",
+        x + cell / 2, yy + cell * 0.82);
+    }
+  }
+  // 中央格
+  ctx.fillStyle = PANEL;
+  ctx.fillRect(gx + cell + 3, y + cell + 3, cell * 2 - 6, cell * 2 - 6);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
+  ctx.strokeRect(gx + cell + 3, y + cell + 3, cell * 2 - 6, cell * 2 - 6);
+  ctx.fillStyle = GOLD; ctx.font = `900 ${size === "9:16" ? 54 : 44}px ${SERIF}`;
+  ctx.fillText(`${r.year}`, W / 2, y + grid / 2 - 6);
+  ctx.fillStyle = DIM; ctx.font = "400 24px sans-serif";
+  ctx.fillText(`${chart.fiveElementsClass} · 命宫${chart.soulPalaceBranch}`, W / 2, y + grid / 2 + 38);
+  y += grid + (size === "9:16" ? 44 : 30);
+
+  // 四象限 2×2（游客简版只亮一象限，其余锁定）
+  const boxW = (W - 220 - 24) / 2;
+  const boxH = size === "9:16" ? 168 : 132;
+  r.domains.forEach((d, i) => {
+    const x = 110 + (i % 2) * (boxW + 24);
+    const yy = y + Math.floor(i / 2) * (boxH + 20);
+    const locked = guest && topDomain !== undefined && d.name !== topDomain.name;
+    ctx.fillStyle = PANEL;
+    ctx.beginPath(); ctx.roundRect(x, yy, boxW, boxH, 18); ctx.fill();
+    ctx.strokeStyle = TRACK; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.fillStyle = INK; ctx.font = `700 34px ${SERIF}`;
+    ctx.fillText(d.name, x + 28, yy + 50);
+    ctx.textAlign = "right";
+    ctx.fillStyle = locked ? DIM : GOLD; ctx.font = `900 44px ${SERIF}`;
+    ctx.fillText(locked ? "？" : String(d.displayScore), x + boxW - 28, yy + 54);
+    ctx.textAlign = "left";
+    if (locked) {
+      ctx.fillStyle = DIM; ctx.font = "400 25px sans-serif";
+      ctx.fillText("注册解锁完整版", x + 28, yy + 102);
+    } else {
+      ctx.fillStyle = TRACK;
+      ctx.beginPath(); ctx.roundRect(x + 28, yy + 72, boxW - 56, 16, 8); ctx.fill();
+      ctx.fillStyle = d.displayScore >= 82 ? KE : d.displayScore < 66 ? JI : GOLD;
+      ctx.beginPath();
+      ctx.roundRect(x + 28, yy + 72, Math.max(16, (boxW - 56) * (d.displayScore - 60) / 38), 16, 8);
+      ctx.fill();
+      ctx.fillStyle = GOLD; ctx.font = `700 24px ${SERIF}`;
+      const hint = DOMAIN_PLAIN[d.name] ?? "";
+      ctx.fillText(`${d.grade} · ${d.verdict}`, x + 28, yy + boxH - 24);
+      ctx.fillStyle = DIM; ctx.font = "400 24px sans-serif";
+      ctx.fillText(hint.slice(0, 12), x + 190, yy + boxH - 24);
+    }
+  });
+  y += boxH * 2 + 20 + (size === "9:16" ? 48 : 32);
+
+  // 应期轴：12 月触发强度点，只标触发
+  ctx.textAlign = "left";
+  ctx.fillStyle = DIM; ctx.font = "400 26px sans-serif";
+  ctx.fillText("关键应期月 · 只标触发，不作吉凶断言", 110, y);
+  y += 44;
+  const axisW = W - 220;
+  ctx.strokeStyle = TRACK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(110, y); ctx.lineTo(110 + axisW, y); ctx.stroke();
+  ctx.textAlign = "center";
+  r.months.forEach((m, i) => {
+    const x = 110 + (axisW / 11) * i;
+    const hot = triggerSet.has(m.month);
+    ctx.beginPath(); ctx.arc(x, y, hot ? 13 : 7, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? GOLD : DIM; ctx.fill();
+    ctx.fillStyle = hot ? GOLD : DIM;
+    ctx.font = `${hot ? "700" : "400"} 23px sans-serif`;
+    ctx.fillText(`${m.month}月`, x, y + 44);
+  });
+  y += 84;
+  ctx.fillStyle = GOLD; ctx.font = `700 30px ${SERIF}`;
+  ctx.fillText(`应期触发：${triggers.map((m) => `${m.month}月`).join(" · ")}`, W / 2, y);
+
+  // 页脚：站点短链 UTM + 隐藏出生信息
+  ctx.fillStyle = INK;
+  let linkSize = 27;
+  ctx.font = `700 ${linkSize}px sans-serif`;
+  while (ctx.measureText(ANNUAL_SHARE_URL).width > W - 180 && linkSize > 16) {
+    linkSize -= 1;
+    ctx.font = `700 ${linkSize}px sans-serif`;
+  }
+  ctx.fillText(ANNUAL_SHARE_URL, W / 2, H - 108);
+  ctx.fillStyle = DIM; ctx.font = "400 23px sans-serif";
+  ctx.fillText("排一次盘，看全年事业财运感情应期 · 已隐藏出生信息 · 传统文化参考，只谈倾向",
+    W / 2, H - 64);
 }
 
 const annualCache = new Map<string, AnnualResult>();
-export function AnnualReportPanel({ birth, pending, onAnnotate, onPushReasoning }: {
-  birth: BirthInput; pending: boolean; onAnnotate: AnnotateFn;
+export function AnnualReportPanel({ birth, chart, guest, onLogin, pending, onAnnotate, onPushReasoning }: {
+  birth: BirthInput; chart: Chart; guest?: boolean; onLogin?: () => void;
+  pending: boolean; onAnnotate: AnnotateFn;
   onPushReasoning: (askText: string, reasoning: Reasoning) => void;
 }) {
-  const thisYear = new Date().getFullYear();
-  const [year, setYear] = useState(thisYear);
-  const [saved, setSaved] = useState(false);
+  const [year, setYear] = useState(ANNUAL_YEAR);
+  const [saved, setSaved] = useState("");
   const [ledgerNote, setLedgerNote] = useState("");
+  const [shareNote, setShareNote] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const key = `${birthKey(birth)}|${year}`;
   const { result, loading, error, retry } = usePanel(annualCache, key,
-    () => api.annualReport({ ...birth, year }), "年度报告生成失败（可能是图谱首次加载较慢），请重试。");
+    () => api.annualReport({ ...birth, year }).then(normalizeAnnual), "年度运势报告");
   useEffect(() => {
-    if (result && canvasRef.current) drawAnnual(canvasRef.current, result);
-  }, [result]);
+    if (result && canvasRef.current)
+      drawAnnualPoster(canvasRef.current, result, chart, "9:16", !!guest);
+  }, [result, chart, guest]);
+
+  const downloadPoster = (size: "9:16" | "3:4") => {
+    if (!result) return;
+    const off = document.createElement("canvas");
+    drawAnnualPoster(off, result, chart, size, !!guest);
+    downloadCanvas(off, `${result.year}年度运势报告-${size === "9:16" ? "竖版长图" : "小红书3比4"}.png`);
+    setSaved(size);
+    setTimeout(() => setSaved(""), 2600);
+  };
+  const copyShare = async () => {
+    if (!result) return;
+    const text = `我刚排了 ${result.year} 年度运势报告：综合参考分 ${result.overallDisplay}（${result.overallGrade}·${result.overallVerdict}），四象限和关键应期月都有，盘面已隐藏出生信息。`
+      + `你也来排一次盘看看 → https://${ANNUAL_SHARE_URL}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareNote("分享文案已复制，粘贴到小红书/朋友圈即可。");
+    } catch {
+      setShareNote(text);
+    }
+  };
+
+  const triggers = result ? triggerMonths(result) : [];
+  const triggerSet = new Set(triggers.map((m) => m.month));
+  const topDomain = result
+    ? [...result.domains].sort((a, b) => b.score - a.score)[0] : undefined;
+
   return (
-    <PanelShell title="年度报告" badge="流年全景 · 四领域 · 可保存"
-      intro="指定年份流年全景：四领域参考分、逐月曲线、关键月份与宜慎清单，报告卡可保存图片（不含出生信息）。"
-      loading={loading} error={error} onRetry={retry}>
-      <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="选择报告年份">
-        {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
-          <button key={y} type="button" onClick={() => setYear(y)} aria-pressed={year === y}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-bold tabular-nums ${year === y
-              ? "bg-[var(--gold)] text-[var(--on-accent)]"
-              : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
-            {y}年{y === thisYear ? "（今年）" : ""}
-          </button>
-        ))}
-      </div>
+    <PanelShell title={`${ANNUAL_YEAR} 年度运势报告`} badge="AI 综合分析"
+      intro={guest
+        ? "游客简版：全年总览 + 一象限 + 关键应期月，简版海报可直接保存分享；注册后解锁完整四象限、叠宫细节与完整版海报。"
+        : "全年总览判语+说人话、事业/财运/感情/健康四象限、关键应期月（只标触发）、大限流年叠宫；竖版长图海报一键保存，已隐藏出生信息。"}
+      loading={loading} error={error} onRetry={retry} hideRetry={!!guest && !!result}
+      loadingText="正在叠大限流年、查图谱依据并生成年度报告…">
+      {!guest && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="选择报告年份">
+          {[ANNUAL_YEAR - 1, ANNUAL_YEAR, ANNUAL_YEAR + 1].map((yy) => (
+            <button key={yy} type="button" onClick={() => setYear(yy)} aria-pressed={year === yy}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-bold tabular-nums ${year === yy
+                ? "bg-[var(--gold)] text-[var(--on-accent)]"
+                : "border border-[var(--border)] text-[var(--dim)] hover:border-[var(--gold)]"}`}>
+              {yy}年{yy === ANNUAL_YEAR ? "（年度报告）" : ""}
+            </button>
+          ))}
+        </div>
+      )}
       {result && (
         <div className="mt-3">
+          <p className="mb-2 text-[12px] font-bold tracking-[0.2em] text-[var(--gold)]">
+            全年总览 · 综合参考分 {result.overallDisplay} · {result.overallGrade} · {result.overallVerdict}
+          </p>
           <DualSummary reasoning={result.reasoning} />
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="四领域参考分，点卡在盘面标注">
-            {result.domains.map((d) => (
-              <button key={d.name} type="button"
-                onClick={() => onAnnotate(`${result.year}年${d.name}`, d.targets)}
-                aria-label={`${result.year}年${d.name}参考分${d.score}`}
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-left hover:border-[var(--gold)]">
-                <span className="flex items-baseline justify-between">
-                  <span className="font-ziwei-serif text-sm font-bold">{d.name}</span>
-                  <span className="text-[11px] text-[var(--dim)]">{d.targets.join("+")}</span>
+
+          {/* 大限流年叠宫 */}
+          <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
+            <p className="text-sm font-bold">大限 × 流年叠宫
+              <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">点宫名在左侧盘面标注</span>
+            </p>
+            <div className="mt-2 grid gap-2 text-[13px] leading-6 sm:grid-cols-2">
+              <p>
+                <button type="button" className="font-bold text-[var(--gold)] underline decoration-[var(--gold)]/40 underline-offset-4"
+                  aria-label={`在盘面标注流年命宫${result.yearlyMing}`}
+                  onClick={() => onAnnotate(`${result.year}流年命宫`, [result.yearlyMing].filter(Boolean))}>
+                  流年{result.yearlyStemBranch}命宫落{result.yearlyMing}
+                </button>
+                <span className="block text-[var(--dim)]">
+                  流年四化：{result.yearlyMutagen.map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、") || "—"}
                 </span>
-                <span className="mt-1.5 block"><ScoreBar value={d.score} label={`${d.name}参考分`} danger={d.score < 42} /></span>
-                {d.lines.length > 0 && (
-                  <span className="mt-1 block text-[10px] leading-4 text-[var(--dim)]">{d.lines.join("；")}</span>
-                )}
-              </button>
-            ))}
+              </p>
+              <p>
+                <button type="button" className="font-bold text-[var(--gold)] underline decoration-[var(--gold)]/40 underline-offset-4"
+                  aria-label={`在盘面标注大限宫${result.decadalPalace}`}
+                  onClick={() => onAnnotate("当前大限", [result.decadalPalace].filter(Boolean))}>
+                  大限{result.decadalRange[0]}–{result.decadalRange[1]}岁行{result.decadalPalace}
+                  {result.decadalStemBranch ? `（${result.decadalStemBranch}）` : ""}
+                </button>
+                <span className="block text-[var(--dim)]">
+                  大限四化：{result.decadalMutagen.map((m) => `${m.star}化${m.mutagen}入${m.palace}`).join("、") || "—"}
+                </span>
+              </p>
+            </div>
           </div>
-          <p className="mt-3 text-sm font-bold">逐月曲线 <span className="text-[11px] font-normal text-[var(--dim)]">绿=顺势月 红=留意月，点月份在盘面标注流月命宫</span></p>
-          <div className="mt-2 flex items-end gap-1" role="group" aria-label="逐月运势">
+
+          {/* 四象限 */}
+          <p className="mt-4 text-sm font-bold">四象限
+            <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">参考分只谈倾向，点卡在盘面标注对应宫位</span>
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="事业财运感情健康四象限">
+            {result.domains.map((d) => {
+              const locked = !!guest && topDomain !== undefined && d.name !== topDomain.name;
+              if (locked) {
+                return (
+                  <div key={d.name}
+                    className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] px-3 py-3">
+                    <span className="flex items-baseline justify-between">
+                      <span className="font-ziwei-serif text-sm font-bold">{d.name}</span>
+                      <span className="text-[11px] text-[var(--dim)]">{d.targets.join("+")}</span>
+                    </span>
+                    <p className="mt-2 text-[12px] leading-5 text-[var(--dim)]">
+                      {DOMAIN_PLAIN[d.name]}——完整解读注册后解锁。
+                    </p>
+                    {onLogin && (
+                      <button type="button" onClick={onLogin}
+                        aria-label={`注册解锁${d.name}象限完整解读`}
+                        className="mt-2 rounded-full border border-[var(--gold)]/60 px-3 py-1 text-[12px] font-bold text-[var(--gold)]">
+                        注册解锁
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <button key={d.name} type="button"
+                  onClick={() => onAnnotate(`${result.year}年${d.name}`, d.targets)}
+                  aria-label={`${result.year}年${d.name}参考分${d.displayScore}，${d.grade}${d.verdict}，${DOMAIN_PLAIN[d.name] ?? ""}`}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-left hover:border-[var(--gold)]">
+                  <span className="flex items-baseline justify-between">
+                    <span className="font-ziwei-serif text-sm font-bold">{d.name}</span>
+                    <span className="text-[11px] text-[var(--dim)]">{d.targets.join("+")}</span>
+                  </span>
+                  <span className="mt-1.5 block"><ScoreBar value={d.displayScore} label={`${d.name}参考分`} danger={d.displayScore < 66} /></span>
+                  <span className="mt-1 block text-[12px] font-bold text-[var(--gold)]">{d.grade} · {d.verdict}</span>
+                  <span className="mt-1 block text-[11px] leading-4 text-[var(--dim)]">{DOMAIN_PLAIN[d.name]}</span>
+                  {d.lines.length > 0 && (
+                    <span className="mt-1 block text-[10px] leading-4 text-[var(--dim)]">{d.lines.join("；")}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 关键应期月：应期轴只标触发 */}
+          <p className="mt-4 text-sm font-bold">关键应期月
+            <span className="ml-2 text-[11px] font-normal text-[var(--dim)]">
+              金点为流月四化触发较强的月份，只标触发位置，不作吉凶断言；点月份标注流月命宫
+            </span>
+          </p>
+          <div className="mt-2 flex items-end gap-1" role="group" aria-label="逐月应期触发轴">
             {result.months.map((m) => (
               <button key={m.month} type="button"
                 onClick={() => onAnnotate(`${result.year}年${m.month}月流月`, [m.monthlyMing].filter(Boolean))}
-                aria-label={`${m.label}流月${m.stemBranch}，参考分${m.score}${result.bestMonths.includes(m.month) ? "，顺势月" : result.carefulMonths.includes(m.month) ? "，留意月" : ""}`}
+                aria-label={`${m.label}流月${m.stemBranch}，流月命宫${m.monthlyMing}${triggerSet.has(m.month) ? "，关键应期月（触发较强）" : ""}`}
                 className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <span className="text-[10px] font-bold tabular-nums text-[var(--dim)]">{m.score}</span>
-                <span className={`w-full rounded-t ${result.bestMonths.includes(m.month) ? "bg-[var(--ke)]"
-                  : result.carefulMonths.includes(m.month) ? "bg-[var(--vermillion)]/80"
+                <span className={`text-[10px] font-bold ${triggerSet.has(m.month) ? "text-[var(--gold)]" : "text-[var(--dim)]"}`}>
+                  {triggerSet.has(m.month) ? "触发" : "·"}
+                </span>
+                <span className={`w-full rounded-t ${triggerSet.has(m.month)
+                  ? "bg-[var(--gold)]"
                   : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"}`}
-                  style={{ height: `${Math.max(10, m.score * 0.72)}px` }} />
+                  style={{ height: `${Math.max(10, Math.abs(m.score - 50) * 1.1 + m.lines.length * 7)}px` }} />
                 <span className="text-[10px] text-[var(--dim)]">{m.month}月</span>
               </button>
             ))}
           </div>
-          {(result.yi.length > 0 || result.shen.length > 0) && (
+          {!guest && (
+            <ul className="mt-2 space-y-1 text-[12px] leading-5 text-[var(--dim)]">
+              {triggers.map((m) => (
+                <li key={m.month}>
+                  <b className="text-[var(--gold)]">{m.month}月</b>
+                  {" "}流月{m.stemBranch}命宫落{m.monthlyMing}
+                  {m.mutagen.length > 0 && `，${m.mutagen.map((x) => `${x.star}化${x.mutagen}入${x.palace}`).join("、")}`}
+                  {m.lines.length > 0 && `；${m.lines.join("；")}`}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!guest && (result.yi.length > 0 || result.shen.length > 0) && (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <div className="rounded-xl border border-[var(--ke)]/60 bg-[var(--bg)] px-3.5 py-2.5">
-                <p className="text-sm font-bold text-[var(--good)]">今年宜借势</p>
+                <p className="text-sm font-bold text-[var(--good)]">今年可借势（倾向）</p>
                 <ul className="mt-1 space-y-0.5 text-[13px] leading-5 text-[var(--dim)]">
                   {result.yi.map((t) => <li key={t}>· {t}</li>)}
                 </ul>
               </div>
               <div className="rounded-xl border border-[var(--vermillion)]/60 bg-[var(--bg)] px-3.5 py-2.5">
-                <p className="text-sm font-bold text-[var(--vermillion)]">今年需留意</p>
+                <p className="text-sm font-bold text-[var(--vermillion)]">今年需留余地</p>
                 <ul className="mt-1 space-y-0.5 text-[13px] leading-5 text-[var(--dim)]">
                   {result.shen.map((t) => <li key={t}>· {t}</li>)}
                 </ul>
               </div>
             </div>
           )}
+
+          {guest && onLogin && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--gold)]/60 bg-[var(--gold)]/10 px-3.5 py-3">
+              <p className="min-w-0 flex-1 text-sm leading-6">
+                <b className="font-ziwei-serif text-[var(--gold)]">这是简版报告。</b>
+                注册后解锁完整四象限、应期月细节、宜与慎和完整版海报，还能把年度断语记入预测账本到期回访。
+              </p>
+              <button type="button" onClick={onLogin}
+                className="shrink-0 rounded-full bg-[var(--gold)] px-4 py-2 text-sm font-bold text-[var(--on-accent)]">
+                注册 / 登录看完整版
+              </button>
+            </div>
+          )}
+
+          {/* 竖版长图海报 */}
           <canvas ref={canvasRef} role="img"
-            aria-label={`${result.year}年度报告卡：综合参考分${result.overall}，${result.reasoning.summary}`}
-            className="mx-auto mt-4 w-full max-w-[380px] rounded-lg border border-[var(--border)]" />
+            aria-label={`${result.year}年度运势报告${guest ? "简版" : ""}海报：综合参考分${result.overallDisplay}（${result.overallGrade}·${result.overallVerdict}），四象限与关键应期月${triggers.map((m) => `${m.month}月`).join("、")}，已隐藏出生信息`}
+            className="mx-auto mt-4 w-full max-w-[360px] rounded-lg border border-[var(--border)]" />
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-            <button type="button"
-              onClick={() => {
-                if (canvasRef.current) downloadCanvas(canvasRef.current, `年度报告-${result.year}.png`);
-                setSaved(true); setTimeout(() => setSaved(false), 2600);
-              }}
+            <button type="button" onClick={() => downloadPoster("9:16")}
+              aria-label="下载竖版长图海报，9比16，适合朋友圈"
               className={goldBtn}>
-              {saved ? "已保存 ✓" : "保存年度报告卡"}
+              {saved === "9:16" ? "已保存 ✓" : `保存${guest ? "简版" : ""}长图海报（9:16）`}
             </button>
-            <button type="button"
-              onClick={() => {
-                const claim = result.reasoning.summary || `${result.year}年综合参考分${result.overall}`;
-                addLedgerEntry(claim, Math.max(50, Math.min(85, result.overall)),
-                  `${result.year}-12-31`, `${result.year}年度报告`);
-                setLedgerNote(`已记入预测账本，回访日 ${result.year}-12-31，到期在账本里核对命中。`);
-              }}
+            <button type="button" onClick={() => downloadPoster("3:4")}
+              aria-label="下载小红书尺寸海报，3比4"
               className={ghostBtn}>
-              把年度断语记入预测账本
+              {saved === "3:4" ? "已保存 ✓" : "小红书版（3:4）"}
             </button>
+            <button type="button" onClick={() => void copyShare()} className={ghostBtn}>
+              复制分享文案
+            </button>
+            {!guest && (
+              <button type="button"
+                onClick={() => {
+                  const claim = result.reasoning.summary || `${result.year}年综合参考分${result.overall}`;
+                  addLedgerEntry(claim, Math.max(50, Math.min(85, result.overall)),
+                    `${result.year}-12-31`, `${result.year}年度运势报告`);
+                  setLedgerNote(`已记入预测账本，回访日 ${result.year}-12-31，到期在账本里核对命中。`);
+                }}
+                className={ghostBtn}>
+                把年度断语记入预测账本
+              </button>
+            )}
           </div>
+          <p className="mt-2 text-center text-[11px] leading-5 text-[var(--dim)]">
+            海报含盘面缩略、四象限与应期轴，已隐藏出生日期、时间、城市与姓名。
+          </p>
+          {shareNote && <p className="mt-2 text-center text-[13px] leading-6 text-[var(--gold)]" aria-live="polite">{shareNote}</p>}
           {ledgerNote && <p className="mt-2 text-center text-[13px] text-[var(--gold)]" aria-live="polite">{ledgerNote}</p>}
-          <PushRow pending={pending} onPush={onPushReasoning}
-            askText={`${result.year}年度报告`} reasoning={result.reasoning} />
+          {!guest && (
+            <PushRow pending={pending} onPush={onPushReasoning}
+              askText={`${result.year}年度运势报告`} reasoning={result.reasoning} />
+          )}
           <CitationsFold citations={result.reasoning.citations} />
         </div>
       )}

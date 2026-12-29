@@ -162,10 +162,12 @@ ${ev.text || "\uFF08\u65E0\uFF09"}`);
 \u8BF7\u8A00\u7B80\u610F\u8D45\u5730\u56DE\u7B54\uFF0C\u7EC4\u7EC7\u6210\u4E00\u5F20\u89E3\u8BFB\u5361\uFF1A\u5148\u603B\u7ED3\u8BF4\u7ED3\u8BBA\uFF08summary \u4E13\u4E1A\u5224\u8BED60\u5B57\u5185\uFF09\uFF0C\u518D\u505A\u76F4\u767D\u8BB2\u89E3\uFF08summaryPlain \u65E5\u5E38\u8BED\u8A002-3\u53E5110\u5B57\u5185\uFF0C\u4E13\u4E1A\u4E0E\u901A\u4FD7\u6210\u5BF9\u3001\u901A\u4FD7\u4E0D\u5806\u672F\u8BED\u4E0D\u7528\u62EC\u53F7\u585E\u89E3\u91CA\uFF09\uFF0C\u6700\u540E\u8981\u70B9\u8BB2\u89E3\u2014\u2014\u6761\u6570\u6839\u636E\u5B9E\u9645\u60C5\u51B5\u5B9A\uFF0C\u4E0D\u8981\u9650\u5236\u8F93\u51FA3\u6761\uFF08\u805A\u7126\u95EE\u98981-2\u6761\u3001\u4E00\u822C3-4\u6761\u3001\u591A\u5C42\u53E0\u52A0\u6216\u4FE1\u53F7\u77DB\u76FE5-6\u6761\uFF1B\u4E0D\u51D1\u6570\u3001\u4E0D\u780D\u72EC\u7ACB\u7684\u91CD\u8981\u4FE1\u53F7\uFF1B\u6BCF\u70B9\u4E13\u4E1A\u8BCD\u77ED\u6807\u9898+\u4E00\u53E5\u8BDD\u901A\u4FD7\u7ED3\u8BBA+\u5409/\u5E73/\u614E\u6807\u7B7E+\u5C55\u5F002-3\u77ED\u53E5\uFF0C\u672F\u8BED\u9996\u6B21\u51FA\u73B0\u7D27\u8DDF\u4EBA\u8BDD\u89E3\u91CA\uFF09\u3002\u6B63\u6587\u4E0D\u5199\u3014\u4F9D\u636En\u3015\u62EC\u53F7\uFF0C\u51FA\u5904\u53EA\u8FDB evidence \u6807\u7B7E\uFF1B\u4F9D\u636E\u8986\u76D6\u4E0D\u5230\u7684\u5730\u65B9\u5728 cautions \u91CC\u660E\u8BF4\u3002${timing ? `\u672C\u8F6E\u662F\u65F6\u673A\u7C7B\u95EE\u9898\uFF0C\u5DF2\u9010\u5E74\u626B\u63CF\u672A\u676510\u5E74\uFF08${timing.startYear}\u2013${timing.endYear}\uFF0C\u9010\u5E74\u53C2\u8003\u5206\u4E0E\u6392\u5E8F\u89C1\u7126\u70B9\u4E8B\u5B9E\uFF09\uFF1Asummary \u5FC5\u987B\u70B9\u540D\u4F18\u9009\u5E74\u4EFD\uFF08\u6392\u5E8F\u7B2C\u4E00\uFF0C\u53EF\u5E26\u7B2C\u4E8C\uFF09\u4E0E\u76F8\u5BF9\u8C28\u614E\u7684\u5E74\u4EFD\uFF0C\u7ED9\u51FA\u660E\u786E\u7684\u5E74\u4EFD\u6392\u5E8F\uFF0C\u4E0D\u80FD\u53EA\u7B54\u5F53\u524D\u4E00\u5E74\uFF1BsummaryPlain \u8BF4\u6E05\u4F18\u9009\u5E74\u4EFD\u4E3A\u4EC0\u4E48\u987A\u3001\u8C28\u614E\u5E74\u4EFD\u4E3A\u4EC0\u4E48\u5148\u7F13\u3001\u73B0\u5728\u53EF\u4EE5\u5148\u505A\u4EC0\u4E48\u51C6\u5907\uFF1B\u8981\u70B9\u6309\u5C42\u7EC4\u7EC7\u2014\u2014\u672C\u547D${timing.palace}\u5E95\u5B50\u3001\u6240\u5904\u5927\u9650\u80CC\u666F\u3001\u4F18\u9009\u5E74\u4EFD\u7684\u6D41\u5E74\u89E6\u53D1\u3001\u8C28\u614E\u5E74\u4EFD\u7684\u5236\u7EA6\u3001\u884C\u52A8\u5EFA\u8BAE\uFF0C\u6761\u6570\u6309\u4FE1\u53F7\u5B9A\uFF1B\u5E74\u4EFD\u3001\u5206\u6570\u3001\u56DB\u5316\u843D\u70B9\u53EA\u80FD\u5F15\u7528\u626B\u63CF\u7ED3\u679C\uFF0C\u4E0D\u5F97\u81EA\u521B\u5E74\u4EFD\u3001\u5206\u6570\u6216\u65AD\u8A00\u5177\u4F53\u4E8B\u4EF6\u5FC5\u7136\u53D1\u751F\uFF1B\u751F\u80B2\u3001\u5A5A\u5AC1\u3001\u5065\u5EB7\u3001\u6295\u8D44\u53EA\u8C08\u4F20\u7EDF\u89C6\u89D2\u7A97\u53E3\u503E\u5411\u5E76\u5728 cautions \u91CC\u5E26\u62A4\u680F\u3002` : ""}${reasoning.focusYear || reasoning.focusLayer ? `\u672C\u8F6E\u662F\u6761\u4EF6\u67E5\u8BE2\uFF08${reasoning.focusLayer?.dateLabel ?? `${reasoning.focusYear}\u5E74`}\uFF09\uFF1A\u8BE5\u6761\u4EF6\u7684\u5927\u9650/\u6D41\u5E74/\u751F\u5E74\u4E09\u5C42\u53E0\u52A0\u4E8B\u5B9E\u5DF2\u786E\u5B9A\u6027\u7B97\u51FA\u5E76\u5728\u7126\u70B9\u4E8B\u5B9E\u4E2D\u7ED9\u51FA\uFF0Csummary \u5FC5\u987B\u70B9\u540D\u8BE5\u6761\u4EF6\u4E0E\u5E94\u671F\u4E3B\u9898\u6392\u884C\u7B2C\u4E00\u7684\u9886\u57DF${reasoning.focusPalace ? `\uFF08\u7126\u70B9\u5BAB${reasoning.focusPalace}\uFF09` : ""}\uFF0C\u8981\u70B9\u6309\u4E09\u5C42\u53E0\u5BAB\u7EC4\u7EC7\uFF08\u6240\u5904\u5927\u9650\u80CC\u666F\u3001\u8BE5\u5C42\u547D\u5BAB\u4E0E\u56DB\u5316\u843D\u70B9\u3001\u53E0\u5BAB\u4FE1\u53F7\u4E0E\u4E3B\u9898\u6392\u884C\u3001\u884C\u52A8\u6216\u6821\u51C6\u5EFA\u8BAE\uFF09\uFF1B\u7981\u6B62\u5199\u300C\u4F9D\u636E\u4E0D\u8DB3/\u5B9A\u4F4D\u7F3A\u5931/\u6CA1\u6709\u5B8C\u6574\u4FE1\u606F/\u96BE\u4EE5\u5B9A\u65AD\u300D\uFF0C\u7981\u6B62\u62FF\u4ECA\u5E74\u8FD0\u9650\u4EE3\u66FF\u8BE5\u6761\u4EF6\uFF1B\u8FC7\u53BB\u5E74\u4EFD\u7528\u300C\u5E94\u671F\u6307\u5411/\u6700\u50CF\u53D1\u751F\u2026\u7C7B\u5927\u4E8B/\u8BF7\u5BF9\u7167\u6821\u51C6\u300D\u7684\u56DE\u63A8\u53E3\u543B\uFF0C\u672A\u6765\u7528\u503E\u5411\u53E3\u543B\uFF1B\u53EA\u65AD\u5927\u4E8B\u4E3B\u9898\u4E0E\u5F3A\u5EA6\uFF0C\u4E0D\u865A\u6784\u5177\u4F53\u4EBA\u540D\u3001\u91D1\u989D\u3001\u65E5\u671F\u6216\u65AD\u8A00\u67D0\u4EF6\u5177\u4F53\u4E8B\u4EF6\u5FC5\u7136\u53D1\u751F\u3002` : ""}${opts.brain ? "\u672C\u8F6E\u5F00\u542F\u5927\u8111\u6A21\u5F0F\uFF1A\u53E6\u6309\u5B9E\u9645\u770B\u76D8\u4E03\u6B65\uFF08\u5B9A\u95EE\u9898/\u5B9A\u4E3B\u95EE\u5BAB\xB7\u4E09\u65B9\u56DB\u6B63/\u5BAB\u5185\u7EC4\u5408\xB7\u56DB\u5BAB\u5408\u770B/\u751F\u5E74\u4E0E\u8FD0\u9650\u56DB\u5316/\u98DE\u661F\u6765\u8DEF\u53BB\u5411/\u53E0\u5927\u9650\u6D41\u5E74/\u7ED3\u8BBA\u8FDE\u4F9D\u636E\uFF09\u9010\u5C42\u5224\u8BED\uFF0C\u5217\u77DB\u76FE\u4FE1\u53F7\u5E76\u6743\u8861\u5B9A\u4E3B\u6B21\uFF0C\u7ED9\u8BDA\u5B9E\u7F6E\u4FE1\u5EA6\u4E0E\u7406\u7531\uFF0C\u6848\u4F8B\u7C7B\u6BD4\u53EA\u5F15\u4E0A\u65B9\u7F16\u53F7\u4F9D\u636E\u3001\u65E0\u540C\u7C7B\u5B9E\u76D8\u660E\u8BF4\u3002" : ""}`);
   return { prompt: parts.join("\n\n"), counts: ev.counts };
 }
-const templateResult = (reasoning, aiNote, extraStep, plan = null) => ({
+const templateResult = (reasoning, aiNote, extraStep, plan = null, refineExhausted = false) => ({
   ...reasoning,
   steps: extraStep ? [...reasoning.steps, extraStep] : reasoning.steps,
   mode: "template",
+  modelSource: "template",
+  refineExhausted: refineExhausted || undefined,
   plan,
   brain: null,
   aiNote,
@@ -175,6 +177,24 @@ const templateResult = (reasoning, aiNote, extraStep, plan = null) => ({
   cautions: plan && !plan.completeness.complete ? [plan.completeness.limitation] : [],
   followUps: []
 });
+/** 确定性 reasoning → 模板结果（与 Space ai.ts templateReasoning 一致）：
+    成文失败时确定性结果（工具卡步骤/分数/盘面标注）照常出。 */
+function templateReasoning(
+  reasoning,
+  aiNote = "AI 成文没完成，本条为图谱模板回答，依据仍可展开核对。点下方重试可再试。",
+  extraStep,
+) {
+  return templateResult(reasoning, aiNote, extraStep, null, true);
+}
+
+/** enhance 回调统一安全包装（与 Space ai.ts safeEnhance 一致）：成文抛错用
+    reasoning 构造模板结果，确定性结果不陪葬、不整卡报错。 */
+async function safeEnhance(run, reasoning) {
+  try { return await run(); } catch {
+    return templateReasoning(reasoning, undefined, "AI 成文失败，已回退模板拼装");
+  }
+}
+
 async function planAndAugment(ctx, opts) {
   if (!opts.chart) {
     return { reasoning: opts.reasoning, plan: null, planText: null, added: 0, supplemented: false };
@@ -191,24 +211,37 @@ async function planAndAugment(ctx, opts) {
   let added = 0;
   const supplemented = first.plan.completeness.supplementaryNeeded;
   try {
-    const labels = planEvidenceLabels(opts.chart, first.plan).filter((label) => !reasoning.citations.some((c) => c.label === label)).slice(0, supplemented ? 12 : 8);
-    const citations = [...reasoning.citations];
-    const nodes = [...reasoning.nodes];
-    for (let i = 0; i < labels.length; i += 16) {
-      if (citations.length >= (supplemented ? 20 : 16)) break;
-      if (opts.deadlineAt && opts.deadlineAt - Date.now() < 12000) break;
-      const batch = await Promise.all(labels.slice(i, i + 16).map((label) => getNode(ctx, label).catch(() => null)));
-      for (let j = 0; j < batch.length; j++) {
-        const node = batch[j], label = labels[i + j];
-        if (!node || node.label !== label || citations.length >= (supplemented ? 20 : 16)) continue;
+    // 剩余预算 <15s 跳过补查：先保成文，依据少几条不整卡陪葬（与 Space ai.ts 一致）
+    const remainMs = opts.deadlineAt ? opts.deadlineAt - Date.now() : Infinity;
+    if (remainMs >= 15_000) {
+      const labels = planEvidenceLabels(opts.chart, first.plan)
+        .filter((label) => !reasoning.citations.some((c) => c.label === label))
+        .slice(0, supplemented ? 16 : 10);
+      const citations = [...reasoning.citations];
+      const nodes = [...reasoning.nodes];
+      // 并行补查 allSettled：单条查图失败/超时只少一条依据；
+      // 子预算单条最多 8s 且不越过总 deadline
+      const settled = await Promise.allSettled(labels.map(async (label) => {
+        const subRemain = opts.deadlineAt ? opts.deadlineAt - Date.now() : Infinity;
+        if (subRemain <= 0) return null;
+        const node = await Promise.race([
+          getNode(ctx, label),
+          new Promise((resolve) =>
+            setTimeout(() => resolve(null), Math.min(8_000, subRemain))),
+        ]);
+        return node && node.label === label ? node : null;
+      }));
+      for (const r of settled) {
+        if (citations.length >= (supplemented ? 24 : 18)) break;
+        if (r.status !== "fulfilled" || !r.value) continue;
+        const node = r.value;
         citations.push({ label: node.label, text: node.desc, source: node.source, license: node.license });
         if (!nodes.some((n) => n.id === node.id)) nodes.push(node);
         added++;
       }
+      if (added) reasoning = { ...reasoning, citations, nodes: nodes.slice(0, 40) };
     }
-    if (added) reasoning = { ...reasoning, citations, nodes: nodes.slice(0, 40) };
-  } catch {
-  }
+  } catch { /* 图谱补查失败不阻断成文，规划仍按原依据走 */ }
   const final = buildReadingPlan({
     chart: opts.chart,
     chartB: opts.chartB,
@@ -367,18 +400,33 @@ async function enhanceWithAi(ctx, opts) {
   }
   if (opts.deadlineAt - Date.now() < 4000)
     return templateResult(opts.reasoning, "本轮预算已用完，已自动回退图谱模板回答，依据仍可展开核对。", "成文预算不足，已回退模板拼装");
-  const planned = await planAndAugment(ctx, opts);
+  let planned;
+  try {
+    planned = await planAndAugment(ctx, opts);
+  } catch {
+    // 规划/补查失败不拖垮整条解读：回退确定性图谱模板（工具卡确定性结果照常出）
+    return templateResult(opts.reasoning,
+      "AI 成文没完成，本条为图谱模板回答，依据仍可展开核对。点下方重试可再试。",
+      "看盘规划失败，已回退模板拼装", null, true);
+  }
   const reasoning = planned.reasoning;
   let plan = planned.plan;
   if (!reasoning.found || reasoning.citations.length === 0) {
     return templateResult(reasoning, opts.brain ? "\u5927\u8111\u6A21\u5F0F\u672A\u751F\u6548\uFF1A\u672C\u8F6E\u672A\u8C03\u7528 AI \u7F16\u9020\u3002" : "\u672C\u8F6E\u672A\u8C03\u7528 AI \u7F16\u9020\u3002", void 0, plan);
   }
-  const { prompt, counts } = buildPrompt({
-    ...opts,
-    reasoning,
-    history: opts.history ?? [],
-    planText: planned.planText
-  });
+  let prompt, counts;
+  try {
+    ({ prompt, counts } = buildPrompt({
+      ...opts,
+      reasoning,
+      history: opts.history ?? [],
+      planText: planned.planText
+    }));
+  } catch {
+    return templateResult(reasoning,
+      "AI 成文没完成，本条为图谱模板回答，依据仍可展开核对。点下方重试可再试。",
+      "成文提示组装失败，已回退模板拼装", plan, true);
+  }
   try {
     let brainOut = null;
     let out;
@@ -407,7 +455,7 @@ async function enhanceWithAi(ctx, opts) {
         o.summaryPlain,
         ...o.keyPoints.flatMap((k) => [k.heading, k.verdict])
       ].join(" "));
-      if (isRefusal(out) && opts.deadlineAt - Date.now() < 70000) {
+      if (isRefusal(out) && opts.deadlineAt - Date.now() < 20000) {
         return templateResult(reasoning, "AI 成文未通过校验且预算不足，已回退图谱模板回答，依据仍可展开核对。", "AI 成文校验未通过，已回退模板拼装", plan);
       }
       if (isRefusal(out)) {
@@ -544,5 +592,7 @@ export {
   chartFacts,
   enhanceWithAi,
   judgmentSelfCheckSchema,
-  stripInlineCites
+  safeEnhance,
+  stripInlineCites,
+  templateReasoning
 };

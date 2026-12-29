@@ -49,10 +49,22 @@ function majorStarsOf(chart, name) {
   const opp = oppositePalace(chart, name);
   return { stars: palaceOf(chart, opp)?.majorStars.map((s) => s.name) ?? [], borrowed: true };
 }
-async function citeNode(ctx, label, displayLabel) {
-  const node = await getNode(ctx, label);
-  if (!node) return null;
-  return { label: displayLabel ?? node.label, text: node.desc, source: node.source, license: node.license };
+// 安全查图引用（与 Space phase4.ts citeNode 一致）：查图抛错/超时只少一条依据，
+// 绝不整卡失败。子预算单条最多等 8s；deadline 优先取显式参数，其次 ctx.deadlineAt
+// （actions tool() 贯穿的 50s 预算），剩余 <=0 直接跳过。
+async function citeNode(ctx, label, displayLabel, deadlineMs) {
+  try {
+    const deadline = deadlineMs ?? ctx?.deadlineAt;
+    const remain = deadline ? deadline - Date.now() : Infinity;
+    if (remain <= 0) return null;
+    const timeoutMs = Math.min(8_000, remain);
+    const node = await Promise.race([
+      getNode(ctx, label),
+      new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    if (!node) return null;
+    return { label: displayLabel ?? node.label, text: node.desc, source: node.source, license: node.license };
+  } catch { return null; }
 }
 const dedupeCitations = (items, cap) => {
   const seen = /* @__PURE__ */ new Set();
@@ -739,7 +751,7 @@ ${base.facts.map((f) => `- ${f}`).join("\n")}
       const out = await ctx.inference.complete(prompt, {
         schema: schoolsOutputSchema,
         system: "\u4F60\u662F\u4E00\u4F4D\u719F\u6089\u7D2B\u5FAE\u6597\u6570\u591A\u6D41\u6D3E\u7684\u547D\u7406\u5206\u6790\u5E08\uFF0C\u80FD\u7528\u5929\u7EAA\u4F53\u7CFB\u3001\u98DE\u661F\u6D3E\u3001\u4E09\u5408\u6D3E\u4E09\u79CD\u89C6\u89D2\u5BF9\u7167\u89E3\u8BFB\u540C\u4E00\u5F20\u547D\u76D8\uFF0C\u8A00\u7B80\u610F\u8D45\u3001\u4E13\u4E1A\u4E0E\u901A\u4FD7\u6210\u5BF9\u51FA\u73B0\u3002",
-        timeout_secs: 120
+        timeout_secs: 120, deadlineAt: ctx.deadlineAt
       });
       schools = schoolBases.map((base, i) => {
         const s = out.schools[i];

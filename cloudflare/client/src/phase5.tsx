@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cssToken, cssTokenRgba } from "./theme";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { ConclusionCard, KeyPointRows } from "./conclusion-card";
 import { downloadCanvas } from "./phase3";
 
@@ -138,7 +139,7 @@ export function FlyingStarsPanel({ birth, chart, palace, onPalaceChange, pending
     setLoading(true); setError("");
     api.flyingStars({ ...birth, palace })
       .then((r) => { if (alive) setCache((prev) => ({ ...prev, [palace]: r })); })
-      .catch(() => { if (alive) setError("飞星推演失败（可能是图谱首次加载较慢），点宫位重试。"); })
+      .catch((err) => { if (alive) setError(toolErrorText(err, "飞星推演")); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,8 +418,8 @@ export function DecisionPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       setResult(await api.decisionSandbox({
         ...birth, matter: matter.trim(), options: opts, windowYears,
       }));
-    } catch {
-      setError("决策推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "决策推演"));
     } finally { setLoading(false); }
   };
 
@@ -675,8 +676,8 @@ export function ZeriPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       const r = await api.chooseDay({ ...birth, eventType, startDate, endDate });
       setResult(r);
       setCardDay(r.top[0] ?? null);
-    } catch {
-      setError("择日推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "择日推演"));
     } finally { setLoading(false); }
   };
 
@@ -849,8 +850,8 @@ export function WarningPanel({ birth, pending, onAnnotate, onPushReasoning }: {
       setResult(r);
       const firstWarn = r.months.find((m) => m.level === "需留意" || m.level === "平中有慎");
       setOpenMonth(firstWarn?.label ?? r.months[0]?.label ?? null);
-    } catch {
-      setError("运势预警推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "运势预警推演"));
     } finally { setLoading(false); }
   };
 

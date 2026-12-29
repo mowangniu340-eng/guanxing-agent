@@ -2,6 +2,7 @@
 // 视觉与三层回答口径与前三期一致（深色墨底+金色、专业判语+说人话、依据可展开）。
 import { useState } from "react";
 import { api, type ApiResponse } from "./api";
+import { toolErrorText } from "./error-text";
 import { SelfCheckView } from "./conclusion-card";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }) });
@@ -243,8 +244,8 @@ export function YingqiPanel({ birth, pending, onAnnotate, onPushReasoning }: {
     setLoading(true); setError("");
     try {
       setResult(await api.analyzeYingqi({ ...birth, events }));
-    } catch {
-      setError("应期推演失败（可能是图谱首次加载较慢），请重试。");
+    } catch (err) {
+      setError(toolErrorText(err, "应期推演"));
     } finally { setLoading(false); }
   };
 
