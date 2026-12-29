@@ -315,6 +315,49 @@ export async function jarvisComplete(env, system, prompt, opts = {}) {
   return result;
 }
 
+// ---- SenseNova 成文（OpenAI 兼容；与 jarvis/Workers AI 竞速）----
+// 密钥只经 Worker secret SENSENOVA_API_KEY 注入，不入仓库；无 key 时
+// 本路直接失败，竞速自动落到其余模型，不影响现有链。
+const SENSENOVA_MODELS = ["sensenova-6.9-flash", "sensenova-6.8-flash-lite"];
+export async function sensenovaComplete(env, system, prompt, opts = {}) {
+  if (!env.SENSENOVA_API_KEY) throw new Error("SENSENOVA_API_KEY 未配置");
+  const base = (env.SENSENOVA_BASE_URL || "https://token.sensenova.cn/v1").replace(/\/$/, "");
+  let lastErr = null;
+  for (const model of SENSENOVA_MODELS) {
+    throwIfExpired(opts.signal, opts.deadlineAt);
+    try {
+      const r = await fetch(base + "/chat/completions", {
+        signal: combinedSignal(opts.signal, opts.deadlineAt, opts.capMs || 60000),
+        method: "POST",
+        headers: {
+          "authorization": "Bearer " + env.SENSENOVA_API_KEY,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            ...(system ? [{ role: "system", content: system }] : []),
+            { role: "user", content: prompt },
+          ],
+          response_format: { type: "json_object" },
+          reasoning_effort: "none",
+          temperature: 0.6,
+          max_tokens: 8192,
+        }),
+      });
+      if (!r.ok) throw new Error("sensenova " + model + " HTTP " + r.status);
+      const payload = await r.json();
+      const content = payload?.choices?.[0]?.message?.content ?? "";
+      if (!String(content).trim()) throw new Error("sensenova " + model + " 无文本输出");
+      return content;
+    } catch (e) {
+      lastErr = e;
+      if (opts.signal?.aborted) throw e;
+    }
+  }
+  throw lastErr || new Error("sensenova 调用失败");
+}
+
 export function makeCtx(env, opts = {}) {
   return {
     DB: env.DB,
@@ -341,6 +384,17 @@ export function makeCtx(env, opts = {}) {
           if (parsed && looksValid(parsed, opts.schema))
             return { out: normalize(parsed, opts.schema), source: "jarvis" };
           throw new Error("jarvis JSON 结构不完整");
+        };
+        const sensenovaAttempt = async () => {
+          if (!env.SENSENOVA_API_KEY) throw new Error("SENSENOVA_API_KEY 未配置");
+          const raw = await sensenovaComplete(env,
+            opts.system ? compressPrompt(opts.system, 3000) : "",
+            compressPrompt(prompt, 8000) + schemaHint,
+            { signal, deadlineAt, capMs: 60000 });
+          const parsed = parseJsonLoose(raw);
+          if (parsed && looksValid(parsed, opts.schema))
+            return { out: normalize(parsed, opts.schema), source: "sensenova" };
+          throw new Error("sensenova JSON 结构不完整");
         };
         const workersAttempt = async () => {
           if (!env.AI) throw new Error("Workers AI 未绑定");
@@ -369,11 +423,11 @@ export function makeCtx(env, opts = {}) {
           }
           throw lastErr || new Error("Workers AI 调用失败");
         };
-        // 双模型竞速：先出有效 JSON 者胜，取消另一路；避免单模型慢尾拖到模板
+        // 三模型竞速（SenseNova / jarvis / Workers AI）：先出有效 JSON 者胜，取消其余路；避免单模型慢尾拖到模板
         try {
-          const { out, source } = await Promise.any([jarvisAttempt(), workersAttempt()]);
+          const { out, source } = await Promise.any([sensenovaAttempt(), jarvisAttempt(), workersAttempt()]);
           raceCtrl.abort();
-          // 模型来源标识（jarvis / workers-ai-llama），供 reasoning 与埋点分桶；
+          // 模型来源标识（sensenova / jarvis / workers-ai-llama），供 reasoning 与埋点分桶；
           // 只记来源类别，不暴露密钥与内部端点
           this.lastSource = source;
           return out;

@@ -2147,7 +2147,7 @@ function AdminAnalyticsSection({ data, error, loading, onRefresh, users }: {
         + (o.weekGuestBlocked ? ` · 游客撞墙 ${o.weekGuestBlocked}` : "")
         + (o.weekModelBreakdown && Object.keys(o.weekModelBreakdown).length
           ? ` · 模型 ${Object.entries(o.weekModelBreakdown)
-              .map(([k, v]) => `${({ jarvis: "jarvis", "workers-ai-llama": "Llama兜底",
+              .map(([k, v]) => `${({ sensenova: "SenseNova", jarvis: "jarvis", "workers-ai-llama": "Llama兜底",
                 template: "模板", ai: "AI(旧口径)", "unknown-ai": "AI未知来源" } as Record<string, string>)[k] ?? k} ${v}`)
               .join(" · ")}` : "") },
     { label: "回答完成率（近7日）",

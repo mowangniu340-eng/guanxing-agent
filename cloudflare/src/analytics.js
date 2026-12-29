@@ -260,7 +260,7 @@ function periodMetrics(rows) {
   const of = (t) => rows.filter((r) => r.event_type === t);
   const complete = sumCount(of("answer_complete"));
   const ai = sumCount(of("answer_complete").filter((r) =>
-    ["ai", "jarvis", "workers-ai-llama", "unknown-ai"].includes(r.label) ||
+    ["ai", "sensenova", "jarvis", "workers-ai-llama", "unknown-ai"].includes(r.label) ||
     r.category === "ai"));
   const modelBreakdown = (() => {
     const m = {};
