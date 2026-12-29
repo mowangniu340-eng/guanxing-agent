@@ -1961,11 +1961,6 @@ export function App() {
     setHoverAnn(null); setHoverLink(null); setSyncSection(null);
     setMessages((prev) => [...prev, { id: nextId(), role: "user", text: askText }]);
     setPending(label);
-    const skeletonId = nextId(); let skeletonShown = false;
-    const onSkeleton = (e: Event) => { skeletonShown = true;
-      setMessages((prev) => [...prev.filter((m) => m.id !== skeletonId),
-        { id: skeletonId, role: "agent", reasoning: (e as CustomEvent).detail }]); };
-    window.addEventListener("guanxing:ask-skeleton", onSkeleton);
     retryRef.current = () => void runTurn(askText, label, call);
     try {
       // 查图/成文偶发超时或瞬时故障时自动重试一次，不让用户对着报错手动点；
@@ -1982,11 +1977,9 @@ export function App() {
       track("answer_complete", { category: turnCategory,
         label: reasoning.mode === "ai" ? (reasoning.modelSource ?? "ai") : "template",
         valueBucket: durationBucket(Date.now() - turnStartedAt) });
-      const msgId = skeletonShown ? skeletonId : nextId();
+      const msgId = nextId();
       applyAnswerAnnotations(msgId, reasoning);
-      setMessages((prev) => skeletonShown
-        ? prev.map((m) => m.id === skeletonId ? { id: msgId, role: "agent" as const, reasoning } : m)
-        : [...prev, { id: msgId, role: "agent" as const, reasoning }]);
+      setMessages((prev) => [...prev, { id: msgId, role: "agent" as const, reasoning }]);
       if (soundRef.current) playAnswerSound();
     } catch (err) {
       const kind = classifyAnswerError(err);
@@ -1994,7 +1987,6 @@ export function App() {
         // 游客撞墙不是回答失败：单独记 guest_blocked，亮注册引导、不给重试
         track("guest_blocked", { category: "guest", label: "limit" });
         setTrialUsed(true); setGuideFlash(true); setPlusOpen(false);
-        setMessages((prev) => prev.filter((m) => m.id !== skeletonId));
         return;
       }
       track("answer_failed", { category: turnCategory,
@@ -2002,16 +1994,11 @@ export function App() {
         valueBucket: durationBucket(Date.now() - turnStartedAt) });
       const detail = err instanceof Error && err.message
         ? `（${err.message.slice(0, 120)}）` : "";
-      // 骨架已出但精修段失败：骨架落为模板终局（徽标随之改回模板标注），
-      // 不让它永久停在「AI 精修中」
-      setMessages((prev) => [...prev.map((m) => m.id === skeletonId && m.reasoning
-        ? { ...m, reasoning: { ...m.reasoning, mode: "template",
-            aiNote: `AI 精修请求失败${detail}，本条暂为图谱骨架。` } }
-        : m), {
+      setMessages((prev) => [...prev, {
         id: nextId(), role: "agent", error: true,
         text: answerErrorText(kind, detail),
       }]);
-    } finally { window.removeEventListener("guanxing:ask-skeleton", onSkeleton); setPending(""); }
+    } finally { setPending(""); }
   };
 
   if (authChecking)
@@ -5317,9 +5304,6 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, chartLabel, activeSec
   onProjectStageFly?: (path: FlyingPathLike) => void;
 }) {
   const isAi = reasoning.mode === "ai" && reasoning.sections.length > 0;
-  // 两段式骨架（服务端 mode:"skeleton"）：AI 精修进行中，不是模板终局，
-  // 徽标须标精修中；只有最终 mode:"template" 才标「图谱模板回答」
-  const refining = reasoning.mode === "skeleton";
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [evidenceIdx, setEvidenceIdx] = useState<number | null>(null);
   const [showFull, setShowFull] = useState(false);
@@ -5383,16 +5367,9 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, chartLabel, activeSec
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-ziwei-serif text-sm font-bold text-[var(--gold)]">{reasoning.title}</h3>
-          {refining ? (
-            <span role="status" className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)]/50 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-[var(--gold)]">
-              <span aria-hidden="true" className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--gold)]" />
-              图谱骨架 · AI 精修中
-            </span>
-          ) : (
-            <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--dim)]">
-              图谱模板回答
-            </span>
-          )}
+          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--dim)]">
+            图谱模板回答
+          </span>
         </div>
         {reasoning.aiNote && <p className="mt-1 text-[12px] text-[var(--dim)]">{reasoning.aiNote}</p>}
         <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-3">
@@ -5417,7 +5394,7 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, chartLabel, activeSec
           </div>
         )}
         {stage}
-        {chart && !refining && (
+        {chart && (
           <div className="mt-3">
             <LongImageButton question={question ?? ""} reasoning={reasoning} chart={chart} chartB={partnerChart} />
           </div>
