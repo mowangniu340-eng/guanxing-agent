@@ -192,10 +192,7 @@ export async function handleActions(req, env) {
             aiNote: '图谱查询暂时失败或超时，本轮未调用 AI 编造。', summary: '', summaryPlain: '',
             sections: [], cautions: [], followUps: [] }) };
         }
-        // 第一阶段：图谱骨架先到前端展示，AI 精修中自动替换，不再干等/模板终局
-        if (emit) emit({ type: 'skeleton', reasoning: slim({ ...reasoning, mode: 'skeleton', brain: null,
-          aiNote: 'AI 精修中…', summary: reasoning.summary || '', summaryPlain: reasoning.summaryPlain || '',
-          sections: reasoning.sections || [], cautions: reasoning.cautions || [], followUps: reasoning.followUps || [] }) });
+        // 不再发 skeleton 骨架事件：等待期只靠 ping 保活，成文完成直接出完整解读
         let enhanced = null, lastErr = null;
         for (let attempt = 0; attempt < 2 && !enhanced; attempt++) {
           try {
@@ -260,7 +257,16 @@ export async function handleActions(req, env) {
     // 七期
     case 'consultMasters': return json(await consultMasters(ctx, args));
     case 'patternAtlas': return tool(patternAtlas);
-    case 'sihuaChain': return tool(sihuaChain);
+    case 'sihuaChain': {
+      // 因果链较短成文预算（45s 含图谱引用）：超时回退模板，不拖到平台掐断整卡报错
+      const chainDeadlineAt = Date.now() + 45000;
+      const chainCtx = makeCtx(env, { deadlineAt: chainDeadlineAt });
+      const chart = toChart(args);
+      const chainEnhance = (reasoning, question) => enhanceWithAi(chainCtx, {
+        chart, question, reasoning, history: args.history, brain: args.brain,
+        focus: args.schoolFocus, deadlineAt: chainDeadlineAt });
+      return json(await sihuaChain(chainCtx, args, chainEnhance));
+    }
     case 'yingqiMonthly': return tool(yingqiMonthly);
     case 'timeLayers': {
       const chart = toChart(args);
