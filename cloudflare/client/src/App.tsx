@@ -5431,7 +5431,7 @@ function ReasoningAnswer({ reasoning, pending, onFollowUp, chartLabel, activeSec
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h3 className="font-ziwei-serif text-[15px] font-bold tracking-[0.18em] text-[var(--gold)]">{reasoning.title}</h3>
         <span className="rounded-full border border-[var(--gold)]/45 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-[var(--gold)]">
-          AI 综合分析
+          AI 综合分析{reasoning.modelSource === "sensenova" ? " · SenseNova" : ""}
         </span>
         {reasoning.brain ? (
           <span className="text-[11px] tracking-[0.08em] text-[var(--dim)]">
