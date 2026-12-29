@@ -9,7 +9,7 @@ import { DISCLAIMER, timeIntent, flowFor, flowEntities, dailyFortune, topicOf, i
   unrelatedAnswer, normalizeKeyPoints, sanitizeHistory, buildPrompt, parseAiResponse,
   parseDate, todayShanghai, addDays } from './analyze.js';
 import { handleActions } from './actions.js';
-import { combinedSignal, jarvisComplete, remainingMs, graphQuery } from './cf-ctx.js';
+import { combinedSignal, jarvisComplete, sensenovaComplete, remainingMs, graphQuery } from './cf-ctx.js';
 import { ASSETS } from './assets.js';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -53,11 +53,19 @@ async function aiAnswer(env, promptArgs, template) {
   const deadlineAt = Date.now() + 35000;
   let model = env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   let parsed = null, lastErr = null;
-  if (env.JARVIS_API_KEY) {
+  let source = null;
+  if (env.SENSENOVA_API_KEY) {
+    try {
+      const raw = await sensenovaComplete(env, '', buildPrompt(promptArgs), { deadlineAt });
+      parsed = parseAiResponse({ response: raw });
+      if (parsed) { model = 'sensenova-6.9-flash'; source = 'sensenova'; }
+    } catch (e) { lastErr = e; }
+  }
+  if (!parsed && env.JARVIS_API_KEY) {
     try {
       const raw = await jarvisComplete(env, '', buildPrompt(promptArgs), { deadlineAt });
       parsed = parseAiResponse({ response: raw });
-      if (parsed) model = env.JARVIS_MODEL || 'gpt-6.1-sol';
+      if (parsed) { model = env.JARVIS_MODEL || 'gpt-6.1-sol'; source = 'jarvis'; }
     } catch (e) { lastErr = e; }
   }
   if (!parsed && (!env.AI || remainingMs(deadlineAt) < 10000)) { if (lastErr) throw lastErr; return null; }
@@ -71,7 +79,7 @@ async function aiAnswer(env, promptArgs, template) {
     } catch (e) { lastErr = lastErr ? new Error(String(lastErr.message||lastErr)+' | '+String(e.message||e)) : e; }
   }
   if (!parsed) { if (lastErr) throw lastErr; return null; }
-  return { mode: 'ai', model, modelSource: model === (env.JARVIS_MODEL || 'gpt-6.1-sol') && parsed && env.JARVIS_API_KEY && model !== (env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast') ? 'jarvis' : 'workers-ai-llama', conclusion: String(parsed.conclusion),
+  return { mode: 'ai', model, modelSource: source || 'workers-ai-llama', conclusion: String(parsed.conclusion),
     plain: String(parsed.plain || template.plain),
     // AI 缺 tag/palaces/arrows 时用模板同位要点回填，保证前端盘面标注完整
     keyPoints: normalizeKeyPoints(parsed.keyPoints, template.keyPoints) };
