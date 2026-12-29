@@ -736,12 +736,12 @@ async function sihuaChain(ctx, args, enhance) {
       stars: [star]
     }
   ];
-  const citations = dedupeCitations([
-    await citeNode(ctx, `${star}\u5728${palace}`),
-    natal ? await citeNode(ctx, `${natal.mutagen}\u5165${palace}`, `\u751F\u5E74${star}${natal.mutagen}\u5165${palace}`) : null,
-    await citeNode(ctx, star),
-    await citeNode(ctx, palace),
-    ...await Promise.all(incoming.filter((x) => x.kind === "\u5BAB\u5E72\u98DE\u5316").slice(0, 3).map((x) => citeNode(ctx, `\u5316${x.mutagen}\u5165${palace}`, x.label)))
+  const citations = dedupeCitations([ // 图谱引用失败隔离：单条失败只丢该依据，不整卡报错
+    await citeNode(ctx, `${star}\u5728${palace}`).catch(() => null),
+    natal ? await citeNode(ctx, `${natal.mutagen}\u5165${palace}`, `\u751F\u5E74${star}${natal.mutagen}\u5165${palace}`).catch(() => null) : null,
+    await citeNode(ctx, star).catch(() => null),
+    await citeNode(ctx, palace).catch(() => null),
+    ...await Promise.all(incoming.filter((x) => x.kind === "\u5BAB\u5E72\u98DE\u5316").slice(0, 3).map((x) => citeNode(ctx, `\u5316${x.mutagen}\u5165${palace}`, x.label).catch(() => null)))
   ], 10);
   const facts = [
     `\u56E0\u679C\u94FE\u4E3B\u89D2\uFF1A${starLabel(chart, star)}\uFF0C\u5BF9\u5BAB${opposite}\uFF0C\u4E09\u65B9\u4F1A\u7167${trines.join("\u3001")}\u3002`,
@@ -769,10 +769,18 @@ async function sihuaChain(ctx, args, enhance) {
     ancient: { total: 0, items: [] },
     classNotes: { total: 0, items: [] }
   };
-  const aiReasoning = await enhance(
+  let aiReasoning;
+  try {
+    aiReasoning = await enhance(
     reasoning,
     `\u5E2E\u6211\u8FFD\u8E2A${star}\u7684\u56DB\u5316\u56E0\u679C\u94FE\uFF1A\u8C01\u751F\u5B83\u3001\u5B83\u843D${palace}\u610F\u5473\u7740\u4EC0\u4E48\u3001\u5B83\u51B2\u7167${opposite}\u5982\u4F55\u7275\u52A8\u3001\u4E09\u65B9\u4F1A\u7167\u6269\u6563\u5230\u54EA\u3001\u5E94\u671F\u5E74\u4EFD\u4F55\u65F6\u5F15\u52A8\uFF0C\u4E13\u4E1A\u5224\u8BED+\u8BF4\u4EBA\u8BDD\uFF0C\u53EA\u8C08\u503E\u5411`
-  );
+    );
+  } catch {
+    // 成文失败/超时回退确定性模板，因果链步骤照常返回，不整卡报错
+    aiReasoning = { ...reasoning, mode: "template", brain: null,
+      aiNote: "AI 成文超时或失败，已回退图谱模板回答，依据仍可展开核对。",
+      summary: "", summaryPlain: "", sections: [], cautions: [], followUps: [] };
+  }
   return {
     star,
     palace,
