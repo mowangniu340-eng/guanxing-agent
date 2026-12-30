@@ -1074,36 +1074,102 @@ function drawAnnualPoster(
   ctx.fillStyle = INK;
   ctx.font = `900 ${size === "9:16" ? 84 : 72}px ${SERIF}`;
   ctx.fillText(`${r.year} 年度运势报告`, W / 2, size === "9:16" ? 212 : 196);
-  ctx.font = "400 30px sans-serif"; ctx.fillStyle = DIM;
-  ctx.fillText(
-    `流年${r.yearlyStemBranch} · 流年命宫落${r.yearlyMing} · 大限${r.decadalRange[0]}–${r.decadalRange[1]}岁行${r.decadalPalace}`,
-    W / 2, size === "9:16" ? 266 : 244);
+  ctx.fillStyle = DIM;
+  const subtitle =
+    `流年${r.yearlyStemBranch} · 流年命宫落${r.yearlyMing} · 大限${r.decadalRange[0]}–${r.decadalRange[1]}岁行${r.decadalPalace}`;
+  let subtitleSize = 30;
+  ctx.font = `400 ${subtitleSize}px sans-serif`;
+  while (ctx.measureText(subtitle).width > W - 180 && subtitleSize > 18) {
+    subtitleSize -= 1;
+    ctx.font = `400 ${subtitleSize}px sans-serif`;
+  }
+  ctx.fillText(subtitle, W / 2, size === "9:16" ? 266 : 244);
+
+  /* 版式预算（防重叠）：页脚先预留固定区（域名+说明钉在底部 176px 内，
+     应期行基线不得进入），应期轴区固定 140px；摘要按实际行数占高，
+     剩余高度再分给盘面格与四象限框——内容超高先压盘面、再压象限框，
+     还不够才逐级减少摘要行数。短摘要时反向放大盘面/象限框填满，
+     余量留作应期轴上方间距，任何情况下各区不重叠。 */
+  const tall = size === "9:16";
+  const footerTop = H - 176;
+  const yingqiH = 140;
+  const y0 = tall ? 330 : 292;
+  const summaryFont = tall ? 32 : 29, summaryLh = tall ? 44 : 40;
+  const plainFont = tall ? 27 : 25, plainLh = tall ? 40 : 36;
+  const summary = r.reasoning.summary || r.reasoning.conclusion.split("\n")[0] || "";
+  const plain = r.reasoning.summaryPlain ? `说人话：${r.reasoning.summaryPlain}` : "";
+  const gapGrid = tall ? 36 : 24;
+  let gapQuad = tall ? 36 : 24;
+  const gridNominal = tall ? 600 : 452, boxNominal = tall ? 168 : 132;
+  const gridMin = tall ? 520 : 330, boxMin = tall ? 142 : 110;
+  const gridCap = tall ? 640 : 470, boxCap = tall ? 182 : 140;
+  const preferredTotal = gridMin + boxMin * 2 + 20;
+  let summaryLines: string[] = [], plainLines: string[] = [], summaryBlock = 0, remaining = 0;
+  for (const [capS, capP] of [[3, 3], [3, 2], [2, 2], [2, 1], [1, 1]] as const) {
+    ctx.font = `700 ${summaryFont}px ${SERIF}`;
+    summaryLines = wrapText(ctx, summary, 560).slice(0, capS);
+    ctx.font = `400 ${plainFont}px sans-serif`;
+    plainLines = plain ? wrapText(ctx, plain, 560).slice(0, capP) : [];
+    summaryBlock = Math.max(tall ? 140 : 132,
+      8 + summaryLines.length * summaryLh + plainLines.length * plainLh + 18);
+    remaining = footerTop - (y0 + summaryBlock) - yingqiH - gapGrid - gapQuad;
+    if (remaining >= preferredTotal || (capS === 1 && capP === 1)) break;
+  }
+  let grid = gridNominal, boxH = boxNominal;
+  const nominalTotal = gridNominal + boxNominal * 2 + 20;
+  if (remaining < nominalTotal) {
+    let deficit = nominalTotal - remaining;
+    const gridCut = Math.min(deficit, grid - gridMin);
+    grid -= gridCut; deficit -= gridCut;
+    const boxCut = Math.min(Math.ceil(deficit / 2), boxH - boxMin);
+    boxH -= boxCut; deficit -= boxCut * 2;
+    if (deficit > 0) {
+      const cut2 = Math.min(deficit, grid - 300);
+      grid -= cut2; deficit -= cut2;
+    }
+    if (deficit > 0) boxH = Math.max(96, boxH - Math.ceil(deficit / 2));
+  } else if (remaining > nominalTotal) {
+    let extra = remaining - nominalTotal;
+    const gridAdd = Math.min(extra, gridCap - grid);
+    grid += gridAdd; extra -= gridAdd;
+    const boxAdd = Math.min(Math.floor(extra / 2), boxCap - boxH);
+    boxH += boxAdd; extra -= boxAdd * 2;
+  }
+  // 余量（或极端压缩后的缺口）并入象限框与应期轴间距，应期区始终锚在页脚预留区上方
+  const leftover = remaining - (grid + boxH * 2 + 20);
+  gapQuad = Math.max(12, gapQuad + leftover);
 
   // 全年总览：综合分 + 判语 + 说人话
-  let y = size === "9:16" ? 330 : 292;
+  let y = y0;
+  ctx.textAlign = "center";
   ctx.fillStyle = GOLD; ctx.font = `900 64px ${SERIF}`;
   ctx.fillText(String(r.overallDisplay), W / 2 - 300, y + 58);
   ctx.font = "400 24px sans-serif"; ctx.fillStyle = DIM;
   ctx.fillText("综合参考分", W / 2 - 300, y + 96);
-  ctx.fillStyle = GOLD; ctx.font = `700 26px ${SERIF}`;
-  ctx.fillText(`${r.overallGrade} · ${r.overallVerdict}`, W / 2 - 300, y + 132);
-  ctx.textAlign = "left";
-  const summary = r.reasoning.summary || r.reasoning.conclusion.split("\n")[0] || "";
-  ctx.fillStyle = GOLD; ctx.font = `700 32px ${SERIF}`;
-  let sy = y + 8;
-  for (const line of wrapText(ctx, summary, 560).slice(0, 3)) {
-    ctx.fillText(line, W / 2 - 160, sy); sy += 44;
+  ctx.fillStyle = GOLD;
+  const gradeText = `${r.overallGrade} · ${r.overallVerdict}`;
+  let gradeSize = 26;
+  ctx.font = `700 ${gradeSize}px ${SERIF}`;
+  while (ctx.measureText(gradeText).width > 260 && gradeSize > 16) {
+    gradeSize -= 1;
+    ctx.font = `700 ${gradeSize}px ${SERIF}`;
   }
-  if (r.reasoning.summaryPlain) {
-    ctx.fillStyle = INK; ctx.font = "400 27px sans-serif";
-    for (const line of wrapText(ctx, `说人话：${r.reasoning.summaryPlain}`, 560).slice(0, 3)) {
-      ctx.fillText(line, W / 2 - 160, sy + 6); sy += 40;
+  ctx.fillText(gradeText, W / 2 - 300, y + 132);
+  ctx.textAlign = "left";
+  ctx.fillStyle = GOLD; ctx.font = `700 ${summaryFont}px ${SERIF}`;
+  let sy = y + 8;
+  for (const line of summaryLines) {
+    ctx.fillText(line, W / 2 - 160, sy); sy += summaryLh;
+  }
+  if (plainLines.length > 0) {
+    ctx.fillStyle = INK; ctx.font = `400 ${plainFont}px sans-serif`;
+    for (const line of plainLines) {
+      ctx.fillText(line, W / 2 - 160, sy + 6); sy += plainLh;
     }
   }
-  y = Math.max(y + 140, sy + 24);
+  y = y0 + summaryBlock;
 
-  // 盘面缩略：十二宫格（只画宫名与主星，不含出生信息）
-  const grid = size === "9:16" ? 600 : 452;
+  // 盘面缩略：十二宫格（只画宫名与主星，不含出生信息；格内字号随格边缩放）
   const cell = grid / 4;
   const gx = (W - grid) / 2;
   const byBranch = new Map(chart.palaces.map((p) => [p.branch, p]));
@@ -1121,16 +1187,26 @@ function drawAnnualPoster(
     ctx.lineWidth = isYearly ? 3 : 1.5;
     ctx.strokeRect(x + 3, yy + 3, cell - 6, cell - 6);
     ctx.fillStyle = isYearly ? GOLD : INK;
-    ctx.font = `700 ${size === "9:16" ? 27 : 24}px ${SERIF}`;
+    ctx.font = `700 ${Math.min(27, Math.round(cell * 0.2))}px ${SERIF}`;
     ctx.fillText(p.name, x + cell / 2, yy + cell * 0.34);
     ctx.fillStyle = DIM;
-    ctx.font = `400 ${size === "9:16" ? 23 : 20}px sans-serif`;
-    const stars = p.majorStars.map((s) => s.name).join("·") || "借对宫";
-    ctx.fillText(stars.slice(0, 7), x + cell / 2, yy + cell * 0.58);
+    const stars = (p.majorStars.map((s) => s.name).join("·") || "借对宫").slice(0, 7);
+    let starSize = Math.min(23, Math.round(cell * 0.17));
+    ctx.font = `400 ${starSize}px sans-serif`;
+    while (ctx.measureText(stars).width > cell - 14 && starSize > 11) {
+      starSize -= 1;
+      ctx.font = `400 ${starSize}px sans-serif`;
+    }
+    ctx.fillText(stars, x + cell / 2, yy + cell * 0.58);
     if (isYearly || isDecadal) {
-      ctx.fillStyle = GOLD; ctx.font = "700 21px sans-serif";
-      ctx.fillText(isYearly && isDecadal ? "流年命宫 · 大限" : isYearly ? "流年命宫" : "大限宫",
-        x + cell / 2, yy + cell * 0.82);
+      const tag = isYearly && isDecadal ? "流年命宫 · 大限" : isYearly ? "流年命宫" : "大限宫";
+      let tagSize = Math.min(21, Math.round(cell * 0.16));
+      ctx.fillStyle = GOLD; ctx.font = `700 ${tagSize}px sans-serif`;
+      while (ctx.measureText(tag).width > cell - 12 && tagSize > 10) {
+        tagSize -= 1;
+        ctx.font = `700 ${tagSize}px sans-serif`;
+      }
+      ctx.fillText(tag, x + cell / 2, yy + cell * 0.82);
     }
   }
   // 中央格
@@ -1138,15 +1214,23 @@ function drawAnnualPoster(
   ctx.fillRect(gx + cell + 3, y + cell + 3, cell * 2 - 6, cell * 2 - 6);
   ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
   ctx.strokeRect(gx + cell + 3, y + cell + 3, cell * 2 - 6, cell * 2 - 6);
-  ctx.fillStyle = GOLD; ctx.font = `900 ${size === "9:16" ? 54 : 44}px ${SERIF}`;
+  ctx.fillStyle = GOLD;
+  ctx.font = `900 ${Math.min(54, Math.round(grid * 0.1))}px ${SERIF}`;
   ctx.fillText(`${r.year}`, W / 2, y + grid / 2 - 6);
-  ctx.fillStyle = DIM; ctx.font = "400 24px sans-serif";
-  ctx.fillText(`${chart.fiveElementsClass} · 命宫${chart.soulPalaceBranch}`, W / 2, y + grid / 2 + 38);
-  y += grid + (size === "9:16" ? 44 : 30);
+  ctx.fillStyle = DIM;
+  const centerSub = `${chart.fiveElementsClass} · 命宫${chart.soulPalaceBranch}`;
+  let centerSubSize = 24;
+  ctx.font = `400 ${centerSubSize}px sans-serif`;
+  while (ctx.measureText(centerSub).width > cell * 2 - 28 && centerSubSize > 12) {
+    centerSubSize -= 1;
+    ctx.font = `400 ${centerSubSize}px sans-serif`;
+  }
+  ctx.fillText(centerSub, W / 2, y + grid / 2 + 38);
+  y += grid + gapGrid;
 
-  // 四象限 2×2（游客简版只亮一象限，其余锁定）
+  // 四象限 2×2（游客简版只亮一象限，其余锁定；框高由版式预算定，内部
+  // 标题/进度条/等级行按框高排布，进度条随框压缩上移，不压等级文字）
   const boxW = (W - 220 - 24) / 2;
-  const boxH = size === "9:16" ? 168 : 132;
   r.domains.forEach((d, i) => {
     const x = 110 + (i % 2) * (boxW + 24);
     const yy = y + Math.floor(i / 2) * (boxH + 20);
@@ -1154,31 +1238,51 @@ function drawAnnualPoster(
     ctx.fillStyle = PANEL;
     ctx.beginPath(); ctx.roundRect(x, yy, boxW, boxH, 18); ctx.fill();
     ctx.strokeStyle = TRACK; ctx.lineWidth = 1.5; ctx.stroke();
+    const titleSize = boxH >= 150 ? 34 : boxH >= 125 ? 31 : 28;
+    const scoreSize = boxH >= 150 ? 44 : boxH >= 125 ? 40 : 36;
     ctx.textAlign = "left";
-    ctx.fillStyle = INK; ctx.font = `700 34px ${SERIF}`;
-    ctx.fillText(d.name, x + 28, yy + 50);
+    ctx.fillStyle = INK; ctx.font = `700 ${titleSize}px ${SERIF}`;
+    ctx.fillText(d.name, x + 28, yy + titleSize + 14);
     ctx.textAlign = "right";
-    ctx.fillStyle = locked ? DIM : GOLD; ctx.font = `900 44px ${SERIF}`;
-    ctx.fillText(locked ? "？" : String(d.displayScore), x + boxW - 28, yy + 54);
+    ctx.fillStyle = locked ? DIM : GOLD; ctx.font = `900 ${scoreSize}px ${SERIF}`;
+    ctx.fillText(locked ? "？" : String(d.displayScore), x + boxW - 28, yy + scoreSize + 10);
     ctx.textAlign = "left";
     if (locked) {
       ctx.fillStyle = DIM; ctx.font = "400 25px sans-serif";
-      ctx.fillText("注册解锁完整版", x + 28, yy + 102);
+      ctx.fillText("注册解锁完整版", x + 28, yy + Math.min(102, boxH - 24));
     } else {
+      // 进度条按框高定位（3:4 框高 132 时条顶 57，原固定 72 会压等级行）
+      const barTop = yy + Math.round(boxH * 0.43);
+      const barH = boxH >= 140 ? 16 : 14;
       ctx.fillStyle = TRACK;
-      ctx.beginPath(); ctx.roundRect(x + 28, yy + 72, boxW - 56, 16, 8); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x + 28, barTop, boxW - 56, barH, barH / 2); ctx.fill();
       ctx.fillStyle = d.displayScore >= 82 ? KE : d.displayScore < 66 ? JI : GOLD;
       ctx.beginPath();
-      ctx.roundRect(x + 28, yy + 72, Math.max(16, (boxW - 56) * (d.displayScore - 60) / 38), 16, 8);
+      ctx.roundRect(x + 28, barTop,
+        Math.max(barH, (boxW - 56) * (d.displayScore - 60) / 38), barH, barH / 2);
       ctx.fill();
-      ctx.fillStyle = GOLD; ctx.font = `700 24px ${SERIF}`;
-      const hint = DOMAIN_PLAIN[d.name] ?? "";
-      ctx.fillText(`${d.grade} · ${d.verdict}`, x + 28, yy + boxH - 24);
-      ctx.fillStyle = DIM; ctx.font = "400 24px sans-serif";
-      ctx.fillText(hint.slice(0, 12), x + 190, yy + boxH - 24);
+      const gradeFont = boxH >= 140 ? 24 : 22;
+      const gradeY = yy + boxH - 20;
+      ctx.fillStyle = GOLD; ctx.font = `700 ${gradeFont}px ${SERIF}`;
+      const domainGrade = `${d.grade} · ${d.verdict}`;
+      ctx.fillText(domainGrade, x + 28, gradeY);
+      // 提示语接在等级文字之后，按剩余宽度截断，不越框不压字
+      const hintX = x + 28 + ctx.measureText(domainGrade).width + 18;
+      ctx.fillStyle = DIM; ctx.font = `400 ${gradeFont}px sans-serif`;
+      let hint = DOMAIN_PLAIN[d.name] ?? "";
+      while (hint && ctx.measureText(hint).width > x + boxW - 28 - hintX) {
+        hint = hint.slice(0, -1);
+      }
+      if (hint && hint !== (DOMAIN_PLAIN[d.name] ?? "")) {
+        while (hint && ctx.measureText(`${hint}…`).width > x + boxW - 28 - hintX) {
+          hint = hint.slice(0, -1);
+        }
+        hint = `${hint}…`;
+      }
+      if (hint) ctx.fillText(hint, hintX, gradeY);
     }
   });
-  y += boxH * 2 + 20 + (size === "9:16" ? 48 : 32);
+  y += boxH * 2 + 20 + gapQuad;
 
   // 应期轴：12 月触发强度点，只标触发
   ctx.textAlign = "left";
@@ -1211,9 +1315,15 @@ function drawAnnualPoster(
     ctx.font = `700 ${linkSize}px sans-serif`;
   }
   ctx.fillText(ANNUAL_SHARE_URL, W / 2, H - 108);
-  ctx.fillStyle = DIM; ctx.font = "400 23px sans-serif";
-  ctx.fillText("排一次盘，看全年事业财运感情应期 · 已隐藏出生信息 · 传统文化参考，只谈倾向",
-    W / 2, H - 64);
+  ctx.fillStyle = DIM;
+  const footerNote = "排一次盘，看全年事业财运感情应期 · 已隐藏出生信息 · 传统文化参考，只谈倾向";
+  let noteSize = 23;
+  ctx.font = `400 ${noteSize}px sans-serif`;
+  while (ctx.measureText(footerNote).width > W - 160 && noteSize > 14) {
+    noteSize -= 1;
+    ctx.font = `400 ${noteSize}px sans-serif`;
+  }
+  ctx.fillText(footerNote, W / 2, H - 64);
 }
 
 const annualCache = new Map<string, AnnualResult>();
